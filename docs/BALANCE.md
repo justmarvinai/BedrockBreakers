@@ -1,11 +1,16 @@
-# Balance (v2)
+# Balance (v2.1)
 
 All tuning numbers live in `src/game/balance.ts`; this file explains them.
-Almost everything here is a **draft**: real values are set when each system
-is built and finalised in the balance milestone with a headless simulator.
-What is fixed are the targets.
+The **targets** below were confirmed by the owner on 2026-11-30 (defaults
+accepted). Almost everything else is a **draft**: real values are set when
+each system is built and finalised in the balance milestone with a headless
+simulator.
 
-## Targets
+The renderer change (WebGL2) does not affect balance. One constraint flows
+the other way: effects must never carry information the Low quality tier
+does not show (a cave-in warning, for example, is always visible).
+
+## Targets (confirmed)
 
 | Goal | Target |
 | --- | --- |

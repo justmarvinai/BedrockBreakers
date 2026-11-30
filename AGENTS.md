@@ -2,17 +2,27 @@
 
 A pixel-art incremental digging game for desktop (Steam target): a mine shaft
 in cross-section where **rock needs support** and undermining it causes
-cave-ins. TypeScript + Vite + plain Canvas 2D. Static site (Vercel free tier
-now, an Electron wrapper for Steam later).
+cave-ins. TypeScript + Vite + a custom WebGL2 renderer. Static site (Vercel
+free tier now, an Electron wrapper for Steam later).
 
-**The plan changed on 2026-11-30 (v2).** Read `docs/DECISIONS.md` first: it
-lists which original rules were replaced and why.
+**The plan changed on 2026-11-30 (v2, then v2.1 with the owner's answers).**
+Read `docs/DECISIONS.md` first: it lists which original rules were replaced
+and why.
+
+## The first rule
+
+**Never start coding without the owner explicitly saying so.** Planning,
+questions and documentation may be updated at any time. Implementing a
+milestone, or any part of one, waits for an explicit go-ahead. One-off
+environment checks outside the repository are fine; changes to `src/`,
+`tests/` or `scripts/` are not.
 
 | If you are about to... | Read |
 | --- | --- |
 | do anything | `docs/DECISIONS.md`, `ROADMAP.md` |
 | add or change a feature | `docs/GDD.md`, `docs/CONTENT.md` |
 | touch code structure | `docs/ARCHITECTURE.md` |
+| touch rendering, shaders or effects | `docs/RENDERING.md` |
 | touch anything visual | `docs/ART_GUIDE.md` |
 | touch any number | `docs/BALANCE.md` |
 | make a design decision | `USER_QUESTIONS.md` (the owner's answers win over defaults) |
@@ -21,9 +31,10 @@ lists which original rules were replaced and why.
 ## State of the code (important)
 
 `src/` is still the **milestone 0 prototype**, written under the old rules:
-320x180, 8 px tiles, Endesga 32 only, `src/sprites.ts`, `src/palette.ts`,
-`/sprites`, and a test that forbids colors outside that palette. Milestone 1
-of the v2 roadmap replaces the presentation layer in one go. Until then:
+Canvas 2D, 320x180, 8 px tiles, Endesga 32 only, `src/sprites.ts`,
+`src/palette.ts`, `/sprites`, and a test that forbids colors outside that
+palette. Milestone 1 of the roadmap replaces the presentation layer in one
+go. Until then:
 
 - Do not patch the prototype's visuals to "half-follow" v2.
 - Do not delete the old palette test separately; it goes with the old art.
@@ -34,30 +45,47 @@ of the v2 roadmap replaces the presentation layer in one go. Until then:
 
 Tech
 
-- TypeScript, Vite, Canvas 2D. **No game engine, no runtime dependencies.**
+- TypeScript, Vite, **a custom WebGL2 renderer. No game engine, no runtime
+  dependencies.** Canvas 2D is used only to bake generated art on the CPU and
+  for the DOM parts of debug pages.
+- Only `src/engine/gl/` calls the WebGL API. Everything else goes through it.
+- WebGL2 is required; optional extensions need fallbacks; context loss must
+  be survivable; all shaders compile at boot.
 - Static `dist/` with relative asset paths (`base: './'`). No server code, no
   network requests, no CDN assets. Must stay wrappable in Electron.
 - **Resolution-adaptive:** whole-number pixel scale chosen from the window,
-  internal buffer fills the window (about 640x360 art pixels at 16:9). Never
-  letterbox, never scale pixel art by a non-integer, never mix pixel densities.
+  internal resolution fills the window (about 640x360 art pixels at 16:9).
+  Never letterbox.
+- **It stays pixel art on the GPU** (RENDERING.md section 2): the world is
+  rendered at art resolution and upscaled by a whole number with nearest
+  sampling; effects are computed per art pixel; no bilinear sampling of art,
+  no free rotation, no non-integer scaling, no camera zoom, no mixed pixel
+  densities. Only the camera moves in finer steps.
 - Fixed-timestep simulation (60 Hz), interpolated rendering. `game/` logic
-  never touches the DOM, canvas, audio or wall clock (offline progress
-  excepted) and is driven through `sim.step()`.
-- World objects share one art-pixel grid. Only the camera moves in finer steps.
+  never touches the DOM, GPU, audio or wall clock (offline progress excepted)
+  and is driven through `sim.step()`.
+- Every effect respects the quality tiers (Low to Ultra); Low must still
+  look good. Frame times are measured on real hardware, never in the
+  headless software renderer.
 
 Art
 
 - Art is defined in code and reviewed on a rendered gallery: procedural
   materials, autotile rules, authored sprite grids. PNGs in `public/art/` may
   override any piece.
+- Every piece provides four channels: color, height (becomes the normal
+  map), emissive, occluder. **Do not paint directional light into color**;
+  the renderer lights the scene. Emissive is a budget: loot, danger and
+  interactive things glow, plain rock does not.
 - Colors come from `src/art/ramps.ts` (hue-shifted ramps, biome color
   scripts) or a sprite's own palette map. No stray color literals elsewhere.
 - 16x16 tiles. Terrain comes from materials + autotiling, not one-off tiles.
 - Animation is allowed for machines, helpers, critters, liquids, effects.
-  No player character unless the owner says otherwise (Q5).
-- **After any art change:** render the gallery (`npm run art:png` from
-  milestone 1; `npm run sprites:png` in the prototype), look at it, fix what
-  reads poorly, repeat. Also check full-screen shots at 1080p and 1440p.
+  No player character (decided).
+- **After any art or effect change:** render the gallery (`npm run art:png`
+  from milestone 1; `npm run sprites:png` in the prototype) and the affected
+  `/fx` lab entries, look at them, fix what reads poorly, repeat. Also check
+  full-screen shots at 1080p and 1440p.
 - The bar is "would this pass as a paid game on Steam", not "does it work".
 
 Design
@@ -65,19 +93,21 @@ Design
 - Cave-ins are the identity of the game. New systems should interact with
   support, falling or impact where it makes sense.
 - Every shop cost is `base x 1.15^level`.
-- Every feature ships with its feedback (effect + sound). Juice is not a
-  later pass.
+- Every feature ships with its feedback (effect + sound), taken from the
+  effect catalog in RENDERING.md. Juice is not a later pass.
 - All content is data with stable string ids; all player-facing text goes
   through the string table.
 
 Process
 
+- **No coding without the owner's explicit go-ahead** (see "The first rule").
 - **Work in milestones (`ROADMAP.md`) and stop after each one** so the owner
   can play-test. Do not start the next milestone unprompted.
 - Two gates: the look (after milestone 1) and the twist (after milestone 3).
   Do not build content past a gate that has not been approved.
 - When something is ambiguous, take the recommended default, record the
-  question in `USER_QUESTIONS.md`, and keep going.
+  question in `USER_QUESTIONS.md`, and keep going. The owner's standing rule:
+  any question left unanswered takes the recommended default.
 - Record direction-level decisions in `docs/DECISIONS.md`.
 
 ## Commands
@@ -98,15 +128,22 @@ npm run shot -- --out artifacts/x.png --w 1920 --h 1080 --dig 150 --mouse 110,10
 (resolved through `NODE_PATH`). It is deliberately not a project dependency.
 Do not add it to `package.json`. The page exposes `window.__bb` for scripts.
 
+Headless Chromium here renders WebGL2 through a software GPU without any
+flags (multiple render targets, half-float targets and float filtering were
+verified). It is correct but slow: use it for screenshots and tests, never
+for performance numbers.
+
 ## Definition of done (every change)
 
 1. `npm run verify` passes.
 2. New logic has unit tests (logic modules stay importable without a DOM).
-3. Visual change? Gallery and full-screen shots were rendered and looked at.
+3. Visual change? Gallery, the affected effects and full-screen shots were
+   rendered and looked at. No WebGL errors or warnings in the console.
 4. New core interaction? The smoke test covers it.
 5. Docs match the code: `CHANGELOG.md`, `ROADMAP.md` checkboxes,
    `docs/CONTENT.md` for content, `docs/BALANCE.md` for numbers,
-   `docs/GDD.md` for behavior, `docs/PLAYTEST.md` at the end of a milestone.
+   `docs/GDD.md` for behavior, `docs/RENDERING.md` for passes and effects,
+   `docs/PLAYTEST.md` at the end of a milestone.
 
 ## Conventions
 
@@ -129,3 +166,5 @@ Do not add it to `package.json`. The page exposes `window.__bb` for scripts.
   sprite on its real backgrounds.
 - A cursor that covers its target hides the feedback the player needs.
 - Do not claim a time or a feel you have not measured or looked at.
+- WebGPU is only exposed on secure origins (https or localhost); a probe on a
+  blank page reports it missing even when it is available.

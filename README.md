@@ -5,11 +5,14 @@ cross-section, haul ore to the surface, upgrade, and work down through seven
 biomes and their bedrock slabs. Rock needs support: tunnel under it, knock
 out the last pillar, and the whole mass comes down.
 
-Pixel art, built for desktop (Steam target), playable in the browser.
-TypeScript + Vite + plain Canvas 2D.
+Pixel art with GPU lighting and effects, built for desktop (Steam target),
+playable in the browser. TypeScript + Vite + a custom WebGL2 renderer, no
+engine and no runtime dependencies.
 
-**Status:** the code is the first prototype (milestone 0). The plan was
-reworked after its play-test; the next step is milestone 1, the new look.
+**Status:** planning is complete and all design questions are answered. The
+code in this repository is still the first prototype (milestone 0, Canvas
+2D, 320x180); milestone 1 replaces its presentation with the new renderer
+and look, and starts when the owner gives the go-ahead.
 See [ROADMAP.md](ROADMAP.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Run it
@@ -54,14 +57,15 @@ static site with no server code, so it fits the free Hobby plan.
 
 | File | Contents |
 | --- | --- |
-| [USER_QUESTIONS.md](USER_QUESTIONS.md) | Open questions with recommended defaults |
+| [USER_QUESTIONS.md](USER_QUESTIONS.md) | Questions and the owner's answers |
 | [ROADMAP.md](ROADMAP.md) | The eleven milestones and their checklists |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Why the plan is what it is |
 | [docs/GDD.md](docs/GDD.md) | Game design, including the cave-in mechanic |
 | [docs/CONTENT.md](docs/CONTENT.md) | Every upgrade, blueprint, perk, set, boss and event |
 | [docs/ART_GUIDE.md](docs/ART_GUIDE.md) | Art direction and the art pipeline |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code structure, rendering, saves, Steam readiness |
+| [docs/RENDERING.md](docs/RENDERING.md) | The WebGL2 renderer: frame graph, lighting, effect catalog, quality tiers |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code structure, saves, Steam readiness |
 | [docs/BALANCE.md](docs/BALANCE.md) | Pacing targets and formulas |
 | [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | What release-ready means |
 | [docs/PLAYTEST.md](docs/PLAYTEST.md) | What to try after each milestone |

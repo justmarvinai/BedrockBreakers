@@ -17,9 +17,24 @@ Steamworks work and are listed so the game code leaves room for them.
 
 - [ ] Fills the window at 1280x720, 1366x768, 1920x1080, 1920x1200,
       2560x1440, 3440x1440, 3840x2160 and 1280x800 with sharp pixels
-- [ ] Stable 60 fps at 1080p on integrated graphics; smooth at 144 Hz
-- [ ] Every action has visual and audio feedback
+- [ ] Every action has visual and audio feedback; every entry of the effect
+      catalog (RENDERING.md) is implemented
+- [ ] Still pixel art everywhere: no blurred, rotated or non-integer-scaled
+      art, no effect off the pixel grid (except the optional soft glow)
 - [ ] Consistent UI: all states, tooltips everywhere, no clipped text
+
+## Graphics
+
+- [ ] Quality tiers Low / Medium / High / Ultra, chosen automatically on
+      first start, changeable in settings; Low still looks good
+- [ ] 60 fps on integrated graphics and Steam Deck at Medium; 144 fps on a
+      mid desktop GPU at High; measured on real hardware
+- [ ] Checked on Windows (ANGLE / Direct3D), macOS (Metal) and Linux / Steam
+      Deck (Mesa)
+- [ ] GPU context loss recovers without losing the session
+- [ ] Missing WebGL2 shows an explanation instead of a blank page
+- [ ] Missing optional extensions fall back cleanly
+- [ ] No WebGL errors or warnings in a full play session
 
 ## Shell
 
@@ -27,13 +42,15 @@ Steamworks work and are listed so the game code leaves room for them.
 - [ ] Three save slots, autosave, rolling backup, export / import
 - [ ] Saves from older versions load (migrations tested)
 - [ ] Pause menu; the simulation pauses or keeps running by setting
-- [ ] Settings: pixel scale, UI scale, fullscreen (wrapper), master / sfx /
-      music volume, screen shake, flashes, number notation, key bindings
+- [ ] Settings: graphics quality, pixel scale, UI scale, soft glow,
+      fullscreen (wrapper), master / sfx / ambience volume, screen shake,
+      flashes, number notation, key bindings
 - [ ] Offline progress on return
 
 ## Accessibility
 
-- [ ] Shake and flash can be reduced or turned off
+- [ ] Shake, flash and distortion can be reduced or turned off; nothing
+      needed to play is conveyed by an effect alone
 - [ ] Ores, rarities and states differ by shape or icon, not only color
 - [ ] UI scale option; body text never below 7 px cap height at 3x
 - [ ] Fully playable with the mouse alone; keyboard shortcuts for everything

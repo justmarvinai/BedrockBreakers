@@ -1,148 +1,96 @@
-# Questions for you (v2)
+# Questions for you (v3)
 
-Rewritten after your feedback on the prototype. Every question has a
-**recommended default**; if you answer nothing, I build the default. Short
-answers are fine: "Q1 A, Q3 B, rest default".
+**Status: everything asked so far is answered.** Nothing is waiting on you
+except the go-ahead to start milestone 1.
 
-Only the first block is needed before I start the next milestone.
+Working agreement:
 
----
-
-## Settled by your feedback (no answer needed)
-
-- The fixed 32-color palette is gone. Color is free, organised into ramps.
-- The game fills any desktop window (720p to 4K, ultrawide) with sharp pixels.
-- The art target is "paid Steam game", not "retro web game".
-- Scope grows to a full release: about 2 hours for a first run, far more with
-  prestige, dozens of upgrade lines, many reward systems.
-- The game gets a unique mechanic.
-
-How each of these is planned: `docs/GDD.md`, `docs/ART_GUIDE.md`,
-`docs/CONTENT.md`, `ROADMAP.md`.
+- I never start coding without you explicitly saying so.
+- Any question you leave unanswered takes my recommended default.
+- I stop after every milestone so you can play-test.
 
 ---
 
-## Needed before milestone 1 (the look) and milestone 3 (the twist)
+## Your answers (2026-11-30)
 
-### Q1. The unique twist: cave-ins
+| # | Topic | Decision | From |
+| - | --- | --- | --- |
+| Q1 | Unique twist | **Cave-ins.** Rock needs support from below; undermining it drops it. Validated at its own gate (milestone 3). | default accepted |
+| Q2 | Where the art comes from | **I produce it in code**, judged on the milestone 1 slice; nothing else is built until you approve the look. A PNG can replace any piece later. | default accepted |
+| Q3 | Shaft width | **24 tiles of 16 px**, always fully visible, no sideways panning. | default accepted |
+| Q4 | Renderer | **The strongest renderer that keeps true pixel art: a custom WebGL2 pipeline.** See below. | **your answer** |
+| Q5 | Animation | Animated machinery, moles, critters, liquids and effects. No player character; the pointer is the pick. | default accepted |
+| Q6 | Sound | Sound effects synthesised in code plus generated ambience per biome, with volume sliders. Audio files can replace them later. | default accepted |
+| Q7 | Reference games | None named. Default mood: the lit, layered underground look of modern pixel-art mining games, with a clean UI in the same pixel style. | default accepted |
+| Q8 | Length | About 2 hours to the Core on a first run, credits after 6-8 hours, everything in 10-14 hours. | default accepted |
+| Q9 | Milestones | Eleven milestones in roadmap order (no early demo track). | default accepted |
+| Q10 | Name check | Not searched. Checking Steam and trademarks for the title stays with you. | default accepted |
+| Q11 | Languages, input | English at launch with all text in a string table; mouse and keyboard; Steam Deck checked later. | default accepted |
 
-Rock needs support from below. Tunnel under it and knock out the last pillar,
-and the whole mass falls, shatters into loot, damages what it lands on and
-charges a seismograph that can trigger a quake. Slab bosses take triple
-damage from a roof dropped on them. Drills and moles cut blocks loose on
-their own, so it also works while idle. Details: GDD sections 1 and 5.
-
-- **A (default):** yes, build the game around this.
-- **B:** a lighter version: no falling rock, only chain reactions (cracks
-  that jump from tile to tile). Cheaper to build, much less distinctive.
-- **C:** you have a different twist in mind. Tell me and I will plan it.
-
-It gets its own play-test (milestone 3) before any content depends on it.
-
-### Q2. Where the art comes from
-
-- **A (default):** I produce it in code: procedural terrain, autotiled edges,
-  authored sprites, real lighting and glow. You judge it on the milestone 1
-  slice, and nothing else is built until you approve the look.
-- **B:** you plan to bring a pixel artist or a licensed asset pack. Then I
-  build the same pipeline with stand-in art and a PNG import path from day one.
-
-Either way a PNG can replace any generated piece later without code changes.
-I am confident this will be a big step up from the prototype; whether it
-reaches the bar you have in mind is exactly what the slice is for.
-
-### Q3. Shaft width
-
-- **A (default):** 24 tiles of 16 px, always fully visible, no sideways
-  panning. Cave-ins are about reading the whole structure, and this leaves a
-  proper 208 px panel for the shop at 16:9.
-- **B:** keep 32 tiles and pan sideways as in the prototype.
-
-### Q4. Renderer
-
-- **A (default):** stay on Canvas 2D. At the internal resolution we render,
-  layered blending covers lighting, glow and thousands of particles.
-- **B:** WebGL2 with shaders (heat haze, shockwave distortion, heavier
-  effects). More up-front work; can be swapped in later if A runs out of room.
-
-### Q5. Animation and characters
-
-Your original brief said no animated characters.
-
-- **A (default):** animated machinery, moles, critters and effects (a few
-  frames each). No player character; the pointer is your pick.
-- **B:** also a small miner who walks to where you dig and swings the pick.
-- **C:** keep everything static as originally specified.
-
-### Q6. Sound and music
-
-- **A (default):** sound effects synthesised in code, plus generated ambient
-  layers per biome. Volume sliders. Audio files can be dropped in later.
-- **B:** you will supply music (and perhaps sounds); I build the mixer and
-  placeholders.
-- **C:** no audio for now.
-
-### Q7. Which games should it feel close to?
-
-Name up to three games whose look or feel you want this to sit near. It is
-the fastest way to aim the color scripts, the UI and the effects.
-
-- **Default if you name none:** the lit, layered underground look common to
-  modern pixel-art mining games, with a clean UI in the same pixel style.
+The design defaults table from the previous version (scale, lift, gems, ores,
+drills, moles, dynamite, buying, biome specials, slabs, perks, museum,
+prestige, Shift cards, offline, saves, costs) is accepted as written. It now
+lives in `docs/GDD.md`, `docs/CONTENT.md` and `docs/BALANCE.md`.
 
 ---
 
-## Scope (answer when convenient)
+## What Q4 turned into
 
-### Q8. Length
+You asked for the best rendering method possible, with outstanding effects,
+still pixel art. The plan now is:
 
-- **Default:** first run to the Core in about 2 hours, credits after 6-8
-  hours (4-6 prestiges), everything collected in 10-14 hours.
+- **A custom WebGL2 renderer** instead of Canvas 2D. Still no engine and no
+  runtime dependencies.
+- **What it buys:** lights that cast real shadows and rake across the rock
+  surface, HDR glow, a dust and smoke field that flows through the tunnels,
+  shockwave and heat distortion, tens of thousands of particles, animated
+  materials (lava, crystals), per-biome color grading.
+- **How it stays pixel art:** the whole world is rendered at art resolution
+  and scaled to the screen by a whole number, so every effect sits on the
+  same pixel grid as the sprites. No blurry scaling, no free rotation.
+- **Why not WebGPU,** the newer API: for a 2D game at this resolution it has
+  the same visual ceiling; what it adds is compute shaders, which nothing
+  planned needs. As of mid-2026 it is still behind a flag in Chrome on Linux,
+  which is the Steam Deck platform. The renderer is built so a WebGPU backend
+  can be added later if that changes.
+- **Cost:** milestone 1 gets bigger (it now includes the renderer), and
+  graphics quality settings (Low to Ultra) become part of the game.
 
-### Q9. Eleven milestones
-
-The plan grew from 7 to 11 milestones (ROADMAP.md).
-
-- **Default:** proceed in that order.
-- Alternative: aim first at a polished **demo** (Topsoil and Stone, cave-ins,
-  machines, the first two slabs): milestones 1-4 plus the slab system pulled
-  forward. Useful if you want a Steam demo or festival build early.
-
-### Q10. Name check
-
-I have not searched for existing games called "BEDROCK Breakers", because
-that would send your project name to an outside search service.
-
-- **Default:** I leave it alone; you check Steam and trademarks yourself.
-- Say "check the name" and I will search.
-
-### Q11. Languages, controller
-
-- **Default:** English at launch, all text in a string table so translation
-  is possible. Mouse and keyboard; Steam Deck checked later via trackpad.
+Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Design defaults (speak up only to change one)
+## Decided later, with pictures (no answer needed now)
 
-| Topic | Default |
-| --- | --- |
-| Scale | 1 tile = 1 m, 100 m per biome, 700 m to the bottom of the Core |
-| What can be hit | Only tiles touching open space; dynamite reaches buried tiles |
-| Digging | Click = one hit; hold = 6 hits/s (upgradeable) |
-| Lift | Cage in a center shaft under a headframe; leaves when full or idle |
-| Gems | Bounce and settle; magnet near the lift, pointer sweep elsewhere |
-| Ores | Coal/Copper, Iron/Silver, Amber/Gold, Amethyst/Sapphire, Obsidian/Ruby, Jade/Sun Gold, Core Ore/Star Diamond |
-| Drills | Under the lift, bore the center shaft |
-| Moles | Tunnel sideways, later carry gems and sniff ore |
-| Dynamite | Charges over time; right-click or Space throws at the pointer |
-| Buying | Click, hold to repeat; x10 / x100 / MAX from a blueprint |
-| Biome specials | Caches, geodes, fossils, darkness, heat, rune stones, regrowth |
-| Slabs | One HP pool, boss bar, one special rule each, weak to impact |
-| Levels and perks | XP from every tile; choose 1 of 3 perks per level (new) |
-| Museum | 9 sets, 40 pieces, permanent bonuses, a building that grows |
-| Prestige | Tectonic Shift at the Core; keeps museum, trophies, shards, tree |
-| Shift cards | Choose 1 of 3 permanent world rules per prestige (new) |
-| Offline | Cash only, 50 % of recent income, capped at 8 h |
-| Saves | Three slots, autosave every 10 s, export / import |
-| Costs | `base x 1.15^level` for every shop line |
+Milestone 1 will show these side by side; you pick at the art gate.
+
+- **Light style:** smooth light, or light quantized into dithered bands
+  (more hand-pixelled). Default until then: smooth.
+- **Glow:** strictly on the pixel grid, or a "soft glow" at screen
+  resolution. Default until then: on the pixel grid, with soft glow as a setting.
+
+---
+
+## New, low priority (defaults apply unless you object)
+
+### N1. Minimum hardware
+
+- **Default:** 60 fps on integrated graphics and Steam Deck at Medium quality;
+  the Low setting exists for older machines.
+
+### N2. Browsers without WebGL2
+
+- **Default:** show a short explanation page. There is no Canvas 2D fallback
+  renderer; maintaining two renderers would cost more than it is worth, and
+  the Steam build always has WebGL2.
+
+### N3. Size of milestone 1
+
+It now contains the renderer, the art pipeline, lighting, effects, fonts, UI
+kit and the ported digging.
+
+- **Default:** keep it as one milestone, so the first thing you judge is a
+  complete, good-looking screen.
+- Alternative: split it. First an effects demo (a lit test cave and the
+  effects lab), then the art slice. You see something sooner, but the first
+  stop will not look like the game yet.

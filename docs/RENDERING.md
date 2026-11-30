@@ -1,0 +1,202 @@
+# Rendering
+
+How the game is drawn. The owner's instruction (2026-11-30): use the best
+rendering method available so effects are outstanding, while it stays pixel
+art. This document is the spec for that; [ART_GUIDE.md](ART_GUIDE.md) covers
+what the art itself looks like, [ARCHITECTURE.md](ARCHITECTURE.md) where the
+code lives.
+
+## 1. Decision: a custom WebGL2 renderer
+
+No engine and no runtime dependencies, as before; the browser's GPU API
+replaces Canvas 2D for everything on screen.
+
+| Option | Verdict |
+| --- | --- |
+| Canvas 2D | Dropped. No shaders: no real shadows, no normal-mapped light, no distortion, weak at particle counts in the tens of thousands. |
+| **WebGL2** | **Chosen.** Programmable shaders, multiple render targets, half-float buffers, instancing. Runs on every desktop GPU and browser and in Electron on Windows, macOS, Linux and Steam Deck. |
+| WebGPU | Not now. Its extra over WebGL2 is compute shaders, which nothing planned needs; as of mid-2026 it is still behind a flag in Chrome on Linux (the Steam Deck platform) and not shipped in Firefox on Linux. The GPU code sits behind one small device layer so a WebGPU backend can be added later. |
+
+For a 2D game rendered at about 640x360 the visual ceiling of WebGL2 and
+WebGPU is the same; the difference is reach and risk. See DECISIONS.md.
+
+Checked in the development environment (headless Chromium 158, software
+GPU): WebGL2 with 8 draw buffers, half-float and float render targets and
+float filtering all work without flags, and screenshots capture the result.
+The art review loop therefore keeps working. Software rendering there is
+slow, so frame-time numbers must come from real hardware, not from that setup.
+
+Canvas 2D remains only as an offline tool: baking generated art into pixel
+buffers before upload, and the DOM parts of the `/art` gallery.
+
+## 2. Staying pixel art on a GPU
+
+A GPU makes it easy to stop being pixel art by accident. These rules prevent it.
+
+1. **Everything in the world is rendered at art resolution** into offscreen
+   targets, then scaled to the screen by a whole number with nearest-neighbor
+   sampling. Effects are computed per art pixel, so light edges, shadows,
+   distortion and particles all sit on the same pixel grid as the sprites.
+2. Art textures are always sampled with nearest filtering at texel centers.
+   Sprites are placed on whole art pixels.
+3. No free rotation or non-integer scaling of sprites. Rotation uses baked
+   frames or 90 degree steps. Camera zoom effects are not used; impact is sold
+   with shake, flash, distortion and time, never with scaling.
+4. Distortion displaces by whole art pixels.
+5. The camera is the only thing allowed between art pixels: world targets
+   carry a margin and the final blit is offset by whole *device* pixels, so
+   scrolling is smooth and nothing is resampled.
+6. One optional exception, as a setting: "soft glow" upsamples the bloom
+   contribution at screen resolution. It adds smooth light on top and never
+   changes the art pixels beneath. Default is decided at the art gate.
+
+## 3. Frame graph
+
+All world targets are internal resolution plus a small margin.
+
+| Target | Format | Holds |
+| --- | --- | --- |
+| `albedo` | RGBA8 | Unlit color of everything in the world |
+| `normal` | RGBA8 | Surface normal (xy), height, depth layer (back wall / rock / foreground) |
+| `emissive` | RGBA8 | Self-lit color: ore glints, lava, crystals, runes, sparks |
+| `occluder` | R8 | Light-blocking mask (rock, slabs, rubble) |
+| `light` | RGBA16F | Accumulated light (falls back to RGBA8 if half-float targets are missing) |
+| `scene` | RGBA16F | Lit, HDR scene |
+| `distort` | RG16F | Displacement vectors for shockwaves and haze |
+| `bloom[0..4]` | RGBA16F | Downsample / upsample chain |
+| `ui` | RGBA8 | Interface, at art resolution, never post-processed with the world |
+
+| # | Pass | Writes | Notes |
+| - | --- | --- | --- |
+| 1 | Backdrop | albedo, normal | Sky and parallax at the surface; back wall with parallax below |
+| 2 | Terrain | albedo, normal, emissive, occluder | One quad per cached chunk; animated materials (lava, crystal shimmer, regrowth) are driven in the shader from a material id |
+| 3 | Sprites | albedo, normal, emissive, occluder | One instanced batch: lift, machines, moles, gems, rubble in motion, lit debris |
+| 4 | Ambient light | light | The per-tile daylight grid, sampled smoothly |
+| 5 | Point lights | light (additive) | Falloff x normal response x shadow, one quad per light |
+| 6 | Emissive bounce | light (additive) | Blurred emissive fed back as light, so every glint lights its surroundings |
+| 7 | Resolve | scene | `albedo x light + emissive` |
+| 8 | Atmosphere | scene | Dust and smoke lit by the light buffer; light shafts down the open shaft |
+| 9 | Unlit effects | scene, emissive, distort | Sparks, beams, shock rings, crack lightning, trails |
+| 10 | Bloom | bloom chain | Bright pass, down, up, add |
+| 11 | Final | backbuffer | Distortion, chromatic split, color grade, vignette, flash; integer upscale with the camera's sub-pixel offset |
+| 12 | UI | backbuffer | Composited last, with its own glow and transitions |
+
+## 4. What art provides to the renderer
+
+Every terrain material and sprite is baked on the CPU into matching channels
+and packed into shared atlas layouts:
+
+- **Albedo:** color with only soft form shading. Directional highlights are
+  no longer painted in; the renderer provides them.
+- **Height -> normal:** materials already compute a height field to shade
+  themselves; the same field becomes a normal map. Sprites get height from an
+  authored height grid or from an automatic bevel of their silhouette.
+- **Emissive:** which pixels glow, and how strongly.
+- **Occluder and depth layer:** what blocks light, and whether a pixel is back
+  wall, rock or foreground.
+
+Terrain chunks are re-baked and re-uploaded only when a tile in them changes.
+
+## 5. Lighting
+
+- **Ambient / daylight:** a light value per tile (flood from the surface
+  through open cells, fading with depth and with distance from open space),
+  uploaded as a tiny texture. Solid rock is dark inside and lit near its
+  faces. From the Crystal Caves down the daylight term is zero.
+- **Point lights:** lantern at the pointer, lift lamp, torches, crystals,
+  lava surfaces, explosions, muzzle flashes of hits. Each has color, radius,
+  height above the wall and flicker. Up to 32 on screen.
+- **Shadows:** the brightest lights (lantern, lift lamp, explosions; up to
+  8-12) cast soft shadows by marching through the occluder mask. Rock faces
+  toward a light are lit; light dies a few pixels into solid rock.
+- **Normal response:** light rakes across rock, bricks and metal as it moves.
+  This is the single biggest step away from the flat prototype.
+- **Emissive bounce:** hundreds of tiny glowing pixels light their
+  neighborhood for free.
+- **Style switch (decided at the art gate):** smooth light, or light
+  quantized into bands with ordered dithering between them for a more
+  hand-pixelled look. Both are one shader parameter; milestone 1 shows both.
+
+## 6. Effects
+
+Building blocks:
+
+- **Instanced sprites** with per-instance tint, flash, outline, dissolve
+  (noise threshold with a glowing edge) and palette swap.
+- **Simulated particles** (CPU, pooled): chips, gems, rubble bits that
+  collide with tiles. Up to a few thousand, drawn in one batch, lit like sprites.
+- **Stateless GPU particles:** position computed in the vertex shader from
+  spawn data and time. Tens of thousands of sparks, embers, dust motes and
+  spores at almost no cost.
+- **Dust and smoke field:** a low-resolution fluid field on the GPU that
+  flows around rock and is lit by the light buffer. Cave-ins and blasts
+  inject into it. (High and Ultra quality; a particle fallback below that.)
+- **Distortion sources:** expanding shock rings, heat haze, the Core's ripple.
+- **Lines:** crack lightning racing through rock, beams, ropes and cables.
+- **Decals:** scorch marks and chipped edges baked into the chunk's albedo.
+- **Screen:** shake, hit-stop, slow motion, flash, chromatic split, vignette
+  pulse, biome color grade with cross-fade.
+
+Catalog by event (each is built together with its feature, not later):
+
+| Event | Effect |
+| --- | --- |
+| Pick hit | Flash of light at the hit, sparks that light the rock, chips that bounce, crack stage, tiny shake |
+| Critical hit | Radial flash, brighter and larger number, 40 ms hit-stop, ring of sparks |
+| Tile breaks | Tile crumbles with a dissolve, chips in its own colors, dust puff into the dust field |
+| Ore breaks | Gems arc out with glowing trails, sparkle burst, short light pulse in the ore's color |
+| Gem collected | Trail into the cage, cage squash, pickup tone that climbs in pitch |
+| Sale | Coin fountain with bloom, counter roll-up, "+$" popup |
+| Keystone hover | Outline and pulse on everything that would fall |
+| Cave-in warning | Trembling rock, dust trickling from the cracks, low rumble |
+| Cave-in | Falling mass with motion streaks, impact shock ring (distortion), dust curtain rolling through the tunnels, shake scaled to magnitude, light flicker |
+| Quake | Screen-wide crack lightning, pulsing grade, embers and dust everywhere |
+| Dynamite | White HDR flash, shock ring, a light pulse that throws moving shadows, embers, smoke column, scorch decal |
+| Slab break | Hit-stop, white-out, cracks racing across the slab, the plate splitting, chromatic pulse, light shafts through the breach, payout fountain |
+| Level-up | Radial burst from the pointer, perk cards flipping in with a shine sweep |
+| Chest / geode | Lid pop, colored rarity beam with bloom, loot arcs |
+| Biome signatures | Topsoil: sun shafts and pollen. Stone: cold light, water glints. Fossil Beds: dust motes, amber glow. Crystal Caves: colored crystal lights with shadows, shimmer. Magma: heat haze, flickering lava light, rising embers. Ruins: torch flicker, runes pulsing in sequence, spores. Core: light pulsing like a heartbeat, ripple distortion |
+| UI | Shine sweep on affordable buttons, glow on rare frames, sliding panels, dissolving transitions |
+
+## 7. Quality and performance
+
+Rendering at about 640x360 keeps even heavy per-pixel work cheap. Targets:
+60 fps on integrated graphics and Steam Deck at Medium, 144 fps on a mid
+desktop GPU at High, at any output resolution (the output scale only affects
+the final blit).
+
+| Setting | Low | Medium | High | Ultra |
+| --- | --- | --- | --- | --- |
+| Shadowed lights | 0 | 4 | 8 | 12 |
+| Normal-mapped light | yes | yes | yes | yes |
+| Bloom levels | 2 | 3 | 4 | 5 |
+| Distortion | off | on | on | on |
+| Dust field | particles | particles | fluid | fluid, finer |
+| GPU particles | 5k | 15k | 40k | 80k |
+| Light shafts | off | on | on | on |
+
+The level is chosen automatically from measured frame time on first start
+and can be changed in settings. Low must still look good, not broken.
+
+## 8. Robustness
+
+- WebGL2 is required. Without it the game shows a plain explanation page
+  instead of failing silently.
+- Optional extensions (half-float targets, float filtering) have fallbacks.
+- All shaders compile at boot behind a loading bar; a failure reports which
+  one and falls back to a reduced pipeline.
+- Context loss is handled: every GPU resource is rebuilt from CPU-side
+  sources, which is cheap because all art is generated in code.
+- No reliance on driver-specific behavior; shaders are checked in ANGLE
+  (Windows), Metal (macOS) and Mesa (Linux / Steam Deck) before release.
+
+## 9. Tooling
+
+- `/art` gallery: every material and sprite with its channels (albedo,
+  normal, emissive), lit by a movable test light.
+- `/fx` lab: a button for every effect in the catalog, a quality switch, the
+  smooth / banded light toggle and a frame-time readout.
+- `npm run art:png`, `npm run shot`: headless renders with a fixed clock so
+  images are reproducible; used for review and for golden-image comparison.
+- A debug overlay shows each render target and GPU timings.
+- Shaders are separate `.glsl` files with hot reload in development.

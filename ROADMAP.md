@@ -1,14 +1,17 @@
-# Roadmap (v2)
+# Roadmap (v2.1)
 
 The goal changed after the first play-test: from a small retro web game to a
 release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
+**Current state: planning is complete and all questions are answered
+(2026-11-30). No milestone starts until the owner says "go".**
+
 | # | Milestone | You get to judge | Status |
 | - | --- | --- | --- |
 | 0 | Prototype (old plan) | Basic digging, tooling | done, superseded |
-| 1 | **Look:** art-direction slice | Does it look like a real game? | **next** |
+| 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | **next, waiting for go-ahead** |
 | 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | |
 | 3 | **Cave-ins** | Is the twist fun? | |
 | 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | |
@@ -43,37 +46,62 @@ world, camera, click-to-break, depth meter. Play-tested and judged too simple
 and too dated. Its engine foundations, logic, tests and tooling carry over;
 its presentation is replaced. See `docs/DECISIONS.md`.
 
-## Milestone 1 - Look (art-direction slice)
+## Milestone 1 - Look (renderer and art-direction slice)
 
-Goal: one screen you would believe is a paid game, in a window of any size.
+Goal: one screen you would believe is a paid game, in a window of any size,
+with lighting and effects that stand out. This is the largest milestone: it
+contains the renderer everything else is drawn with.
 
+Renderer (`docs/RENDERING.md`)
+
+- [ ] WebGL2 device layer: capabilities, fallbacks, context-loss recovery,
+      explanation page when WebGL2 is missing
 - [ ] Adaptive display: whole-number pixel scale from the window, fills the
-      window, tested at 720p, 1080p, 1440p, 4K, 21:9 and 16:10
+      window; tested at 720p, 1080p, 1440p, 4K, 21:9 and 16:10
 - [ ] 60 Hz simulation with interpolated rendering, smooth camera
-- [ ] World at 16 px tiles, 24 wide; chunked terrain cache
+- [ ] Frame graph: albedo / normal / emissive / occluder targets, instanced
+      sprite batch, terrain chunk pass
+- [ ] Lighting: daylight grid, point lights with soft shadows, normal
+      response, emissive bounce; smooth and banded styles switchable
+- [ ] HDR resolve, bloom, distortion, color grade, vignette, flash, shake
+- [ ] Particles: simulated chips and stateless GPU sparks / dust motes
+- [ ] Dust and smoke field (with the particle fallback for Low / Medium)
+- [ ] Quality tiers Low to Ultra with automatic selection
+- [ ] Debug overlay (targets, GPU timings), `/fx` effects lab
+
+Art (`docs/ART_GUIDE.md`)
+
+- [ ] World at 16 px tiles, 24 wide; chunked terrain baking and upload
 - [ ] Color ramps and color scripts for Topsoil and Stone
-- [ ] Procedural materials: soil, rock, their back walls, rubble
-- [ ] Autotile edges: lit crust, shadow lips, corners, back-wall occlusion
+- [ ] Procedural materials with color, height and emissive: soil, rock,
+      their back walls, rubble
+- [ ] Autotile edges: crust, raised rims, occlusion, corners
 - [ ] Damage: 4 crack stages, hit squash, chips in the tile's colors
-- [ ] Lighting: daylight flood, dark unexplored rock, lantern at the pointer
-- [ ] Glow layer and first particles (dust, chips, sparks)
 - [ ] Surface: parallax sky, hills, grass, headframe as a set piece
 - [ ] Two bitmap fonts with lower case; outlined variants
-- [ ] UI kit: frames, buttons (4 states), tabs, bars, tooltip, icons (first 12)
-- [ ] Layout system: left rail, shaft, right dock at every tested size
-- [ ] Digging carried over with the new feedback; depth gauge on the rail
-- [ ] `/art` gallery page and `npm run art:png`; screenshots at each size
-- [ ] First sound effects (dig, break) with a mute key
-- [ ] Old palette test and 8 px assets removed; tests and smoke test updated
+- [ ] UI kit: frames, buttons (4 states), tabs, bars, tooltip, first 12 icons
+- [ ] `/art` gallery with every channel and a movable test light; `npm run art:png`
 
-Deliverable: the game running in the new look, plus a set of screenshots at
-1080p, 1440p and ultrawide. **Gate: you approve the direction or redirect it.**
+Game
+
+- [ ] Layout system: left rail, shaft, right dock at every tested size
+- [ ] Digging carried over with its effects (light flash, sparks, chips,
+      dust, shake); lantern at the pointer; depth gauge on the rail
+- [ ] First sound effects (dig, break) with a mute key
+- [ ] Old Canvas 2D presentation, palette test and 8 px assets removed;
+      unit tests and smoke test updated (including "no GL errors")
+
+Deliverable: the game running in the new look, a set of screenshots at
+1080p, 1440p and ultrawide, and side-by-side shots for the two open style
+choices (smooth vs. banded light; pixel-grid vs. soft glow).
+**Gate: you approve the direction or redirect it.**
 
 ## Milestone 2 - Core loop
 
 - [ ] Ores for Topsoil and Stone (authored clusters, sparkle, glow), veins
 - [ ] Event bus; `sim.step()` separated from rendering
-- [ ] Gem entities: bounce, settle, trails, pickup sound that rises in pitch
+- [ ] Gem entities: bounce, settle, glowing trails, a light pulse in the ore's
+      color, pickup sound that rises in pitch
 - [ ] Lift: headframe, cage in the center shaft, lamp, squash, off-screen arrow
 - [ ] Magnet and pointer sweep; trips; selling with popups and a coin fountain
 - [ ] Money HUD with roll-up; number formatting with tests
@@ -87,7 +115,8 @@ Deliverable: the game running in the new look, plus a set of screenshots at
 - [ ] `collapse.ts`: tremble, fall, shatter-or-rubble, impact, chains, tests
 - [ ] Rubble material with pouring; lift column stays clear
 - [ ] Hover preview of what will fall; stress view (Shift)
-- [ ] Cave-in presentation: dust curtain, shake by magnitude, rumble, slow-in
+- [ ] Cave-in presentation: trembling warning, motion streaks, impact shock
+      ring, dust curtain through the tunnels, shake by magnitude, rumble
 - [ ] Magnitude readout, seismograph on the rail, Quake state
 - [ ] Gravity shop lines (6); cave-in records in the journal
 - [ ] World generation that invites it: soft seams, overhang-friendly veins
@@ -102,7 +131,8 @@ Deliverable: the game running in the new look, plus a set of screenshots at
 - [ ] All 45 shop lines wired, with milestone extras
 - [ ] Drills (animated rig under the lift), Overdrive
 - [ ] Moles: animated helpers, galleries, later carrying and sniffing
-- [ ] Dynamite: charge, throw, fuse, blast; ability bar with hotkeys and cooldowns
+- [ ] Dynamite: charge, throw, fuse, blast (HDR flash, shock ring, moving
+      shadows, scorch decal); ability bar with hotkeys and cooldowns
 - [ ] Machines cut blocks loose: automatic cave-ins
 - [ ] Crits, splinters, luck
 
@@ -112,12 +142,14 @@ Deliverable: the game running in the new look, plus a set of screenshots at
 - [ ] Plate Cores and the Workshop tab; pick tiers with new cursors and effects
 - [ ] Topsoil caches and Stone geodes; chest and geode rarities
 - [ ] Fossil Beds: art, shale behavior, fossils as collectibles
-- [ ] Crystal Caves: art, no daylight, glowing crystals, lantern line, Mirror Plate
+- [ ] Crystal Caves: art, no daylight, colored crystal lights with shadows,
+      shimmer, lantern line, Mirror Plate
 - [ ] Biome banner, color grade and ambience per biome
 
 ## Milestone 6 - Biomes II
 
-- [ ] Magma: art, heat meter, lava pockets, Basalt Cap, coolant
+- [ ] Magma: art, animated lava, heat haze, embers, heat meter, lava pockets,
+      Basalt Cap, coolant
 - [ ] Ancient Ruins: art, built structures and arches, rune stones, relics
 - [ ] Core: art, regrowing rock, The Bedrock in phases
 - [ ] Remaining Workshop blueprints (scanner, mortar, pillar charges, hammer...)
@@ -139,16 +171,18 @@ Deliverable: the game running in the new look, plus a set of screenshots at
 
 ## Milestone 9 - Juice and audio
 
-- [ ] Effects pass over every event in the reward table (GDD section 7)
+- [ ] Effects pass over every entry of the effect catalog (RENDERING.md
+      section 6) and the reward table (GDD section 7)
 - [ ] Full sound set, mixing, ambience and music layers per biome
 - [ ] Hit-stop, zoom punches, screen flash, trails, number styles by size
-- [ ] Performance pass at 1440p and 4K with caps reached
+- [ ] Performance pass on real hardware: integrated graphics and Steam Deck
+      at Medium, a mid desktop GPU at High, with caps reached
 
 ## Milestone 10 - Game shell
 
 - [ ] Title screen, three save slots, export / import, pause menu
-- [ ] Settings: pixel scale, UI scale, volumes, shake and flash sliders,
-      notation, key bindings
+- [ ] Settings: graphics quality, pixel scale, UI scale, soft glow, volumes,
+      shake and flash sliders, notation, key bindings
 - [ ] Tooltip pass, onboarding pass, color-blind check of ores and rarities
 - [ ] String table complete; `platform/host.ts` hooks in place
 - [ ] `docs/RELEASE_CHECKLIST.md` walked through

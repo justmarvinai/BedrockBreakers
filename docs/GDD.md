@@ -1,14 +1,15 @@
-# BEDROCK Breakers - Game Design (v2)
+# BEDROCK Breakers - Game Design (v2.1)
 
 The single source of truth for *what the game is*. Lists of concrete content
 are in [CONTENT.md](CONTENT.md), numbers in [BALANCE.md](BALANCE.md), the look
-in [ART_GUIDE.md](ART_GUIDE.md), code in [ARCHITECTURE.md](ARCHITECTURE.md),
-and why things changed in [DECISIONS.md](DECISIONS.md). Items marked **(Qn)**
-are open in [../USER_QUESTIONS.md](../USER_QUESTIONS.md); the text describes
-the default.
+in [ART_GUIDE.md](ART_GUIDE.md), how it is drawn in
+[RENDERING.md](RENDERING.md), code in [ARCHITECTURE.md](ARCHITECTURE.md), and
+why things changed in [DECISIONS.md](DECISIONS.md).
 
-v2 replaces the 320x180 / fixed-palette prototype plan after the first
-play-test. The target is now a release-quality desktop game for Steam.
+v2 replaced the 320x180 / fixed-palette prototype plan after the first
+play-test; the target is a release-quality desktop game for Steam. v2.1
+applies the owner's answers of 2026-11-30: every design default in this
+document is now confirmed, and the renderer moves to WebGL2.
 
 ## 1. Pitch
 
@@ -22,7 +23,7 @@ is below it, and feeds a seismograph that tips into a full quake.
 
 *Don't break every block. Break the right one.*
 
-### Why this is the twist (Q1)
+### Why this is the twist (confirmed)
 
 "Dig to the core, hire helpers, fill a skill tree" is the baseline of the
 genre now. A short market look (see DECISIONS.md) found cave-ins only in
@@ -47,7 +48,8 @@ are the core loop:
    vein, a level-up, a pillar about to go.
 3. **A real game.** Title screen, settings, saves, tooltips, sound, fills any
    desktop resolution. Nothing that reads as a browser toy.
-4. **Lit pixel art.** Detailed 16 px tiles under real lighting and glow.
+4. **Lit pixel art with outstanding effects.** Detailed 16 px tiles under
+   shadow-casting light, glow, dust and distortion, all on one pixel grid.
 
 ## 2. Presentation
 
@@ -55,10 +57,18 @@ are the core loop:
   a whole number chosen from the window height (1080p = 3x, 1440p = 4x,
   4K = 6x, 720p = 2x), so the visible area is about 640x360 art pixels on a
   16:9 screen and wider on ultrawide. Minimum supported window: 1280x720.
-- 16x16 px tiles; the shaft is **24 tiles wide and always fully visible** (Q3).
-- Dynamic lighting, glow, particles, parallax, smooth camera, 60 Hz logic
-  with interpolated rendering for high-refresh monitors.
-- Synthesized sound effects and layered ambience per biome (Q6).
+- 16x16 px tiles; the shaft is **24 tiles wide and always fully visible**.
+- A custom GPU renderer (WebGL2): light that casts shadows and rakes across
+  the rock surface, HDR glow, dust that flows through the tunnels, shockwave
+  and heat distortion, tens of thousands of particles. Every effect is
+  computed on the art-pixel grid, so it stays pixel art. Graphics quality is
+  selectable (Low to Ultra).
+- Smooth camera, 60 Hz logic with interpolated rendering for high-refresh
+  monitors.
+- Animated machinery, helpers, critters and liquids. No player character:
+  the pointer is the pick.
+- Synthesized sound effects and generated ambience layers per biome; audio
+  files can replace them later.
 
 ### Screen layout (16:9 reference, 640x360 art pixels)
 
@@ -219,8 +229,8 @@ celebrated.
 ## 8. Game shell
 
 Title screen, three save slots with export / import, pause menu, settings
-(pixel scale, UI scale, volumes, shake and flash intensity, number notation,
-key bindings), rich tooltips, a first-run tutorial of four prompts, a
+(graphics quality, pixel scale, UI scale, volumes, shake and flash intensity,
+number notation, key bindings), rich tooltips, a first-run tutorial of four prompts, a
 journal with statistics and achievements, offline progress on return
 (capped at 8 h). See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 

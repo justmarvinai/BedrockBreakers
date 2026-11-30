@@ -3,6 +3,66 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Owner's answers to the v2 questions (plan v2.1)
+
+**Answers.** One explicit answer, everything else left to the recommended
+defaults (the owner's standing rule: unanswered means default).
+
+| Question | Decision |
+| --- | --- |
+| Q1 Twist | Cave-ins, as designed. Still validated at the milestone 3 gate. |
+| Q2 Art source | Produced in code; judged at the milestone 1 gate; PNG overrides remain possible. |
+| Q3 Shaft | 24 tiles, fully visible, no panning. |
+| **Q4 Renderer** | **"The best rendering method possible ... effects insanely well ... while still keeping it pixel art."** -> custom WebGL2 renderer. |
+| Q5 Animation | Machinery, helpers, critters, liquids, effects. No player character. |
+| Q6 Audio | Synthesised effects and generated ambience; files can replace them. |
+| Q7 References | None named; default mood stands. |
+| Q8-Q11 | Length targets, eleven milestones, no name search, English + mouse/keyboard: all defaults. |
+
+**Working agreement added by the owner:** never start coding without an
+explicit go-ahead. Planning and documentation may proceed; implementation
+of any milestone waits for "go".
+
+**Why WebGL2 is "the best method possible" here.**
+
+- For a 2D game rendered at about 640x360 art pixels, WebGL2 and WebGPU have
+  the same visual ceiling. Everything in the effect catalog (shadow-casting
+  normal-mapped lights, HDR bloom, a GPU dust field, distortion, tens of
+  thousands of particles) is ordinary WebGL2 work.
+- WebGPU's real addition is compute shaders. Nothing planned needs them;
+  the dust field and particle simulation run as render passes.
+- Reach: WebGL2 runs in every desktop browser and in Electron on Windows,
+  macOS, Linux and Steam Deck. WebGPU, as of the implementation status page
+  last updated 2026-05-28, was still behind a flag in Chrome on Linux and not
+  shipped in Firefox on Linux; Safari has it from version 26, Firefox on
+  Windows from 141. A paid game cannot depend on a flag on Steam Deck.
+  Sources: <https://web.dev/blog/webgpu-supported-major-browsers>,
+  <https://github.com/gpuweb/gpuweb/wiki/Implementation-Status>.
+- Verified in the development environment (headless Chromium 158, software
+  GPU, no flags): WebGL2 with 8 draw buffers, half-float and float render
+  targets and float filtering; screenshots capture the output. So the
+  render-and-look art review loop survives the switch. WebGPU there needs a
+  flag and was only checked as far as getting an adapter.
+- "No engine, no runtime dependencies" stays. A hand-written renderer keeps
+  full control over the pixel grid, which general-purpose 2D engines tend to
+  fight.
+- Exit: only `engine/gl/` talks to the GPU API, so a WebGPU backend can be
+  added if a future effect truly needs compute.
+
+**Consequences.**
+
+- New spec: `docs/RENDERING.md` (frame graph, pixel-art rules on a GPU,
+  lighting, effect catalog, quality tiers, robustness).
+- Art now delivers four channels per piece (color, height, emissive,
+  occluder) and must not paint directional light into color.
+- Milestone 1 grows: it includes the renderer and an effects lab.
+- Graphics quality settings (Low to Ultra) join the game shell; WebGL2
+  becomes a hard requirement with an explanation page as the only fallback.
+- Two style choices are deferred to the art gate, with pictures: smooth vs.
+  banded light, and pixel-grid vs. soft glow.
+- Frame-time measurements must come from real hardware: the headless
+  environment renders in software and is only valid for correctness.
+
 ## 2026-11-30 - Direction change after the first play-test (plan v2)
 
 **Feedback from the owner on the milestone 0 prototype:**
@@ -24,15 +84,15 @@ something that looks like it contradicts an older rule.
 | Shaft | 32 tiles, sideways pan | 24 tiles, always fully visible (needed to read supports) |
 | Color | Endesga 32 only | Free color through curated, hue-shifted ramps per biome |
 | Art source | String grids only | Procedural materials + autotile + authored grids; PNG overrides possible |
-| Darkness | Palette-ramp dither | Real lighting and glow |
+| Darkness | Palette-ramp dither | Real lighting and glow (GPU, see v2.1) |
 | Animation | None except a 2-frame mole | Animated machinery, helpers and effects; still no player character |
 | Sub-pixel rule | Everything on whole pixels | World stays on one pixel grid; the camera moves smoothly |
 | Font | 3x5 capitals | Two fonts with lower case |
 | Scope | 7 milestones, small | 11 milestones, release quality, content bible |
 | Twist | None | Cave-ins: rock needs support (see GDD) |
 
-**What did not change:** TypeScript + Vite + Canvas 2D with no engine and no
-runtime dependencies; a static build that runs on Vercel's free tier and can
+**What did not change:** TypeScript + Vite with no engine and no runtime
+dependencies (Canvas 2D at the time; replaced by WebGL2 in v2.1 above); a static build that runs on Vercel's free tier and can
 be wrapped in Electron; art defined in code and reviewed on a rendered
 gallery; fixed-timestep logic; `base x 1.15^level` costs; the seven biomes,
 slabs, museum and Tectonic Shift; stopping after every milestone.
@@ -47,11 +107,10 @@ the "Tectonic Shift" prestige, and they give skill and automation something
 visible to do. The mechanic is validated at its own gate (milestone 3)
 before content is built around it.
 
-**Why still Canvas 2D.** At about 640x360 internal resolution, layered
-compositing (multiply for light, additive for glow) is cheap and covers the
-planned effects. The renderer sits behind `engine/gfx.ts` and
-`engine/layers.ts`; if effects ever outgrow it, a WebGL backend can replace
-those two files. This is an open question for the owner (Q4).
+**Why still Canvas 2D** *(superseded the same day: see the entry above; the
+owner chose the strongest renderer, so it is now WebGL2).* At about 640x360
+internal resolution, layered compositing is cheap and would have covered a
+more modest effect set.
 
 **Risk stated plainly.** The art is produced by code, not painted by a human
 artist. The new pipeline (procedural materials, autotiling, lighting) is a

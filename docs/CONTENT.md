@@ -1,9 +1,15 @@
 # Content Bible
 
 Everything the player can find, buy, unlock or earn. This is the planned
-content for the release version; names and effects are first drafts, numbers
+content for the release version. **Scope confirmed by the owner on
+2026-11-30** (defaults accepted, including the two additions flagged as new:
+level-up perks and Shift cards). Names and effects are first drafts, numbers
 are in [BALANCE.md](BALANCE.md). When content is built, this file is updated
 to match the game, and every entry gets a stable `id` used by saves.
+
+How each of these looks and sounds when it happens is the effect catalog in
+[RENDERING.md](RENDERING.md), section 6. Every entry below ships together
+with its effect.
 
 Totals planned: 45 shop lines, 24 blueprints, 36 perks, 45 tree nodes,
 12 Shift cards, 9 museum sets (40 pieces), 60 achievements, 7 bosses,
@@ -60,7 +66,7 @@ so long lines keep paying out surprises.
 
 | Group | Blueprint | Effect |
 | --- | --- | --- |
-| Picks | Copper, Iron, Bone, Crystal, Obsidian, Rune, Core Pick | Each: x3 pick power, a new cursor sprite and hit effect, and one passive (Iron: hits reach one tile behind the exposed one; Crystal: crits flash light; Rune: every 20th hit is a small blast) |
+| Picks | Copper, Iron, Bone, Crystal, Obsidian, Rune, Core Pick | Each: x3 pick power, a new cursor sprite, its own hit effect and light color, and one passive (Iron: hits reach one tile behind the exposed one; Crystal: crits throw a flash of light; Rune: every 20th hit is a small blast) |
 | Machines | Drill Rig | Unlocks drills |
 | | Mole Burrow | Unlocks moles |
 | | Powder Shed | Unlocks dynamite |
@@ -149,7 +155,7 @@ Each piece has a sprite, a name and one line of flavor text. Duplicates sell.
 ## 7. Finds and events
 
 - **Chests and geodes** in four rarities. Opening one is a small show: lid
-  pops, a colored beam, loot arcs out.
+  pops, a colored beam of light with glow, loot arcs out.
 - **Caches** (Topsoil), **geodes** (Stone), **fossils**, **crystal
   clusters** (light sources), **lava pockets**, **rune stones**.
 - **Depth flags** every 25 m with a small reward and a checkpoint sound.

@@ -24,7 +24,27 @@ plan, rules and questions did.
 - Rewritten: `docs/GDD.md`, `docs/ART_GUIDE.md`, `docs/ARCHITECTURE.md`,
   `docs/BALANCE.md`, `ROADMAP.md`, `USER_QUESTIONS.md`, `AGENTS.md`.
 
-Next: milestone 1 (the look).
+### Changed - plan v2.1 (2026-11-30), documentation only
+
+The owner answered the open questions: one explicit answer (the renderer),
+everything else on the recommended defaults.
+
+- Renderer: Canvas 2D is replaced by a custom WebGL2 pipeline (still no
+  engine, no runtime dependencies): shadow-casting, normal-mapped lighting,
+  HDR bloom, a GPU dust field, distortion, tens of thousands of particles,
+  quality tiers Low to Ultra. Everything is computed on the art-pixel grid,
+  so it remains pixel art. New spec: `docs/RENDERING.md`.
+- Art now provides color, height, emissive and occluder channels and no
+  longer paints directional light.
+- Confirmed as designed: cave-ins as the twist, art produced in code with an
+  approval gate, a 24-tile shaft, animated machinery and helpers without a
+  player character, synthesised audio, the length targets, eleven milestones.
+- Milestone 1 now includes the renderer and an effects lab.
+- New working rule: no coding without the owner's explicit go-ahead.
+- Updated: every document in the repository; `USER_QUESTIONS.md` now records
+  the answers.
+
+Next: milestone 1 (renderer and look), on the owner's go-ahead.
 
 ## [0.1.0] - 2026-11-30 - Milestone 0: Prototype (called "milestone 1" in the old plan)
 
@@ -59,4 +79,4 @@ Next: milestone 1 (the look).
 - Biomes 3-7 exist in data and on the depth meter but use Stone art until
   milestone 4.
 - `?cols=28` in the URL switches to a 28-tile shaft without sideways pan, to
-  compare layouts (see USER_QUESTIONS.md, Q1).
+  compare layouts (an early layout question, since settled: 24 tiles, no pan).

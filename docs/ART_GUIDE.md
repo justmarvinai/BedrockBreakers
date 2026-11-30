@@ -1,13 +1,18 @@
-# Art Direction (v2)
+# Art Direction (v2.1)
 
 The prototype looked rough and dated. This document defines the new look and
 how it is produced. It replaces the Endesga-32 / 8 px / 320x180 rules.
+v2.1 applies the owner's answers of 2026-11-30: the art is produced in code
+and judged at the art gate, animation is allowed, and the game is drawn by a
+GPU renderer ([RENDERING.md](RENDERING.md)), which changes how art is
+authored (section 4).
 
 ## 1. Target
 
 **Lit pixel art for desktop.** Detailed 16 px tiles, hue-shifted color ramps,
-terrain that reads as continuous rock instead of a grid of squares, real
-lighting and glow on top, and a UI that looks like a shipped game.
+terrain that reads as continuous rock instead of a grid of squares, light
+that casts shadows and catches the surface of the rock, glow, dust and
+distortion on top, and a UI that looks like a shipped game.
 
 What "dated" meant in the prototype, and what replaces it:
 
@@ -15,16 +20,17 @@ What "dated" meant in the prototype, and what replaces it:
 | --- | --- |
 | 320x180, each pixel 6 screen pixels at 1080p | About 640x360 at 1080p (3 screen pixels per art pixel), fills any window |
 | 8 px tiles, 3 flat colors each | 16 px tiles, 5-7 shades per material, texture that flows across tiles |
-| Square tiles with a black line around holes | Autotiled edges: lit rims, shadowed undersides, rounded corners, crust |
-| Flat, even brightness | Daylight from above, dark unexplored rock, light sources, glow |
+| Square tiles with a black line around holes | Autotiled edges: a weathered crust, raised rims that catch the light, occluded undersides, rounded corners |
+| Flat, even brightness | Daylight from above, dark unexplored rock, shadow-casting lights, normal-mapped surfaces, HDR glow |
 | One 32-color palette for everything | A color script per biome, built from shared ramps |
 | 3x5 capitals-only font | Two proper pixel fonts with lower case |
-| Static world | Animated machinery, helpers, ore sparkle, dust, parallax sky |
+| Static world | Animated machinery, helpers, ore sparkle, flowing dust, heat haze, parallax sky |
 | Boxy grey panel | A designed UI kit with icons, frames, bars, tooltips |
 
 Mood reference for the direction (not for copying): the lit, layered
-underground look that modern pixel-art digging games share. Tell me the games
-you have in mind (Q7) and I will aim the color scripts at them.
+underground look that modern pixel-art digging games share. No specific
+reference games were named, so this default stands; naming up to three at
+any time will sharpen the color scripts and the UI.
 
 ## 2. Technical spec
 
@@ -35,8 +41,10 @@ you have in mind (Q7) and I will aim the color scripts at them.
 - **Reference frame:** 640x360 art pixels. Layouts must work from 600x340 to
   about 1300x540 (ultrawide, 16:10, odd windows).
 - **Color:** free, but disciplined (section 3).
-- **Lighting and glow** are smooth gradients computed at art-pixel resolution.
-  This is the one place non-palette colors appear, on purpose.
+- **Lighting, shadows, glow and distortion** are computed by the GPU at
+  art-pixel resolution. This is the one place non-ramp colors appear, on
+  purpose. Whether light is smooth or quantized into dithered bands is
+  decided at the art gate (section 8).
 - **Alignment:** everything in the world is aligned to the art-pixel grid
   relative to everything else. Only the camera may move in finer steps.
 
@@ -69,24 +77,31 @@ No fixed palette, but no free-for-all either. All colors come from
 
 ## 4. How art is made
 
-Everything is still **defined in code and reviewed on a rendered sheet**, but
-there are now three kinds of source:
+Everything is still **defined in code and reviewed on a rendered sheet**.
+Because the renderer lights the scene itself, every piece of art is more
+than a picture: it provides **color (albedo), height (which becomes a normal
+map), emissive (what glows) and an occluder mask (what blocks light)**.
+There are three kinds of source:
 
 1. **Procedural materials** (`src/art/materials/`). Terrain is not drawn tile
    by tile. A material is a small recipe: layered noise sampled in *world*
    coordinates, quantized to the material's ramp with ordered dithering, plus
    feature stamps (pebbles, strata lines, roots, bones). Because the texture
    is sampled in world space, shapes run across tile borders and no two
-   screens repeat. Terrain is baked into cached chunk canvases.
+   screens repeat. The same recipe outputs the height field (cracks are low,
+   pebbles and crystal facets are high) and the emissive mask. Terrain is
+   baked into cached chunks.
 2. **Autotile rules** (`src/art/autotile.ts`). For every solid tile the eight
-   neighbors decide its edges: a lit crust on top faces, a shadow lip under
-   overhangs, cut outer corners, filled inner corners, and ambient occlusion
-   painted onto the back wall next to rock. Edges are jittered by noise so
-   they look broken, not ruled.
+   neighbors decide its edges: a weathered crust band along exposed faces, a
+   raised rim in the height field (so the renderer's light catches it),
+   ambient occlusion under overhangs, cut outer corners, filled inner
+   corners, and occlusion painted onto the back wall next to rock. Edges are
+   jittered by noise so they look broken, not ruled.
 3. **Authored sprites** (`src/art/sprites/`). Things with a designed shape
    (lift cage, drill, moles, gems, chests, fossils, icons, UI frames) are
-   string grids with their own palette map, plus helpers for outlining,
-   shading and frame animation.
+   string grids with their own palette map, plus helpers for outlining and
+   frame animation. Height comes from an optional authored height grid or an
+   automatic bevel of the silhouette; emissive from a marked palette entry.
 
 An optional fourth source exists so a human artist can take over any piece
 later: a PNG in `public/art/` with the same name replaces the generated
@@ -104,12 +119,28 @@ sprite. Nothing in the game code changes when that happens.
   stalactites, beams, wall paintings in the Ruins) and slow parallax.
 - **Surface:** layered parallax sky (far hills, trees, clouds), headframe,
   shop hut and the museum, which grows.
-- **Light:** per-tile daylight and emitters, smoothed. **Glow:** emissive
-  pixels blurred and added on top.
-- **Particles:** dust, chips, sparks, embers, gem trails, shock rings.
-- **Animation:** allowed and wanted for machinery, helpers, critters, liquids
-  and effects (2-8 frames). There is still no player character: the pointer
-  is the pick (Q5).
+- **Light, glow, dust, distortion, particles:** provided by the renderer;
+  the full list of effects per game event is the catalog in RENDERING.md.
+  Effect colors come from the same ramps as the art.
+- **Animated materials:** lava flow, crystal shimmer, ore glints and the
+  Core's regrowth are animated in the shader from a material id, on top of
+  the baked pixels.
+- **Animation:** wanted for machinery, helpers, critters and liquids
+  (2-8 authored frames). There is no player character: the pointer is the
+  pick (decided).
+
+### Authoring for dynamic light
+
+- **Do not paint directional light into albedo.** No baked top-left
+  highlights or drop shadows on terrain and world sprites: the renderer adds
+  them, and baked ones would fight a light coming from the other side. Soft
+  form shading and ambient occlusion in crevices are fine.
+- Everything must still read under flat ambient light alone (the gallery
+  shows each piece unlit, lit from four directions, and in the dark).
+- Height is exaggerated for small features so a 2 px pebble still catches light.
+- **Emissive is a budget.** If everything glows, nothing does: loot, danger
+  and interactive things glow; plain rock never does.
+- UI art is not lit by the world and keeps its own painted highlights.
 
 ## 5. UI
 
@@ -131,7 +162,8 @@ sprite. Nothing in the game code changes when that happens.
 2. Colors come from `ramps.ts`. A new color means a new or extended ramp.
 3. Terrain comes from materials and autotile rules, never from one-off tiles.
 4. Every sprite, material, animation and UI piece appears on the `/art`
-   gallery page, in context (on its real backgrounds, lit and unlit).
+   gallery page with all its channels, in context (on its real backgrounds,
+   unlit, lit and in the dark). Every effect appears in the `/fx` lab.
 5. **After any art change:** render the gallery, look at it, fix what reads
    poorly, repeat. Art that has not been looked at is not done.
 6. Readability beats detail. If an ore, a keystone or a button is not obvious
@@ -144,14 +176,18 @@ npm run art:png
 ```
 
 renders the gallery; `npm run shot -- ...` renders game states at chosen
-resolutions (1280x720, 1920x1080, 2560x1440, 3440x1440). Check, in order:
+resolutions (1280x720, 1920x1080, 2560x1440, 3440x1440) with a fixed clock,
+so images are reproducible. Check, in order:
 
 1. Full-screen game shots at 1080p: does it look like a game you would pay for?
 2. Terrain: any visible tile grid, repetition, or flat areas?
 3. Edges: do cavities read as depth? Is the rock silhouette interesting?
-4. Light: is the eye led to the dig front and the loot?
-5. Sprites on their real backgrounds, lit and in the dark.
-6. UI: every state, every font size, the smallest and largest layout.
+4. Light: is the eye led to the dig front and the loot? Do shadows and
+   surface detail move convincingly when the lantern moves?
+5. Sprites on their real backgrounds, lit and in the dark; their normal and
+   emissive channels.
+6. Effects: each catalog entry in the `/fx` lab, at Low and at High quality.
+7. UI: every state, every font size, the smallest and largest layout.
 
 (`art:png` and `/art` replace the prototype's `sprites:png` and `/sprites`
 when milestone 1 lands.)
@@ -159,11 +195,16 @@ when milestone 1 lands.)
 ## 8. The art gate
 
 Milestone 1 is a vertical slice of this look: Topsoil and Stone, digging,
-lighting, the surface, fonts and the UI kit, shown at several resolutions.
-**No further content is built until that slice is approved.** If the look is
-still not where it should be after iteration, the fallback is the PNG
-override route with a human artist or a licensed asset pack, and the code
-keeps working unchanged.
+the lighting and effects pipeline, the surface, fonts and the UI kit, shown
+at several resolutions. **No further content is built until that slice is
+approved.** Two style choices are made at the gate from side-by-side shots:
+
+- **Light style:** smooth, or quantized into dithered bands.
+- **Glow:** strictly on the art-pixel grid, or "soft glow" at screen resolution.
+
+If the look is still not where it should be after iteration, the fallback is
+the PNG override route with a human artist or a licensed asset pack (color,
+height and emissive images per piece), and the code keeps working unchanged.
 
 ## 9. Lessons kept from the prototype
 

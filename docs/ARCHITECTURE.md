@@ -1,8 +1,10 @@
-# Architecture (v2)
+# Architecture (v2.1)
 
-TypeScript + Vite + Canvas 2D, no engine, no runtime dependencies. The game
-is a static site: `npm run build` produces `dist/`, which runs on Vercel's
-free tier today and inside an Electron window for Steam later.
+TypeScript + Vite + a custom **WebGL2** renderer. No engine, no runtime
+dependencies. The game is a static site: `npm run build` produces `dist/`,
+which runs on Vercel's free tier today and inside an Electron window for
+Steam later. The rendering pipeline itself is specified in
+[RENDERING.md](RENDERING.md).
 
 v2 keeps the prototype's foundations and replaces its presentation layer.
 
@@ -10,42 +12,53 @@ v2 keeps the prototype's foundations and replaces its presentation layer.
 | --- | --- |
 | Fixed-timestep loop, latched input | Display: adaptive resolution instead of fixed 320x180 |
 | Seeded world, tile HP, exposure rule, digging logic | Tile size 16, shaft 24 wide, chunked terrain |
-| Pure-logic modules with unit tests | Rendering: layers, lighting, glow, particles |
-| Screenshot and smoke-test tooling | Art: materials, autotile, authored sprites with free color |
+| Pure-logic modules with unit tests | Rendering: WebGL2 frame graph instead of Canvas 2D |
+| Screenshot and smoke-test tooling | Art: materials, autotile, authored sprites, free color, normal and emissive channels |
 | Storage / platform separation, Vercel setup | Fonts, UI kit, layout system |
 
-Until milestone 1 lands, the code in `src/` still follows the old rules (and
-`tests/palette.test.ts` still enforces the old palette). Do not "fix" one
-side to match the other piecemeal; milestone 1 replaces them together.
+Until milestone 1 lands, the code in `src/` still follows the old rules
+(Canvas 2D, 320x180, and `tests/palette.test.ts` enforcing the old palette).
+Do not "fix" one side to match the other piecemeal; milestone 1 replaces
+them together. **No code is written until the owner gives the go-ahead.**
 
 ## Target folder map
 
 ```
 src/
-  main.ts                 route switch: game, /art gallery
+  main.ts                 route switch: game, /art gallery, /fx lab
   config.ts               tile size, world size, layout metrics
   engine/                 game-agnostic
-    display.ts            window -> pixel scale -> internal size; present()
+    display.ts            window -> pixel scale -> internal size
     loop.ts               60 Hz simulation, interpolated render
     input.ts              pointer, wheel, keys, bindings
-    gfx.ts                pixel-aligned drawing, nine-slice, text
-    layers.ts             offscreen layer stack and compositing
-    lighting.ts           light grid -> smooth light map
-    glow.ts               emissive buffer -> blur -> additive
-    particles.ts          pooled particles
+    gl/                   the only code that talks to WebGL2
+      device.ts           context, capabilities, extension fallbacks, context loss
+      shader.ts           compile, link, uniform cache, dev hot reload
+      target.ts           render targets (MRT, half-float with fallback)
+      texture.ts, atlas.ts  uploads, atlas pages with matching channel layouts
+      batch.ts            instanced sprite batch
+      quad.ts             fullscreen passes
     tween.ts              easing and UI motion
-    audio.ts              WebAudio synth voices, mixer, music layers
+    audio.ts              WebAudio synth voices, mixer, ambience layers
     rng.ts                seeded hash, noise, PRNG
-  art/
+  render/                 the frame graph (see RENDERING.md)
+    frame.ts              pass order, targets, quality tiers
+    passes/               backdrop, terrain, sprites, lights, resolve,
+                          atmosphere, effects, bloom, final, ui
+    lights.ts             light list, shadow budget
+    particles.ts          CPU-simulated and stateless GPU particles
+    dust.ts               GPU dust / smoke field
+    shaders/*.glsl
+  art/                    everything visual, generated on the CPU, then uploaded
     ramps.ts              all color ramps and biome color scripts
-    materials/            procedural terrain recipes per biome
+    materials/            procedural terrain recipes (color + height + emissive)
     autotile.ts           edge, corner and occlusion rules
-    bake.ts               chunk baking and cache
-    sprites/              authored sprites (grids + palette maps)
+    bake.ts               chunk baking into albedo / normal / emissive / occluder
+    sprites/              authored sprites (grids + palette maps + height)
     fonts/                body and display font glyphs
     uikit.ts              frames, buttons, bars, icons
     overrides.ts          optional PNG replacements from public/art/
-  game/                   rules and state (no DOM, no canvas)
+  game/                   rules and state (no DOM, no GPU, no audio)
     balance.ts            every tuning number
     world.ts, worldgen.ts, tiles.ts, biomes.ts
     digging.ts            pick hits
@@ -55,41 +68,47 @@ src/
     ores.ts, loot.ts      drops, rarity
     lift.ts, drills.ts, moles.ts, dynamite.ts, abilities.ts
     economy.ts, shop.ts, workshop.ts, perks.ts
-    slabs.ts, heat.ts, light.ts (logic side of light sources)
+    slabs.ts, heat.ts, lightSources.ts
     museum.ts, achievements.ts, contracts.ts, events.ts
     prestige.ts, tree.ts, offline.ts
     state.ts, save.ts     serialisable state, versioned saves
     bus.ts                typed event list (tileBroken, caveIn, sale, ...)
     sim.ts                step(state, input) with no rendering: used by
                           the game, the tests and the balance simulator
-  view/                   everything that draws the game
+  view/                   turns state and events into draw data
     camera.ts, terrainView.ts, entityView.ts, fx.ts, juice.ts
   ui/
     layout.ts             anchors and docks for any internal size
     hud.ts, dock.ts, tabs/*, tooltip.ts, toasts.ts, menus/*
+    strings.ts            every player-facing text
   platform/
     storage.ts            key-value saves (localStorage; file store later)
     host.ts               fullscreen, quit, achievements hooks (no-ops on web)
   debug/
     gallery.ts            the /art page
+    fxlab.ts              the /fx page
+    overlay.ts            render-target viewer, GPU timings
 scripts/                  shot.cjs, smoke.cjs, sim.ts (balance)
 tests/
 ```
 
 ## Rules of the codebase
 
-1. `engine/` imports nothing from `game/`, `view/`, `ui/` or `art/`.
-2. `game/` never touches the DOM, canvas, audio or wall clock. It is driven
-   by `sim.step()` and talks to the outside through `bus` events. This is what
+1. `engine/` imports nothing from `game/`, `render/`, `view/`, `ui/` or `art/`.
+2. **Only `engine/gl/` calls WebGL.** `render/` composes passes out of it.
+   This is the seam where another backend (WebGPU) could be added.
+3. `game/` never touches the DOM, GPU, audio or wall clock. It is driven by
+   `sim.step()` and talks to the outside through `bus` events. This is what
    makes unit tests, the smoke test and the balance simulator possible.
-3. `view/` and `ui/` read state and events; they never change game state
+4. `view/` and `ui/` read state and events; they never change game state
    except by sending commands (buy, dig, use ability).
-4. Colors live in `art/ramps.ts` and sprite palette maps; tuning numbers in
+5. `art/` produces plain pixel buffers on the CPU. It knows nothing about the
+   GPU; `render/` uploads what it produces.
+6. Colors live in `art/ramps.ts` and sprite palette maps; tuning numbers in
    `game/balance.ts`; layout metrics in `config.ts` and `ui/layout.ts`.
-5. Every content item (upgrade, perk, blueprint, node, piece) is data with a
+7. Every content item (upgrade, perk, blueprint, node, piece) is data with a
    stable string `id`. Saves store ids and levels, never array positions.
-6. All user-facing text goes through one string table (`ui/strings.ts`), so
-   localization is possible later.
+8. All player-facing text goes through `ui/strings.ts`.
 
 ## Display and resolution
 
@@ -100,12 +119,14 @@ scale    = max(1, min(byHeight, byWidth))
 internal = ceil(window_devicePx / scale)                // e.g. 640x360, 853x360, 640x400
 ```
 
-- The internal buffer always covers the whole window: no letterboxing.
+- The internal resolution always covers the whole window: no letterboxing.
 - The scale is a whole number of device pixels, so pixels are square and
   sharp at any OS scaling. A settings option overrides the automatic scale.
+- World render targets are internal resolution; the canvas backing store is
+  the window in device pixels; the final pass does the integer upscale.
 - The UI is laid out by `ui/layout.ts` from the internal size: left rail and
-  right dock dock to the edges, the 24-tile shaft is centered between them,
-  and extra width goes to the dock and rail.
+  right dock at the edges, the 24-tile shaft centered between them, extra
+  width going to the dock and rail.
 - Tested sizes: 1280x720, 1366x768, 1920x1080, 1920x1200, 2560x1440,
   3440x1440, 3840x2160, 1280x800 (Steam Deck).
 
@@ -114,50 +135,41 @@ internal = ceil(window_devicePx / scale)                // e.g. 640x360, 853x360
 Simulation runs at a fixed 60 Hz. Rendering runs every display frame and
 interpolates the camera, particles and moving entities between the last two
 simulation states, so 120 / 144 Hz monitors get smooth motion. The camera may
-sit between art pixels; it is rounded to *device* pixels when the layers are
-composited, so nothing is ever resampled.
+sit between art pixels; the final pass offsets by whole *device* pixels, so
+nothing is resampled.
 
-## Frame composition
+## Rendering in one paragraph
 
-All layers are offscreen canvases at internal resolution.
-
-| # | Layer | Content |
-| - | --- | --- |
-| 1 | Backdrop | Sky and parallax (surface), biome back wall with parallax |
-| 2 | Terrain | Cached chunk canvases: baked material + autotile edges |
-| 3 | World | Cracks, ores' sparkle, lift, machines, moles, gems, rubble motion |
-| 4 | Particles | Dust, chips, sparks (normal blending) |
-| 5 | Light map | Per-tile light grid, bilinear-smoothed, multiplied over 1-4 |
-| 6 | Glow | Emissive sprites and bright particles, blurred, added |
-| 7 | Post | Biome color grade, vignette, flash, shake offset |
-| 8 | UI | HUD, dock, tooltips, toasts, menus, cursor |
-
-Shake, zoom punches and hit-stop apply to layers 1-7 only.
+Art is generated on the CPU into albedo, normal, emissive and occluder
+channels and uploaded as atlases and terrain chunks. Each frame, the world is
+drawn into those channels at art resolution, light is accumulated (daylight
+grid, shadow-casting point lights, emissive bounce), the scene is resolved in
+HDR, atmosphere and unlit effects are added, then bloom, distortion and color
+grade, and the result is scaled to the screen by a whole number. The UI is
+drawn last and is never post-processed with the world. Details, formats,
+quality tiers and the effect catalog: [RENDERING.md](RENDERING.md).
 
 ### Terrain chunks
 
-The world is baked in chunks of 16x8 tiles into cached canvases. A tile
-breaking marks its chunk and the neighbors it borders as dirty; dirty chunks
-re-bake at most a few per frame. Cracks and hit flashes are drawn on the
-World layer, so hitting a tile never re-bakes anything. An LRU cache keeps
-only chunks near the camera.
+The world is baked in chunks of 16x8 tiles. A tile breaking marks its chunk
+and the neighbors it borders as dirty; dirty chunks are re-baked and
+re-uploaded a few per frame at most. Cracks and hit flashes are sprites, so
+hitting a tile never re-bakes anything. An LRU keeps only chunks near the
+camera on the GPU.
 
-### Lighting
+### Light data from the game
 
-A light value per tile: daylight flood-filled down through open cells
-(fading with depth and distance from open space) plus emitters (lantern,
-lift lamp, ore, crystals, lava) with falloff. The grid for the visible area
-(about 42x25 cells) is written to a tiny canvas, scaled up with bilinear
-filtering and multiplied over the scene. Recomputed when tiles or lights
-change, a few times per second at most.
+`game/lightSources.ts` owns which light sources exist (as plain data);
+`view/` turns them into the renderer's light list. The per-tile daylight grid
+is recomputed on the CPU when tiles change and uploaded as a tiny texture.
 
 ## The cave-in solver
 
 - `support.ts`: after any tile breaks, flood-fill rock connectivity upward
   from the solid ground below the deepest dug row. Anything not reached is
-  unsupported. Casing and slabs are handled as special cases (never fall;
-  casing never supports). Cost is linear in the dug region; it runs at most
-  once per tick and only when something broke.
+  unsupported. Casing and slabs are special cases (never fall; casing never
+  supports). Cost is linear in the dug region; it runs at most once per tick
+  and only when something broke.
 - `support.ts` also answers "what falls if this tile goes?" for the hover
   preview and the stress view, with the same flood fill.
 - `collapse.ts`: unsupported components tremble, then fall column by column
@@ -165,7 +177,7 @@ change, a few times per second at most.
   resolves shatter-or-rubble per tile and applies impact damage, which can
   break more supports: chains.
 - Everything here is pure grid logic with thorough unit tests (it is the
-  system most likely to have edge cases).
+  system most likely to have edge cases). The renderer only visualises it.
 
 ## State and saving
 
@@ -183,18 +195,21 @@ Out of scope to build, in scope not to block:
 
 - Relative asset URLs (`base: './'`); hash routes for debug pages.
 - No network requests, no CDN assets; fully offline.
+- WebGL2 is available in every Electron build on Windows, macOS and Linux.
 - `platform/storage.ts`: localStorage on web, files or Steam Cloud later.
 - `platform/host.ts`: `setFullscreen`, `quit`, `unlockAchievement`,
   `setRichPresence` as no-ops on web. Game code calls these; the Electron
   build implements them.
 - The game owns its own pause, settings and quit menu, and reacts to window
-  resize and focus loss.
+  resize, focus loss and GPU context loss.
 
 ## Performance budget
 
-60 fps on integrated graphics at 1080p; no frame over 8 ms of script at
-1440p on a mid desktop. Caps: 1 500 particles, 400 gem entities, 6 chunk
-re-bakes per frame. The smoke test records frame cost so regressions show up.
+60 fps on integrated graphics and Steam Deck at Medium quality; 144 fps on a
+mid desktop GPU at High. Script time under 4 ms per frame. Caps by quality
+tier are in RENDERING.md. Frame times are measured on real hardware; the
+headless test environment renders in software and is only used for
+correctness and screenshots.
 
 ## Testing and tools
 
@@ -202,10 +217,12 @@ re-bakes per frame. The smoke test records frame cost so regressions show up.
 | --- | --- |
 | `npm test` | Pure logic: world, digging, support, collapse, economy, saves |
 | `npm run build` | Typecheck + production bundle |
-| `npm run smoke` | Real mouse and keyboard in headless Chromium, several window sizes |
+| `npm run smoke` | Real mouse and keyboard in headless Chromium, several window sizes, no GL errors |
 | `npm run verify` | tests + build + smoke test on the production bundle |
 | `npm run art:png` | Renders the `/art` gallery for review |
-| `npm run shot -- ...` | Screenshot of any game state at any resolution |
+| `npm run shot -- ...` | Screenshot of any game state at any resolution, with a fixed clock |
 | `npm run sim` | Headless balance run with a scripted player (from the balance milestone) |
 
-The page exposes `window.__bb` for these scripts and the console.
+(`art:png`, `sim` and the `/fx` lab arrive with their milestones; today the
+prototype has `sprites:png`.) The page exposes `window.__bb` for these
+scripts and the console.

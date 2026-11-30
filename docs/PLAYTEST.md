@@ -17,9 +17,10 @@ is at `/sprites`.
 
 ---
 
-## Milestone 1 - Look (next)
+## Milestone 1 - Look (next, waiting for your go-ahead)
 
-Not built yet. What you will be asked to judge:
+Not built yet. It will be drawn by the new GPU renderer (`docs/RENDERING.md`).
+What you will be asked to judge:
 
 1. **First impression at your real resolution.** Fullscreen at 1080p or
    1440p: does one screenshot look like a game you would pay for?
@@ -27,10 +28,18 @@ Not built yet. What you will be asked to judge:
    it should always fill the window with sharp pixels and a sensible layout.
 3. **Terrain.** Does rock read as rock rather than squares? Are cavities deep?
 4. **Light.** Daylight at the surface, darkness in unexplored rock, the
-   lantern around the pointer.
-5. **Dig feel** with the new chips, dust and sound.
-6. **Fonts and UI kit.** Readable, and in one style with the world?
-7. **The surface scene.** Sky, hills, headframe.
+   lantern around the pointer casting moving shadows and catching the
+   surface of the rock.
+5. **Effects.** Dig sparks, chips, dust and glow in the game, plus the `/fx`
+   lab where every effect has a button. Are they outstanding, and do they
+   still look like pixel art?
+6. **Two style choices,** shown side by side: smooth or banded light;
+   pixel-grid or soft glow.
+7. **Performance** on your machine at each quality setting (the game shows
+   frame time in the debug overlay).
+8. **Dig feel** with the new feedback and sound.
+9. **Fonts and UI kit.** Readable, and in one style with the world?
+10. **The surface scene.** Sky, hills, headframe.
 
 Your verdict on this milestone is a gate: approve the direction, or tell me
 what is off, before anything else is built on it.
@@ -65,12 +74,14 @@ button and drag downward to reach Stone (100 m) quickly.
 2. **Dig feel.** Click vs. hold speed. Cracks in three stages. The white hit
    flash. Tiles only break where they touch open space.
 3. **Sideways pan.** Does the view sliding with the pointer feel natural or
-   distracting? Compare with `?cols=28` (no pan). This is Q1.
+   distracting? Compare with `?cols=28` (no pan). (Since settled: the new
+   shaft is 24 tiles wide with no pan.)
 4. **Camera.** Follow speed, where the dig front sits on screen, wheel look.
 5. **Tiles.** Topsoil and Stone at 100 m. Are dirt and rock readable? Too
    busy, too plain?
 6. **Darkness.** Below about 100 m the bottom of the screen fades out; by
-   300 m it is close to the dig front. Too strong, too weak? This is Q4.
+   300 m it is close to the dig front. Too strong, too weak? (Since settled:
+   replaced by real lighting.)
 7. **Depth meter.** Segments light up when you reach a biome.
 8. **Font and panel.** Readable at your window size?
 9. **`/sprites`.** Anything that reads poorly to you.
