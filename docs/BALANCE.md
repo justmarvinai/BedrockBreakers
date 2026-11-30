@@ -105,5 +105,43 @@ average of sales. Depth does not advance offline.
 
 ## In the code today
 
-`BASE_TILE_HP` 3, HP x10 per 100 m, rock x2.5, pick power 1, hold 6 hits/s,
-click cap 14/s, cost growth 1.15. These carry over into v2.
+All of it is in `game/balance.ts`. First guesses, to be tuned in the
+balance milestone.
+
+| Thing | Value |
+| --- | --- |
+| Tile HP | 3 at the surface, x10 per 100 m; rock x2.5; ore tiles x1.5 of their host |
+| Ore density | about 6 % of host tiles common, 1.5 % rare; up to 2.5 points richer at the bottom of a biome; coal guaranteed in rows 1-4 |
+| Ore value per tile | coal 3, copper 15, iron 36, silver 180; x12 per biome below its own (while deep biomes borrow Stone's ore) |
+| Gems per tile | 3 common, 4 rare; the tile's value is split between them |
+| Pick Power | `1.09^L x (1 + 0.1 L)` damage |
+| Reach | level 1 = plus shape (1.0 tiles), +0.1 per level, cap 5.0 at level 41; rim damage 50 % |
+| Swing Speed | `6 x 1.04^L` hits/s while holding, cap 20; click cap 14/s |
+| Winch | `6 x 1.06^L` m/s |
+| Cage Size | `8 + 4 L` gems |
+| Magnet Coil | `4 + 0.75 L` tiles around the parked cage, cap 24 |
+| Ore value lines | `1 + 0.25 L` |
+| Lift | leaves when full or 4 s after the last gem; 0.6 s to unload |
+| Pointer sweep | 15 px; stray gems tag themselves after 60 s; at most 400 loose gems |
+| Shop base costs | Pick Power 10, Winch 25, Reach 40, Cage Size 40, Swing Speed 50, Topsoil Ore 50, Magnet Coil 60, Stone Ore 600; x1.15 per level |
+| Depth flags | every 25 m, `15 x 10^(depth / 100)` cash |
+
+### Measured (milestone 2)
+
+A headless bot that holds the button without pause, digs a four-wide shaft
+down the middle, detours to ore within five tiles and always buys the
+cheapest line (two seeds):
+
+| Depth | Time | Earned |
+| --- | --- | --- |
+| first purchase | 9-15 s | |
+| 25 m | about 1 min | $105-141 |
+| 50 m | about 2 min | $240-256 |
+| 100 m | 4.3-5.1 min | $573-617 |
+| 150 m | 11-12 min | $3.8K-4.8K |
+| 200 m | 18-20 min | $8.3K-11K |
+
+A bot is a lower bound: a person reads, hesitates and digs wider. The
+targets above (first upgrade under 2 minutes, 100 m in 10-12 minutes with
+cave-ins and a slab in the way) are in reach; Topsoil may turn out too
+fast once machines exist. Not measured: a human hand.

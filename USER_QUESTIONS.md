@@ -1,8 +1,8 @@
-# Questions for you (v3)
+# Questions for you (v4)
 
-**Status: milestone 1 is built. Three things are waiting on you:** your
-verdict on the look (the art gate) and the two style choices below. How to
-judge them is in `docs/PLAYTEST.md`.
+**Status: milestone 2 (the core loop) is built and waiting for your
+play-test.** What to try is in `docs/PLAYTEST.md`. The questions below all
+have defaults that are already built; nothing here blocks you.
 
 Working agreement:
 
@@ -61,37 +61,57 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (the art gate)
+## Waiting for you now (after milestone 2)
 
-### G1. Is the look right?
+None of these block anything: each has a default that is already built.
+Answer only where you want something different.
 
-Open the game fullscreen at your resolution, dig a cave, try `/fx`.
+### P1. The pickaxe
 
-- **Approve:** I continue with milestone 2 on this look.
-- **Redirect:** tell me what is off (too dark, too busy, colors, terrain,
-  interface, effects) and I iterate before building anything else.
+You asked for a better, animated pickaxe. It is redrawn (steel head, brass
+collar, wooden handle, wrapped grip) and swings: raised while idle, strikes
+on the pointer, pulls out, swings back.
 
-### G2. Light style
+- **Default:** keep it as built.
+- Tell me if it should be bigger, heavier, faster, or a different shape.
 
-Switch it in the Display tab ("Light") or in `/fx`.
+### P2. Collecting ore
 
-- **Smooth (default):** soft gradients of light.
-- **Banded:** light in flat steps with a dithered seam, closer to
-  hand-drawn pixel art.
+The magnet collects gems near the lift cage; the rest wait until your
+pointer passes over them.
 
-### G3. Glow
+- **Default (built):** half automatic, as above. Magnet Coil widens it.
+- Alternative: everything flies to the lift by itself (less to do, the lift
+  becomes the only bottleneck).
+- Alternative: no magnet at the start, sweep everything (more active).
 
-Display tab ("Glow") or `/fx`. The difference shows on the sun, the
-headframe lamp, sparks and blasts.
+### P3. The lift follows the middle of the shaft
 
-- **Pixel grid (default):** glow stays on the art-pixel grid.
-- **Soft:** glow is smoothed at screen resolution.
+The cage only goes as deep as the two middle columns are dug.
 
-### G4. Performance on your machine
+- **Default (built):** yes. It makes the shaft something you build, and the
+  drills of milestone 4 will dig exactly those columns.
+- Alternative: the cage always reaches the deepest point, wherever you dug.
 
-I could not measure this: my environment has no GPU. Press F3 in the game
-and tell me your graphics card and the frame time at High quality (and at
-Ultra if you like). If Auto picked something lower than High, tell me that too.
+### P4. Sound
+
+I could not hear the new sounds. Tell me what to change after listening:
+the pickup tones, the sale, the purchase, the depth flag, the lift.
+
+- **Default:** keep them until the audio milestone (9).
+
+### P5. Performance on your machine (still open from milestone 1)
+
+Press F3 and tell me your graphics card and the frame time at High quality.
+If Auto picked something lower than High, tell me that too.
+
+### Settled by your go-ahead for milestone 2
+
+| Was | Outcome |
+| --- | --- |
+| G1. Is the look right? | Treated as approved: you moved on without redirecting it. Say so if anything should still change. |
+| G2. Light style | Default: **Smooth**. Banded stays in the Display tab. |
+| G3. Glow | Default: **Pixel grid**. Soft stays in the Display tab. |
 
 ---
 

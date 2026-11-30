@@ -130,6 +130,16 @@ the atlas builder is the single place it will hook into.
 - **Animation:** wanted for machinery, helpers, critters and liquids
   (2-8 authored frames). There is no player character: the pointer is the
   pick (decided).
+- **The pick (milestone 2):** ten frames, one per swing angle from -6 to 64
+  degrees, each drawn from the pick's geometry in `art/sprites.ts`
+  (`pickFrame`), never a rotated bitmap. All frames turn around the same
+  hand pixel. A later pick (Copper, Iron ...) is the same function with
+  other ramps and head shape.
+- **Ore:** one shape language per ore so they differ by silhouette and not
+  only by color: coal = angular lumps, copper = round nuggets, iron = flat
+  rusty lenses, silver = pointed crystals with a dark rim. The cluster in
+  the rock and the loose gem are drawn separately (`art/ore.ts`): a 9x9 gem
+  needs its silhouette chosen pixel by pixel.
 
 ### Authoring for dynamic light
 
@@ -238,4 +248,7 @@ height and emissive images per piece), and the code keeps working unchanged.
 - Sparse dithering over texture reads as dirt, not shade.
 - Check every sprite on the backgrounds it will really sit on.
 - The cursor must not cover what it points at.
+- Pale ore in pale rock needs a dark rim, or it reads as scratches (silver
+  in Stone did).
+- A sprite that sits in lamp light is authored darker than it should look.
 - In any font, check each glyph against its look-alikes.

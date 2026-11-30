@@ -30,17 +30,20 @@ environment checks outside the repository are fine; changes to `src/`,
 
 ## State of the code
 
-Milestone 1 (the look) is built: the WebGL2 renderer, procedural terrain,
-lighting, effects, fonts, interface and debug pages described in the docs
-exist in `src/`. It is waiting for the owner's verdict (the art gate).
+Milestones 1 (the look) and 2 (the core loop) are built. Milestone 2 is
+waiting for the owner's play-test; milestone 3 (cave-ins) has not started.
 
-- Gameplay so far is digging only. Ore, the lift, money and the shop are
-  milestone 2; cave-ins are milestone 3.
-- Temporary until the shop exists: test keys `[` `]` `-` `=` and the
-  non-functional Shop preview in `ui/interface.ts`.
-- `app/session.ts` currently orchestrates input, rules and drawing in one
-  place. Milestone 2 moves the rules behind `game/sim.ts` and an event bus.
-- Open boxes of milestone 1 are listed in `ROADMAP.md`.
+- The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
+  leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
+  into a `SimInput`, reacts to the events (effects, sound, interface) and
+  draws. Nothing outside `game/` changes game state except through
+  `SimInput` (and the debug pages).
+- What exists: ore in veins, gems, the lift, selling, eight shop lines,
+  depth flags, one save slot with autosave, the string table.
+- Not yet: cave-ins, machines, more shop lines, levels, bosses, prestige.
+- Developer keys exist only with `?debug`. `?seed=N` and `?fresh` runs are
+  not saved; the smoke test relies on that.
+- Open boxes are listed in `ROADMAP.md`.
 
 ## Non-negotiable rules (v2)
 
@@ -133,7 +136,12 @@ it to `package.json`. The page exposes `window.__bb` for scripts.
 `--dpr`, `--eval "<js>"`, `--dig <rows>`, `--tile c,r`, `--mouse x,y`,
 `--wait <ms>`. Pages: `/` game, `/art` gallery, `/fx` effects lab. Query
 options: `?q=low|medium|high|ultra`, `?light=banded`, `?glow=soft`,
-`?scale=N`, `?seed=N`.
+`?scale=N`, `?seed=N` (fixed world, not saved), `?fresh` (ignore the save),
+`?debug` (developer keys).
+
+To catch a moment in a screenshot, freeze the simulation from `--eval`:
+`window.__bb.game.loop.hitStop(30)`, then set the state you want (for
+example `game.sim.sinceSwing = 0.05` for a pick frame).
 
 Headless Chromium here renders WebGL2 through a software GPU without any
 flags (multiple render targets, half-float targets and float filtering were
@@ -190,3 +198,19 @@ for performance numbers.
   (there is a test). Anything that looks at neighbors needs the 1 px border.
 - The headless software GPU takes 100+ ms per frame at High. Use `?q=low`
   in tests, `?q=high` for review shots, and never read timings there.
+- Sprites in dug-out space receive the work light plus every lamp near
+  them, well over 1x. A sprite authored at its "final" brightness washes
+  out to white there (the cage and its rope did). Author cave sprites dark
+  and check them next to a lamp.
+- Digging starts on a press edge: a bot or test that only holds `down`
+  never digs. Send `pressed` once first.
+- Game data must not contain colors or words. Ore colors live in
+  `art/ore.ts` and are spread into `game/ores.ts`; names live in
+  `ui/strings.ts` under the item's id. Two tests enforce this (color
+  literals, glyph coverage).
+- A glyph that is thickened for the bold face can close up into a blob
+  (`+` did). Check new punctuation in bold on the gallery.
+- Cash is a float: gem values are fractions of a tile's worth. Compare with
+  a small epsilon and format with `formatCash(x + 1e-6)`, or $10 shows as $9.
+- Shell heredocs that write files can be refused by the environment's
+  safety check. Write files with the editor tools instead.

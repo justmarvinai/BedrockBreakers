@@ -181,6 +181,17 @@ Full lists are in CONTENT.md.
 
 - **Lift:** cage in the center shaft, headframe on the surface. Speed,
   capacity, magnet, market bonus. Later a second cage.
+  As built (milestone 2): the cage hangs in the two middle columns and
+  parks at the deepest row where both are open, so the player decides how
+  deep it reaches. Its magnet tags gems within range of that parking spot;
+  the pointer tags gems it passes over; any gem tags itself after a minute.
+  Tagged gems fly in while the cage is parked and has room. It leaves when
+  full, or 4 s after the last gem, sells at the surface and returns.
+- **Depth flags** (milestone 2): every 25 m, a banner and a cash reward that
+  keeps pace with tile HP. The next flag is always shown as a goal.
+- **Saving** (milestone 2): automatic, one slot for now. The world is stored
+  as its seed plus which cells are dug. Loading pays out loose ore and the
+  cage's load and heals cracked tiles.
 - **Drills:** mounted under the lift, bore the center shaft down. They make
   the game idle and cut the vertical half of every block.
 - **Moles:** animated helpers that tunnel sideways, later carry gems and sniff

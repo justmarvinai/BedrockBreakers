@@ -5,16 +5,15 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 1 is built and waiting for the owner's play-test
-and verdict on the look (the art gate). Milestone 2 does not start until the
-owner says so.**
+**Current state: milestone 2 (the core loop) is built and waiting for the
+owner's play-test. Milestone 3 does not start until the owner says so.**
 
 | # | Milestone | You get to judge | Status |
 | - | --- | --- | --- |
 | 0 | Prototype (old plan) | Basic digging, tooling | done, superseded |
-| 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | **built, awaiting your verdict (art gate)** |
-| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | next, after the gate |
-| 3 | **Cave-ins** | Is the twist fun? | |
+| 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | built; gate passed with the go-ahead for milestone 2 |
+| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | **built, awaiting your play-test** |
+| 3 | **Cave-ins** | Is the twist fun? | next, when you say so |
 | 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | |
 | 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | |
 | 6 | Biomes II | Magma, Ancient Ruins, Core | |
@@ -50,8 +49,10 @@ its presentation is replaced. See `docs/DECISIONS.md`.
 ## Milestone 1 - Look (renderer and art-direction slice)
 
 Goal: one screen you would believe is a paid game, in a window of any size,
-with lighting and effects that stand out. **Built 2026-11-30; awaiting the
-owner's verdict.** Boxes left open are listed honestly with where they go.
+with lighting and effects that stand out. **Built 2026-11-30.** The owner
+started milestone 2 without redirecting the look, which is taken as passing
+the art gate (see `docs/DECISIONS.md`). Boxes left open are listed honestly
+with where they go.
 
 Renderer (`docs/RENDERING.md`)
 
@@ -102,9 +103,6 @@ Game
 - [x] Old Canvas 2D presentation, palette test and 8 px assets removed;
       unit tests and smoke test rewritten (including "no WebGL errors")
 
-Still temporary: the test keys `[` `]` `-` `=` (pick power and reach) stay
-until the shop exists; the Shop tab is a non-functional preview.
-
 Not measured: frame rates on real hardware. The development environment
 renders through a software GPU, so performance can only be judged on the
 owner's machine (F3 shows frame time).
@@ -116,16 +114,54 @@ resolutions, and both open style choices switchable in the Display tab
 
 ## Milestone 2 - Core loop
 
-- [ ] Ores for Topsoil and Stone (authored clusters, sparkle, glow), veins
-- [ ] Event bus; `sim.step()` separated from rendering
-- [ ] Gem entities: bounce, settle, glowing trails, a light pulse in the ore's
-      color, pickup sound that rises in pitch
-- [ ] Lift: headframe, cage in the center shaft, lamp, squash, off-screen arrow
-- [ ] Magnet and pointer sweep; trips; selling with popups and a coin fountain
-- [ ] Money HUD with roll-up; number formatting with tests
-- [ ] First shop tab with 8 lines (pick, reach, lift); tooltips
-- [ ] Save / load (one slot for now), autosave, versioning
-- [ ] Depth flags every 25 m
+Goal: the whole incremental loop in the hand: dig, find ore, collect, haul,
+sell, buy, go deeper, and find it all still there tomorrow.
+**Built 2026-11-30; awaiting the owner's play-test.**
+
+- [x] Ores for Topsoil and Stone (coal, copper, iron, silver): clusters set
+      into the rock, each with its own shape, glints that sparkle, glow on
+      the rare ones; placed in veins, richer toward the bottom of a biome
+- [x] The rules moved behind `Sim.step(input)`, which reports what happened
+      as a list of events; `app/session.ts` only feeds input and reacts
+- [x] Gem entities: burst out, bounce, settle, wait, fly to the cage with a
+      glowing trail and halo; a light pulse in the ore's color; a pickup tone
+      that climbs a scale while gems keep arriving
+- [x] Lift: rope from the headframe's sheave, a two-layer cage that shows
+      what it carries, a lamp that lights the shaft and casts shadows,
+      squash on landing and loading, an arrow when it is out of view
+- [x] Magnet around the parked cage, pointer sweep for the rest (and nothing
+      is ever lost: stray gems tag themselves after a minute); trips when
+      full or after 4 s; selling with a "+$" popup and a coin fountain
+- [x] Money HUD with roll-up and a pulse; lift load gauge; number formatting
+      (K, M, B, T, then scientific) with tests
+- [x] Shop tab with 8 working lines (Pick Power, Reach, Swing Speed, Winch,
+      Cage Size, Magnet Coil, Topsoil Ore, Stone Ore): unlock conditions,
+      "now and next" tooltips, a gauge toward the price, hold to keep buying
+- [x] Save / load: one slot in the browser, autosave every 10 s and whenever
+      the page is hidden, a backup copy, a version number, settings included;
+      "New game" in the Display tab
+- [x] Depth flags every 25 m: banner, reward, the next one shown as a goal
+- [x] **Pickaxe redesigned and animated** (owner's request): drawn from its
+      geometry in ten swing angles; strike, pull out, swing back, settle,
+      with a smear arc on the way down
+- [x] String table (`ui/strings.ts`): all player-facing text in one file,
+      with a test that every character exists in the font
+- [x] Developer keys moved behind `?debug`; the Shop preview is gone
+- [x] Effects lab: buttons for every new effect and sound
+- [x] Unit tests for the simulation (64 in total); the smoke test now plays
+      the loop with real input: ore, sale, purchases, save, reload, reset
+
+Not judged here: **how it sounds.** The new sounds (pickup scale, sale, buy,
+denied, flag, lift) are synthesised and were never heard: the development
+environment has no audio output. They need the owner's ear.
+
+Not measured: frame rates (software GPU), and pacing with a human hand. A
+headless bot that digs without pause reaches the first upgrade in 10-15 s
+and 100 m in 4-5 minutes; see `docs/BALANCE.md`.
+
+Known simplifications, on purpose: one save slot (three slots, export and
+import come with the game shell in milestone 10); no offline progress yet
+(milestone 8); deeper biomes borrow Stone's ore until they are built.
 
 ## Milestone 3 - Cave-ins (the twist)
 

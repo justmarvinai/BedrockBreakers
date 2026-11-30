@@ -20,6 +20,15 @@ Totals planned: 45 shop lines, 24 blueprints, 36 perks, 45 tree nodes,
 Every line has milestone levels (10, 25, 50, 100) that add a visible extra,
 so long lines keep paying out surprises.
 
+**Built so far (milestone 2), ids in brackets:** Pick Power (`pickPower`),
+Reach (`reach`), Swing Speed (`swingSpeed`), Winch (`winch`), Cage Size
+(`cageSize`), Magnet Coil (`magnet`), and two Ore Value lines, Topsoil Ore
+(`valueTopsoil`) and Stone Ore (`valueStone`). No milestone extras yet.
+The lift lines unlock with the first income, Stone Ore at 100 m.
+
+**Ores built so far:** coal (`coal`) and copper (`copper`, rare) in Topsoil,
+iron (`iron`) and silver (`silver`, rare) in Stone.
+
 | Category | Line | Each level | Milestone extras (examples) |
 | --- | --- | --- | --- |
 | Pick | Pick Power | damage per hit | 25: hits throw sparks that damage a second tile |

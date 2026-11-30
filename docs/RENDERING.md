@@ -115,6 +115,10 @@ Terrain chunks are re-baked and re-uploaded only when a tile in them changes.
   the dig front can be made out. This also fades toward the Crystal Caves.
   (Lesson from the first build: a physically "correct" dark cave is too dark
   to play.)
+- **Entity light (milestone 2):** the cage lamp is a shadow-casting point
+  light that is dimmed in daylight; flying gems get an additive halo instead
+  of a light each. Sprites in dug-out space sit in the work light plus these
+  lamps, so they are authored darker than they should appear.
 - **Point lights:** lantern at the pointer, lift lamp, torches, crystals,
   lava surfaces, explosions, muzzle flashes of hits. Each has color, radius,
   height above the wall and flicker. Up to 32 on screen.
@@ -157,9 +161,15 @@ Catalog by event (each is built together with its feature, not later):
 | Pick hit | Flash of light at the hit, sparks that light the rock, chips that bounce, crack stage, tiny shake |
 | Critical hit | Radial flash, brighter and larger number, 40 ms hit-stop, ring of sparks |
 | Tile breaks | Tile crumbles with a dissolve, chips in its own colors, dust puff into the dust field |
-| Ore breaks | Gems arc out with glowing trails, sparkle burst, short light pulse in the ore's color |
-| Gem collected | Trail into the cage, cage squash, pickup tone that climbs in pitch |
-| Sale | Coin fountain with bloom, counter roll-up, "+$" popup |
+| Pick swing (built) | The cursor pick strikes on the pointer: bite, pull out, swing back, settle; one smear arc on the way down |
+| Ore in the rock (built) | Glints twinkle on the ore's own pixels, brighter for rare ore, also in unexplored rock |
+| Ore breaks (built) | Gems arc out, sparkle burst, short light pulse in the ore's color, new gems flash white |
+| Gem waiting / flying (built) | Tagged gems pulse; in flight they burn bright with a halo and a trail of sparks |
+| Gem collected (built) | Flash and sparks at the cage, cage squash, pickup tone that climbs a scale |
+| Lift (built) | A lamp in the cage lights the shaft and casts shadows as it travels; clunk on leaving and landing; an arrow with its load when it is out of view |
+| Sale (built) | Coin fountain with bloom at the headframe, counter roll-up with a pulse, "+$" popup |
+| Upgrade bought (built) | The row flashes gold, rising three-note sound; a refused purchase buzzes |
+| Depth flag (built) | Banner with the depth and reward, fanfare, coin burst at the flag |
 | Keystone hover | Outline and pulse on everything that would fall |
 | Cave-in warning | Trembling rock, dust trickling from the cracks, low rumble |
 | Cave-in | Falling mass with motion streaks, impact shock ring (distortion), dust curtain rolling through the tunnels, shake scaled to magnitude, light flicker |

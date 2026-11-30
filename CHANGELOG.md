@@ -5,8 +5,62 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 2 (ore, gems, the lift, selling, first
-upgrades, saving), after the owner's verdict on the look.
+Nothing yet. Next: milestone 3 (cave-ins), when the owner says so.
+
+## [0.3.0] - 2026-11-30 - Milestone 2: Core loop
+
+The game is now an incremental game: ore, gems, a lift that sells them,
+money, a shop, and a save.
+
+### Added
+
+- **Ore** in veins: coal and copper in Topsoil, iron and silver in Stone.
+  Each has its own shape set into the rock (lumps, nuggets, lenses,
+  crystals), glints that sparkle, and a loose-gem sprite.
+- **Gems** that burst out of a broken ore tile, bounce and settle, then fly
+  to the lift cage with a glowing trail; a light pulse in the ore's color;
+  a pickup tone that climbs a scale.
+- **The lift:** a cage on a rope in the two center columns, as deep as those
+  columns are dug. A magnet collects what is near it, the pointer sweeps up
+  the rest. It leaves when full (or after 4 s), sells at the surface with a
+  coin fountain and a "+$" popup, and comes back. Its lamp lights the shaft.
+- **Money and shop:** cash counter that rolls up; eight working shop lines
+  (Pick Power, Reach, Swing Speed, Winch, Cage Size, Magnet Coil, Topsoil
+  Ore, Stone Ore) with unlock conditions, "now and next" tooltips, a gauge
+  toward the price and hold-to-buy.
+- **Depth flags** every 25 m with a banner and a reward; the next flag is
+  shown as a goal.
+- **Saving:** one slot in the browser, autosave every 10 s and when the page
+  is hidden, backup copy, version number, settings included. "New game" in
+  the Display tab.
+- **Animated pickaxe cursor,** redrawn from scratch in ten swing angles.
+- **Sounds:** pickup scale, sale, buy, denied, depth flag, lift (not yet
+  heard by anyone: no audio in the development environment).
+- **String table** for all player-facing text.
+- `?debug` (developer keys) and `?fresh` (ignore the save for one visit).
+- Effects lab buttons for the new effects.
+
+### Changed
+
+- The rules moved out of `app/session.ts` into `game/sim.ts`: one
+  `step(input)` per tick, events out. The session draws and reacts.
+- The cursor pick no longer covers its target: it hovers raised and its tip
+  lands on the pointer when it strikes.
+- A seeded run (`?seed=N`) neither loads nor writes the save.
+- Bold `+` was a blob; the glyph is larger now.
+
+### Removed
+
+- The test keys `[` `]` `-` `=` (now `?debug` only: `]` `[` pick damage,
+  `=` doubles the cash) and the non-functional Shop preview.
+
+### Verified
+
+- 64 unit tests; production build; the smoke test plays the loop with real
+  mouse input (dig, ore, sale, buy, hold-to-buy, save, reload, reset, seven
+  window sizes, lost GPU context).
+- Not verified: sound by ear, frame rates on real hardware, pacing with a
+  human hand.
 
 ## [0.2.0] - 2026-11-30 - Milestone 1: Look (renderer and art-direction slice)
 

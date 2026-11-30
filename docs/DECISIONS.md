@@ -3,6 +3,59 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Milestone 2 built: decisions made along the way
+
+The owner said "Start with Milestone 2, also improve ... the pickaxe, it
+looks ugly and is not animated at all."
+
+- **The art gate counts as passed.** The owner moved on to milestone 2
+  without redirecting the look or choosing between the two style options,
+  so the direction stands and both defaults apply: Smooth light, Pixel-grid
+  glow. Both stay switchable in the Display tab.
+- **The pickaxe is a set of drawn frames, not a rotated bitmap.** Rotating
+  a sprite freely breaks the pixel grid (a rule of the renderer). Ten swing
+  angles are generated from the pick's geometry, each a clean piece of pixel
+  art. The down-swing is a single smear frame: a hit lands on the same tick
+  as the click, and the animation plays out afterwards.
+- **The pick's tip, not its middle, is the pointer.** Idle, it is raised so
+  the tile under the pointer stays visible; it comes down onto the pointer.
+- **The rules are one class with a list of events,** not a bus plus
+  economy and state modules as first planned. Nothing needs more yet; see
+  `docs/ARCHITECTURE.md` for when to split.
+- **The lift goes only as deep as the two middle columns are dug.** This
+  makes the shaft a thing the player builds, and is the hook the drills
+  (milestone 4) and "the lift column stays clear" (milestone 3) hang on.
+- **Collecting is half automatic on purpose.** The magnet covers the area
+  around the cage; the pointer has to sweep the rest. That keeps the hands
+  busy now and gives Magnet Coil, and later moles with sacks, something to
+  replace. Nothing can be lost: a stray gem tags itself after a minute, and
+  when 400 gems are loose the oldest is paid out directly.
+- **Gems fly through rock.** A gem on its way to the cage ignores terrain.
+  Path-finding around walls would be slower to watch and no more fun.
+- **Depth flags are interface, not world sprites.** At 16:9 the shaft fills
+  the play area exactly, so there is no wall beside it to plant a flag in,
+  and a lit sprite would vanish in dark rock. They are drawn on the left
+  edge of the play area, with the next one shown as a goal.
+- **The cash counter has a plate.** Near the surface the headframe scrolls
+  through the top center of the screen, right under the counter.
+- **Saving a seeded run is off.** `?seed=N` is for tests and screenshots;
+  it must never overwrite a real save. `?fresh` does the same for one visit.
+- **A save pays out what was in transit.** Loose gems and the cage's load
+  become cash when a save is loaded; cracked tiles heal. The save file stays
+  small (seed + one bit per cell) and nothing can be left half-collected.
+- **One save slot for now,** with a backup copy. Slots, export and import
+  belong to the game shell (milestone 10).
+- **Game data holds ids and numbers only.** Words are in `ui/strings.ts`,
+  ore colors in `art/ore.ts`. Shop lines expose `stat(level)`, and the
+  string table words it.
+- **"First sale" means first income.** The lift lines unlock when any cash
+  has been earned, which a depth flag also does. Simpler, and harmless.
+- **Developer keys are behind `?debug`.** The old test keys are gone from
+  the normal game.
+
+Could not be done here: hearing the sounds (no audio device) and measuring
+frame rates (no GPU). Pacing was measured with a bot only.
+
 ## 2026-11-30 - Milestone 1 built: decisions made along the way
 
 The owner said "Start with Milestone 1". These are the choices that were not

@@ -9,10 +9,9 @@ Pixel art with GPU lighting and effects, built for desktop (Steam target),
 playable in the browser. TypeScript + Vite + a custom WebGL2 renderer, no
 engine and no runtime dependencies.
 
-**Status:** milestone 1 of 11 is built: the WebGL2 renderer, procedural
-terrain, lighting, effects, fonts and interface. Gameplay is digging only so
-far; ore, the lift and the shop come next. Waiting for the owner's verdict
-on the look. See [ROADMAP.md](ROADMAP.md).
+**Status:** milestone 2 of 11 is built: on top of the renderer and the look,
+the core loop works (ore, gems, the lift, selling, eight shop lines, saving).
+Cave-ins, the game's twist, are milestone 3. See [ROADMAP.md](ROADMAP.md).
 
 ## Run it
 
@@ -41,12 +40,13 @@ Then open the printed address. `/` is the game, `/fx` the effects lab,
 | `npm run verify` | Tests + build + smoke test on the production bundle |
 | `npm run art:png` | Render the art gallery to `artifacts/art.png` |
 
-## Controls (milestone 1)
+## Controls
 
-Click or hold to dig. Mouse wheel looks up and down. M mutes, F3 shows frame
-time, F4 cycles render targets. Temporary test keys: `[` `]` pick power,
-`-` `=` reach. Graphics options are in the Display tab. Details and what to
-judge: [docs/PLAYTEST.md](docs/PLAYTEST.md).
+Click or hold to dig. Move the pointer over loose ore to send it to the
+lift. Buy upgrades in the Shop tab (hold a price to keep buying). Mouse
+wheel looks up and down. M mutes, F3 shows frame time, F4 cycles render
+targets. Graphics options and "New game" are in the Display tab. The game
+saves by itself. Details and what to judge: [docs/PLAYTEST.md](docs/PLAYTEST.md).
 
 ## Deploy to Vercel
 

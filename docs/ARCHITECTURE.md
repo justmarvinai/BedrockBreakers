@@ -47,16 +47,26 @@ src/
     bake.ts               tiles -> pixels: edges, outlines, bevels, contact shadows
     pix.ts                small CPU image with color / height / emissive
     atlas.ts              packing and normal-map derivation
-    sprites.ts            sky, hills, clouds, headframe, cursors, cracks
+    sprites.ts            sky, hills, clouds, headframe, cage, pick frames, cracks
+    ore.ts                how each ore looks: clusters in rock, loose gems
     font.ts               the hand-drawn face and its derived faces
     uikit.ts              frames and icons
   game/                   rules and state (no DOM, no GPU, no audio)
+    sim.ts                the simulation: step(input) -> events
     balance.ts            every tuning number
-    tiles.ts, biomes.ts, worldgen.ts, world.ts
+    tiles.ts, biomes.ts, ores.ts, worldgen.ts, world.ts
     digging.ts            which tiles a pick hit damages
+    gems.ts               loose ore: a pool of bouncing, settling, flying bodies
+    lift.ts               the cage: docked, rising, unloading, descending
+    shop.ts               upgrade lines: ids, costs, unlocks, the stat they raise
+    format.ts             1.2K, 3.4M, $ amounts
+    save.ts               save file: serialize, parse, restore, versions
     lightGrid.ts          daylight and work light per tile
+  platform/
+    storage.ts            where saves live (localStorage now, files later)
   view/                   turns state into draw data
     assets.ts             builds the atlas and uploads it
+    entities.ts           headframe, rope, cage, cargo, loose ore, their lights
     terrain.ts            chunk textures, background baking, partial re-bakes
     backdrop.ts           sky and parallax
     camera.ts             follow + free look, interpolated
@@ -64,19 +74,20 @@ src/
   ui/
     layout.ts             rail / shaft / dock for any view size
     canvas.ts             sprites, nine-slices, rectangles, text
-    interface.ts          rail, HUD, dock, tooltips (immediate mode)
+    interface.ts          rail, HUD, dock (shop, display), tooltips (immediate mode)
+    floaters.ts           "+$" numbers and the milestone banner
+    strings.ts            the string table: every word the player reads
   debug/
     gallery.ts            the /art page
     fxlab.ts              the /fx page
 scripts/                  shot.cjs, smoke.cjs
-tests/                    world.test.ts, art.test.ts
+tests/                    world, art, sim (rules, shop, save), strings
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
 
 | Milestone | New modules |
 | --- | --- |
-| 2 | `game/sim.ts`, `game/bus.ts`, `game/ores.ts`, `game/lift.ts`, `game/economy.ts`, `game/shop.ts`, `game/format.ts`, `game/state.ts`, `game/save.ts`, `platform/storage.ts`, `view/entities.ts`, `ui/strings.ts` |
 | 3 | `game/support.ts`, `game/collapse.ts`, `game/seismo.ts` |
 | 4 | `game/drills.ts`, `game/moles.ts`, `game/dynamite.ts`, `game/abilities.ts`, `ui/tabs/*` |
 | 5-6 | `game/slabs.ts`, `game/workshop.ts`, `game/heat.ts`, `game/lightSources.ts`, `art/materials/*` per biome |
@@ -91,19 +102,46 @@ Planned additions, by milestone (create them when the milestone starts):
    or `app/`.
 2. **Only `engine/gl/` calls WebGL.** `render/` composes passes out of it.
    This is the seam where another backend (WebGPU) could be added.
-3. `game/` never touches the DOM, GPU, audio or wall clock. From milestone 2
-   it is driven by `sim.step()` and talks to the outside through `bus`
-   events (today `app/session.ts` calls the rules directly). This is what
-   makes unit tests, the smoke test and the balance simulator possible.
+3. `game/` never touches the DOM, GPU, audio or wall clock. It is driven
+   by `sim.step(input)` and talks to the outside through the list of events
+   that step leaves in `sim.events`. This is what makes unit tests, the
+   smoke test and the balance simulator possible. (`save.ts` is handed the
+   current time and a `KeyValueStore`; it asks for neither.)
 4. `view/` and `ui/` read state and events; they never change game state
    except by sending commands (buy, dig, use ability).
 5. `art/` produces plain pixel buffers on the CPU with no DOM, so it is unit
    tested. It knows nothing about the GPU; `view/` uploads what it produces.
-6. Colors live in `art/ramps.ts` and sprite palette maps; tuning numbers in
-   `game/balance.ts`; layout metrics in `config.ts` and `ui/layout.ts`.
+6. Colors live in `art/` (ramps, sprite palettes, `art/ore.ts`); tuning
+   numbers in `game/balance.ts`; layout metrics in `config.ts` and
+   `ui/layout.ts`. Game data that needs a look (an ore) spreads the art's
+   definition into its own.
 7. Every content item (upgrade, perk, blueprint, node, piece) is data with a
    stable string `id`. Saves store ids and levels, never array positions.
-8. All player-facing text goes through `ui/strings.ts`.
+8. All player-facing text goes through `ui/strings.ts`. Game data carries
+   ids, never words; a test checks every character against the font.
+
+## The simulation step (milestone 2)
+
+```
+Session.update()                      once per tick (1/60 s)
+  ui.build()                          clicks on the interface -> buyQueue
+  sim.step({ pointer, pressed, down, buy })
+      buy lines -> dig -> gems -> lift -> depth flags
+      sim.events = [hit, break, gem, depart, sale, dock, buy, denied, flag]
+  react(events)                       effects, sound, terrain re-bake, popups
+Session.render(alpha)                 reads sim state, interpolates, draws
+```
+
+What was planned as separate `bus`, `economy` and `state` modules turned
+out not to need them yet: the event list is a plain array that lives one
+tick, cash and levels are fields of `Sim`, and prices are one function in
+`shop.ts`. Split them out when a second consumer appears (machines in
+milestone 4, the balance simulator in milestone 11).
+
+Saving: `serialize(sim)` stores the seed, one bit per dug cell, cash,
+levels and the next flag; the world is regenerated from the seed on load.
+Loose gems and the cage's load are paid out, cracked tiles heal. The
+previous save is kept as a backup and used if the main one does not parse.
 
 ## Display and resolution
 
