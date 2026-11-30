@@ -1,0 +1,30 @@
+{
+  "name": "bedrock-breakers",
+  "private": true,
+  "version": "0.1.0",
+  "description": "BEDROCK Breakers - a pixel-art incremental digging game",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run test && npm run build",
+    "smoke": "node scripts/smoke.cjs",
+    "smoke:dist": "node scripts/smoke.cjs --dist",
+    "verify": "npm run check && npm run smoke:dist",
+    "shot": "node scripts/shot.cjs",
+    "sprites:png": "node scripts/shot.cjs --route /sprites --out artifacts/sprites.png --full"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
