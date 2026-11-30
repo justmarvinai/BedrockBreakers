@@ -1,8 +1,8 @@
-# Questions for you (v4)
+# Questions for you (v5)
 
-**Status: milestone 2 (the core loop) is built and waiting for your
-play-test.** What to try is in `docs/PLAYTEST.md`. The questions below all
-have defaults that are already built; nothing here blocks you.
+**Status: milestone 3 (cave-ins) is built. This is the second gate: I need
+your verdict on whether the twist is fun before anything wider is built.**
+What to try is in `docs/PLAYTEST.md`.
 
 Working agreement:
 
@@ -61,49 +61,52 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 2)
+## Waiting for you now (the twist gate, after milestone 3)
 
-None of these block anything: each has a default that is already built.
-Answer only where you want something different.
+### T1. Are cave-ins fun? (the one question that blocks)
 
-### P1. The pickaxe
+Play it (`docs/PLAYTEST.md` has a two-minute route). Then one of:
 
-You asked for a better, animated pickaxe. It is redrawn (steel head, brass
-collar, wooden handle, wrapped grip) and swings: raised while idle, strikes
-on the pointer, pulls out, swings back.
+- **Keep:** I continue with milestone 4 (machines that cause cave-ins for
+  you, the full shop).
+- **Adjust:** tell me what is off (too slow, too weak, too confusing, rubble
+  annoying, not rewarding enough ...) and I change it before building on.
+- **Replace:** if the idea does not carry the game, we pick another twist
+  now. Everything else built so far stays usable.
 
-- **Default:** keep it as built.
-- Tell me if it should be bigger, heavier, faster, or a different shape.
+If you simply say "start milestone 4", I take that as **Keep**.
 
-### P2. Collecting ore
+### T2. A cave-in pays cash at once (new, not in the plan)
 
-The magnet collects gems near the lift cage; the rest wait until your
-pointer passes over them.
+Besides ore and rubble, a cave-in now pays for the rock it brings down.
+Bots showed that without it, cave-ins were barely worth the effort.
 
-- **Default (built):** half automatic, as above. Magnet Coil widens it.
-- Alternative: everything flies to the lift by itself (less to do, the lift
-  becomes the only bottleneck).
-- Alternative: no magnet at the start, sweep everything (more active).
+- **Default (built):** keep the payout. It is one number to tune.
+- Alternative: no payout; instead much more ore above seams.
 
-### P3. The lift follows the middle of the shaft
+### T3. How a Quake starts
 
-The cage only goes as deep as the two middle columns are dug.
+- **Default (built):** by itself, the moment the seismograph is full.
+- Alternative: the full seismograph becomes a button, so you choose the
+  moment (fits the abilities of milestone 4).
 
-- **Default (built):** yes. It makes the shaft something you build, and the
-  drills of milestone 4 will dig exactly those columns.
-- Alternative: the cage always reaches the deepest point, wherever you dug.
+### T4. Rubble
 
-### P4. Sound
+Rubble spills a little when it lands and then stays where it is.
 
-I could not hear the new sounds. Tell me what to change after listening:
-the pickup tones, the sale, the purchase, the depth flag, the lift.
+- **Default (built):** as described.
+- Alternative: no spilling at all (tidier, less alive).
+- Alternative: it keeps flowing like sand (livelier, but it refills what you
+  dig next to a pile).
 
-- **Default:** keep them until the audio milestone (9).
+### T5. Still open from earlier milestones
 
-### P5. Performance on your machine (still open from milestone 1)
-
-Press F3 and tell me your graphics card and the frame time at High quality.
-If Auto picked something lower than High, tell me that too.
+- **Sound:** I cannot hear anything here. Pickup, sale, purchase, flag,
+  lift, and now rumble, crash, chain and quake all need your ear.
+- **Performance:** F3, your graphics card, frame time at High, especially
+  during a large cave-in.
+- The pickaxe, collecting ore and the lift (P1-P3 of last time) keep their
+  defaults unless you say otherwise.
 
 ### Settled by your go-ahead for milestone 2
 

@@ -250,5 +250,13 @@ height and emissive images per piece), and the code keeps working unchanged.
 - The cursor must not cover what it points at.
 - Pale ore in pale rock needs a dark rim, or it reads as scratches (silver
   in Stone did).
+- Soft seams differ from their surroundings by structure, not only by
+  color: sand is pale with thin wavy layers, shale is dark, flat plates. A
+  seam is one tile thick, so its layering has to read at 16 px.
+- Rubble is small stones in the ramp of the rock it came from, with dark
+  gaps: it must read as a heap at a glance, next to the big forms of rock.
+- Things painted onto the rock to explain it (fall outline, stress tint,
+  keystone marker) are flat, warm and unlit, so they never look like part
+  of the terrain.
 - A sprite that sits in lamp light is authored darker than it should look.
 - In any font, check each glyph against its look-alikes.

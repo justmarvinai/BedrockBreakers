@@ -5,15 +5,16 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 2 (the core loop) is built and waiting for the
-owner's play-test. Milestone 3 does not start until the owner says so.**
+**Current state: milestone 3 (cave-ins, the twist) is built and waiting for
+the owner's play-test and verdict. This is the second gate: nothing wider is
+built until the owner says the twist is fun, or says what to change.**
 
 | # | Milestone | You get to judge | Status |
 | - | --- | --- | --- |
 | 0 | Prototype (old plan) | Basic digging, tooling | done, superseded |
 | 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | built; gate passed with the go-ahead for milestone 2 |
-| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | **built, awaiting your play-test** |
-| 3 | **Cave-ins** | Is the twist fun? | next, when you say so |
+| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | built |
+| 3 | **Cave-ins** | Is the twist fun? | **built, awaiting your verdict (twist gate)** |
 | 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | |
 | 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | |
 | 6 | Biomes II | Magma, Ancient Ruins, Core | |
@@ -116,7 +117,7 @@ resolutions, and both open style choices switchable in the Display tab
 
 Goal: the whole incremental loop in the hand: dig, find ore, collect, haul,
 sell, buy, go deeper, and find it all still there tomorrow.
-**Built 2026-11-30; awaiting the owner's play-test.**
+**Built 2026-11-30.**
 
 - [x] Ores for Topsoil and Stone (coal, copper, iron, silver): clusters set
       into the rock, each with its own shape, glints that sparkle, glow on
@@ -165,17 +166,60 @@ import come with the game shell in milestone 10); no offline progress yet
 
 ## Milestone 3 - Cave-ins (the twist)
 
-- [ ] `support.ts`: supported / unsupported, "what falls if" queries, tests
-- [ ] `collapse.ts`: tremble, fall, shatter-or-rubble, impact, chains, tests
-- [ ] Rubble material with pouring; lift column stays clear
-- [ ] Hover preview of what will fall; stress view (Shift)
-- [ ] Cave-in presentation: trembling warning, motion streaks, impact shock
-      ring, dust curtain through the tunnels, shake by magnitude, rumble
-- [ ] Magnitude readout, seismograph on the rail, Quake state
-- [ ] Gravity shop lines (6); cave-in records in the journal
-- [ ] World generation that invites it: soft seams, overhang-friendly veins
-- [ ] Four-step tutorial prompt for the first pillar
-- [ ] Smoke test covers a scripted cave-in
+Goal: rock has weight. Cut a block loose and it comes down, and doing that
+well is clearly better than digging everything by hand.
+**Built 2026-11-30; awaiting the owner's verdict.**
+
+- [x] `game/support.ts`: which rock is held up (connected to solid ground,
+      or standing on rubble; walls hold nothing), "what falls if this tile
+      goes", and every keystone at once for the stress view; tests, including
+      one that checks the fast keystone search against the slow exact answer
+- [x] `game/collapse.ts`: unsupported rock trembles for half a second, lets
+      go, falls as bodies, hits what it lands on, then shatters (its ore is
+      freed on the spot) or stays as rubble; cave-ins in quick succession
+      form a chain; tests
+- [x] Rubble: soft (30 % HP), keeps its ore, drops when undermined, slides
+      off ledges a couple of times and then stays put; it never enters the
+      two lift columns, so the cage's shaft stays clear
+- [x] Hover preview: the tile under the pointer shows an outline around
+      everything its removal would bring down, with the tile count and a
+      keystone marker. Stress view (hold Shift): rock that hangs on one tile
+      is yellow, the tiles it hangs on are red
+- [x] Presentation: the mass shivers and sheds grit, falls as one piece of
+      the real terrain with speed streaks, lands with chips, a dust curtain,
+      a shock ring, shake and hit-stop by size, then crumbles to rubble row
+      by row; rumble and crash sounds
+- [x] Magnitude call-out with the payout; seismograph on the rail (needle
+      trace and charge); a full seismograph starts a 10 s Quake (ore worth
+      double, the mine cracks by itself)
+- [x] A cave-in pays on the spot for the rock it brings down (added during
+      the build: see DECISIONS.md)
+- [x] Six Gravity shop lines on their own shop page, unlocked by the first
+      cave-in: Collapse Power, Loose Ground, Dividend, Aftershock, Long
+      Echo, Stress Sense
+- [x] Journal tab with cave-in records (count, strongest, largest, longest
+      chain, rock brought down, shattered, quakes) and mine statistics
+- [x] World generation: soft seams (sand in Topsoil, shale below) every
+      9-16 m, the first always wall to wall at 8 m; more ore in the five rows
+      above a seam, so the block a seam cut brings down is the rich one
+- [x] Four-prompt tutorial for the first cave-in, with arrows on the seam;
+      it follows what the player does and never takes control
+- [x] Save format 2 (the ground itself, run-length encoded); saves from
+      before cave-ins still load
+- [x] Smoke test digs a seam with real mouse input and brings a block down;
+      effects lab has buttons for cave-ins, chains and a quake
+
+Not judged here: **sound** (rumble, crash, chain and quake sounds were never
+heard) and **feel**: the half second of trembling, the fall speed, the shake
+and the hit-stop were tuned on still frames and a slow software renderer.
+
+Not measured: frame rate during a large cave-in on real hardware. The
+design avoids re-baking terrain while rock falls (see RENDERING.md), but
+that is a design argument, not a measurement.
+
+Left for later milestones, on purpose: machines that cause cave-ins (4),
+slabs that take triple damage from falling rock (5), natural caves and
+arches (5-6), milestone extras of the Gravity lines (4), achievements (7).
 
 **Gate: is this fun? Adjust or replace before going wider.**
 

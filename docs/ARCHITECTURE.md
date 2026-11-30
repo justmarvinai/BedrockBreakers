@@ -56,6 +56,8 @@ src/
     balance.ts            every tuning number
     tiles.ts, biomes.ts, ores.ts, worldgen.ts, world.ts
     digging.ts            which tiles a pick hit damages
+    support.ts            what holds the rock up; what falls if a tile goes; keystones
+    collapse.ts           cave-ins: tremble, let go, fall, impact, shatter or rubble, chains
     gems.ts               loose ore: a pool of bouncing, settling, flying bodies
     lift.ts               the cage: docked, rising, unloading, descending
     shop.ts               upgrade lines: ids, costs, unlocks, the stat they raise
@@ -67,6 +69,7 @@ src/
   view/                   turns state into draw data
     assets.ts             builds the atlas and uploads it
     entities.ts           headframe, rope, cage, cargo, loose ore, their lights
+    debris.ts             rock on the move, drawn from the pixels the terrain already has
     terrain.ts            chunk textures, background baking, partial re-bakes
     backdrop.ts           sky and parallax
     camera.ts             follow + free look, interpolated
@@ -75,20 +78,20 @@ src/
     layout.ts             rail / shaft / dock for any view size
     canvas.ts             sprites, nine-slices, rectangles, text
     interface.ts          rail, HUD, dock (shop, display), tooltips (immediate mode)
-    floaters.ts           "+$" numbers and the milestone banner
+    floaters.ts           "+$" numbers, the milestone banner, the magnitude call-out
     strings.ts            the string table: every word the player reads
+    tutorial.ts           the first cave-in in four prompts
   debug/
     gallery.ts            the /art page
     fxlab.ts              the /fx page
 scripts/                  shot.cjs, smoke.cjs
-tests/                    world, art, sim (rules, shop, save), strings
+tests/                    world, art, sim (rules, shop, save), cavein (support, collapse, seams), strings
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
 
 | Milestone | New modules |
 | --- | --- |
-| 3 | `game/support.ts`, `game/collapse.ts`, `game/seismo.ts` |
 | 4 | `game/drills.ts`, `game/moles.ts`, `game/dynamite.ts`, `game/abilities.ts`, `ui/tabs/*` |
 | 5-6 | `game/slabs.ts`, `game/workshop.ts`, `game/heat.ts`, `game/lightSources.ts`, `art/materials/*` per biome |
 | 7 | `game/perks.ts`, `game/museum.ts`, `game/achievements.ts`, `game/contracts.ts`, `game/events.ts` |
@@ -126,9 +129,12 @@ Planned additions, by milestone (create them when the milestone starts):
 Session.update()                      once per tick (1/60 s)
   ui.build()                          clicks on the interface -> buyQueue
   sim.step({ pointer, pressed, down, buy })
-      buy lines -> dig -> gems -> lift -> depth flags
-      sim.events = [hit, break, gem, depart, sale, dock, buy, denied, flag]
-  react(events)                       effects, sound, terrain re-bake, popups
+      buy lines -> dig -> quake -> collapse.update -> gems -> lift -> depth flags
+      sim.events = [hit, break, gem, depart, sale, dock, buy, denied, flag,
+                    tremble, cavein, impact, quake]
+  react(events)                       effects, sound, popups
+  redraw(world.changes)               changed cells -> terrain (at once, or deferred)
+  debris.track(collapse)              which bodies appeared and landed this tick
 Session.render(alpha)                 reads sim state, interpolates, draws
 ```
 
@@ -138,10 +144,45 @@ tick, cash and levels are fields of `Sim`, and prices are one function in
 `shop.ts`. Split them out when a second consumer appears (machines in
 milestone 4, the balance simulator in milestone 11).
 
-Saving: `serialize(sim)` stores the seed, one bit per dug cell, cash,
-levels and the next flag; the world is regenerated from the seed on load.
-Loose gems and the cage's load are paid out, cracked tiles heal. The
-previous save is kept as a backup and used if the main one does not parse.
+Saving (format 2): `serialize(sim)` stores the seed, the tile grid from the
+surface to one row below the deepest dug row (run-length encoded: a few
+kilobytes), cash, levels, records, the seismograph and the tutorial step.
+Everything below the saved rows is regenerated from the seed. Loose gems,
+the cage's load and ore in falling rock are paid out; cracked tiles heal.
+Format 1 saves (seed + one bit per dug cell) still load. The previous save
+is kept as a backup and used if the main one does not parse.
+
+## Cave-ins (milestone 3)
+
+```
+World                 tiles + hp; version counter; list of changed cells
+  ^ reads / setTile
+Support               flood from solid ground  -> unsupported rock
+                      same flood minus one tile -> "what falls if"
+                      one depth-first walk      -> every keystone (stress view)
+Collapse              timers per unsupported cell (trembling)
+                      Bodies (structure of arrays): rock and rubble in the air
+                      wake list: rubble to look at again (drop, slide)
+  -> CollapseHost     callbacks: trembling, caveIn, landed, destroyed
+Sim implements it     turns them into events, pays the bounty, charges the seismograph
+```
+
+- **Rules live in two classes.** `Support` only answers questions about the
+  grid. `Collapse` owns time: who trembles, who falls, where it lands.
+- **Collapse knows nothing about cash, gems or events.** It calls its host.
+  That is what lets the unit tests drive it through a plain `Sim`.
+- **Rubble pours, but not forever.** A fresh rubble tile may slide sideways
+  twice (`RUBBLE_SLIDES`); after that it only ever drops straight down.
+  Without the limit, a tall pile would flow into every hole dug near it.
+- **The lift's shaft stays clear** because no rubble tile may slide into the
+  two lift columns. Rock can only fall inside them from above, and above
+  the cage the shaft is open to the sky by definition.
+- **The view follows through two channels.** `world.changes` says which
+  cells to redraw; `collapse.released` / `collapse.landed` say which bodies
+  appeared and came to rest in the last tick (plain number triples, no
+  objects). Events are only for effects and sound.
+- The planned `game/seismo.ts` was not needed: the seismograph is a number
+  and the quake a countdown, both in `Sim`.
 
 ## Display and resolution
 

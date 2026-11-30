@@ -5,7 +5,55 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 3 (cave-ins), when the owner says so.
+Nothing yet. Next: milestone 4 (shop and machines), after the owner's
+verdict on cave-ins.
+
+## [0.4.0] - 2026-11-30 - Milestone 3: Cave-ins
+
+Rock has weight now. This is the game's own idea, and the second gate.
+
+### Added
+
+- **Support.** A rock tile stays up only while a chain of rock connects it
+  to solid ground (or it stands on rubble). The shaft walls hold nothing.
+- **Cave-ins.** Rock that loses its support trembles for half a second and
+  comes down. Each piece hits what it lands on, then shatters (ore is freed
+  at once, worth 25 % more) or stays as rubble. A longer drop shatters more.
+- **Rubble:** 30 % of the rock's HP, with its ore still inside. It drops
+  when undermined, spills off ledges, and never enters the lift's shaft.
+- **Payout and magnitude.** A cave-in pays on the spot for the rock it
+  brings down and is rated on a Richter-style scale ("MAGNITUDE 3.4").
+- **Chains.** A cave-in within 2 s of the last one counts as a chain and
+  pays 20 % more per link. An indicator shows how long the window is open.
+- **Seismograph and Quake.** Every cave-in charges the seismograph on the
+  rail. When it is full, the mine quakes for 10 s: ore is worth double and
+  exposed rock cracks by itself.
+- **Seeing it coming.** Hovering a tile outlines everything its removal
+  would bring down. Hold Shift for the stress view of the whole screen.
+- **Soft seams** in the ground (sand, shale): thin weak layers that are the
+  natural place to cut, with richer ore right above them.
+- **Six Gravity upgrades** on a second shop page: Collapse Power, Loose
+  Ground, Dividend, Aftershock, Long Echo, Stress Sense.
+- **Journal tab** with cave-in records and mine statistics.
+- **Tutorial** in four prompts for the first cave-in.
+- Sounds: rumble, crash, chain, quake. Effects lab: cave-in, chain and quake
+  buttons. `--hold <key>` for the screenshot tool.
+
+### Changed
+
+- Save format 2 stores the ground itself (rubble cannot be rebuilt from
+  "which cells were dug"). Older saves load and are upgraded.
+- The terrain view can defer re-baking rows and draw baked tiles in another
+  place: falling rock is the real terrain, moved, not a new drawing.
+- Tiles that end up hanging in the air no longer float: they fall.
+- Dock has three tabs (Shop, Journal, Display); the shop has two pages.
+
+### Verified
+
+- 85 unit tests (support, collapse, chains, quake, saving, world
+  generation); production build; the smoke test brings a block down by
+  digging a seam with the real mouse.
+- Not verified: sound by ear, feel in real time, frame rate on real hardware.
 
 ## [0.3.0] - 2026-11-30 - Milestone 2: Core loop
 

@@ -142,27 +142,45 @@ lantern, the lift lamp, ore, crystals and lava are the light sources.
 7. **Break the slab,** ideally by dropping a roof on it. Next biome.
 8. **Tectonic Shift** at the Core: restart with permanent power and a new world.
 
-## 5. Cave-ins in detail
+## 5. Cave-ins in detail (built in milestone 3)
 
 - **Support rule:** a rock tile is supported if an unbroken chain of rock
-  tiles connects it to the solid ground below the deepest dug row. Walls and
-  the lift casing do not count.
-- **Warning:** an unsupported mass trembles and sheds dust for a moment before
-  it goes. That beat is the anticipation.
-- **Fall:** tiles drop column by column. On landing each tile either shatters
-  (loot, with the Gravity Dividend bonus) or settles as rubble. Chance to
-  shatter = impact energy against the tile's HP; energy grows with fall height
-  and Collapse Power.
-- **Impact:** every landing tile damages what it hits. Slabs take x3.
-- **Chains:** impact can break more supports. Follow-up cave-ins inside the
-  chain window multiply the payout.
+  tiles connects it to the solid ground below the deepest dug row, or if it
+  stands directly on rubble. Walls and the lift casing do not count.
+- **Rubble** needs no support. It carries what stands on top of it, nothing
+  beside it and nothing below it.
+- **Warning:** an unsupported mass trembles and sheds grit for half a second
+  before it goes. That beat is the anticipation.
+- **Fall:** the mass leaves the ground and falls. Every piece counts as
+  having fallen the height of the gap under its column.
+- **Landing:** each piece first hits what is below it, then either shatters
+  or settles as rubble. Chance to shatter = impact energy against the tile's
+  HP; energy = Collapse Power x rows fallen. A shattered ore tile frees its
+  ore at once, with the Gravity Dividend on top; rubble keeps the ore.
+- **Impact:** a landing piece damages the rock it comes down on. The blow
+  passes through rubble at half strength per tile. (Slabs will take x3.)
+- **Payout:** a cave-in of six tiles or more pays on the spot for the rock it
+  brings down, by its total HP. Smaller ones are just crumbles.
+- **Rubble spills:** a fresh piece slides off a ledge up to twice, then lies
+  still for good; it drops straight down whenever it is undermined. It never
+  enters the lift's two columns.
+- **Chains:** another cave-in within the chain window (2 s) is the next
+  link: +20 % payout per link. An indicator shows the window.
 - **Magnitude:** each cave-in is rated on a Richter-style scale from the mass
-  that fell ("MAGNITUDE 4.2"). It fills the seismograph; a full seismograph
-  triggers a **Quake**: a short frenzy with bonus value and spreading cracks.
-- **Machines cut for you:** drill shafts and mole galleries are cuts like any
-  other. Later blueprints (pillar charges, seismic hammer) target supports.
-- **Stress view:** hold Shift (or toggle) to tint every tile by how many
-  supports hold it, so keystones stand out.
+  that fell ("MAGNITUDE 4.2"). The seismograph fills by the number of tiles
+  brought down; when it is full a **Quake** starts by itself: 10 s in which
+  ore and payouts are worth double and exposed rock near the dig front
+  cracks without being hit.
+- **Seeing it:** hovering a tile outlines everything that would fall if it
+  were removed, with the tile count. Holding Shift tints the whole screen:
+  yellow for rock that hangs on a single tile, red for those keystones.
+  Stress Sense marks keystones near the pointer without Shift.
+- **Soft seams:** thin weak layers (sand, shale) every 9-16 m, the first one
+  always at 8 m and wall to wall. They are the cheap place to cut, and the
+  rock just above them is richer in ore.
+- **Machines cut for you** (milestone 4): drill shafts and mole galleries
+  are cuts like any other. Later blueprints (pillar charges, seismic hammer)
+  target supports.
 
 ## 6. Progression systems
 

@@ -47,30 +47,61 @@ About 22 rows are visible, so a biome is about 4.5 screens deep.
 - **XP:** level N needs `20 x 1.35^N` XP; a tile gives XP equal to its
   material multiplier x biome index + 1. Target: a level every 2-4 minutes.
 
-## Cave-ins (draft)
+## Cave-ins (built in milestone 3; first numbers)
 
 The system must be worth learning without making plain clicking pointless.
 
-| Number | Draft | Meaning |
+| Number | Value | Meaning |
 | --- | --- | --- |
 | Trembling time | 0.5 s | Warning before an unsupported mass falls |
-| Impact energy | `CollapsePower x fallHeight` per tile | Compared with tile HP |
+| Impact energy | `CollapsePower x rows` | Rows = height of the gap under the column |
+| Collapse Power | `0.8 x` Pick Power of the same level | Has to be kept up with depth, like the pick |
 | Shatter chance | `clamp(energy / tileHp, 0.1, 1)` | Else the tile becomes rubble |
-| Rubble HP | 30 % of the source tile | Lowered by Loose Ground |
-| Impact damage | `energy` to the tile landed on | x3 against slabs |
-| Gravity Dividend | +25 % value on shattered loot | Raised by its shop line |
-| Chain window | 2 s | Follow-up cave-ins multiply: x1.2 per link |
-| Magnitude | `log10(total HP that fell) + 1` | Display and seismograph charge |
-| Quake | 10 s: +100 % value, cracks spread | Triggered by a full seismograph |
+| Rubble HP | 30 % of the source tile | Loose Ground: x0.95 per level, 30 levels |
+| Impact damage | `energy` to the tile landed on | Halved for every rubble tile it passes through; Aftershock gives it a radius |
+| Rubble that falls again | half the energy; shatters only from 2 rows up | |
+| Rubble slides | 2 per fresh tile | Then it only drops straight |
+| Bounty | `0.035 x HP that fell` | Paid at once; x Dividend x chain x quake |
+| Gravity Dividend | +25 %, +5 % per level | On the bounty and on ore the cave-in frees |
+| Chain window | 2 s, +0.25 s per level, cap 10 s | Each link: x1.2 |
+| Smallest cave-in | 6 tiles | Fewer is a "crumble": no bounty, magnitude, chain or charge |
+| Magnitude | `log10(HP that fell) + 1` | Display only |
+| Seismograph | full after 1200 tiles | +25 % charge per chain link |
+| Quake | 10 s: ore and bounty x2; 3 exposed tiles lose 34 % HP every 8 ticks | |
+| Soft seams | every 9-16 rows, first at 8 m; sand x0.35, shale x0.9 of base HP | Ore threshold -0.03 in the 5 rows above |
+| Gravity shop costs | Collapse Power 30, Loose Ground 45, Stress Sense 50, Dividend 60, Long Echo 70, Aftershock 80 | x1.15 per level |
 
-Guard rails to check in the simulator:
+Guard rails for the balance milestone:
 
 - A thin wall-to-wall cut under a tall mass is the cheapest possible cave-in.
-  With rubble at 30 % HP its ceiling is roughly a 3x saving, which is the
-  intended reward for playing around gravity. It must not exceed about 4x.
-- Starting Collapse Power is tuned so the first cave-ins leave mostly rubble;
-  the shop line is what turns falls into direct loot.
-- Machines alone should cause a cave-in every 1-2 minutes by mid-game.
+  It must stay clearly better than digging, and must not run away.
+- Starting Collapse Power leaves a one-row fall mostly as rubble (about a
+  quarter shatters at 8 m); the shop line and taller cavities turn falls
+  into direct loot.
+- Machines alone should cause a cave-in every 1-2 minutes by mid-game
+  (milestone 4).
+
+### Measured (milestone 3)
+
+Two headless bots on the same two seeds. The digger plays as in milestone
+2. The caver also cuts every seam to both walls as soon as its shaft has
+passed it, digs any exposed ore (rubble included) and buys the cheapest of
+all fourteen lines.
+
+| Depth | Digger: time, earned | Caver: time, earned, cave-ins |
+| --- | --- | --- |
+| 25 m | 0.9 min, $60-108 | 0.9 min, $186-237, 2-4 |
+| 50 m | 1.7-1.8 min, $190-239 | 1.9-2.0 min, $425-469, 6-8 |
+| 100 m | 4.1-5.3 min, $526-596 | 4.2-4.3 min, $1.3K-1.8K, 12-15 |
+| 150 m | 10.6-12.5 min, $2.9K-3.3K | 9.5-9.7 min, $10K-12.6K, 19-20 |
+
+So cave-ins pay about 2.5x by 100 m and 3.5x by 150 m at the same or
+better pace, and the first Quake comes after about four minutes of
+relentless play. That is the intended direction ("several times better")
+and probably too generous deeper down; the bounty factor is the knob.
+Without the bounty the caver earned only about 30 % more than the digger at
+100 m, for more work: not enough to change how anyone plays.
+Not measured: a human hand, and whether it is fun.
 
 ## Slabs (draft)
 

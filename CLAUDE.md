@@ -21,3 +21,7 @@ truth. Read it in full:
   Screenshots are valid; timings are not.
 - `artifacts/` is git-ignored scratch output. Do not commit it.
 - Stop at the end of each milestone and summarise what to play-test.
+- Milestone 3 is the twist gate. Milestone 4 needs the owner's explicit
+  go-ahead like every milestone. If they give it without commenting on
+  cave-ins, record in `docs/DECISIONS.md` that the gate is treated as
+  passed (as was done for the look), and say so in the reply.

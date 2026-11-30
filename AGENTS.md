@@ -30,17 +30,28 @@ environment checks outside the repository are fine; changes to `src/`,
 
 ## State of the code
 
-Milestones 1 (the look) and 2 (the core loop) are built. Milestone 2 is
-waiting for the owner's play-test; milestone 3 (cave-ins) has not started.
+Milestones 1 (the look), 2 (the core loop) and 3 (cave-ins) are built.
+Milestone 3 is waiting for the owner's verdict: it is the "twist" gate, and
+nothing of milestone 4 or later may be built before the owner approves it.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
   into a `SimInput`, reacts to the events (effects, sound, interface) and
   draws. Nothing outside `game/` changes game state except through
   `SimInput` (and the debug pages).
-- What exists: ore in veins, gems, the lift, selling, eight shop lines,
-  depth flags, one save slot with autosave, the string table.
-- Not yet: cave-ins, machines, more shop lines, levels, bosses, prestige.
+- What exists: ore in veins, gems, the lift, selling, depth flags, one save
+  slot with autosave, the string table; support and cave-ins
+  (`game/support.ts`, `game/collapse.ts`), rubble, chains, the seismograph
+  and Quake, soft seams, fourteen shop lines on two pages, a Journal tab, a
+  four-prompt tutorial.
+- Cave-ins in one paragraph: rock is held up only by rock that connects it
+  to the ground below the deepest dug row, or by rubble directly under it.
+  Unsupported rock trembles 0.5 s, then leaves the grid and falls as bodies
+  (`collapse.bodies`); a landing body hits what is below, then shatters or
+  becomes a rubble tile. The view never re-bakes terrain for this: it draws
+  the baked pixels of each piece where the piece is (`view/debris.ts`) and
+  the affected rows are re-baked afterwards, bottom-up.
+- Not yet: machines, more shop lines, levels, bosses, prestige.
 - Developer keys exist only with `?debug`. `?seed=N` and `?fresh` runs are
   not saved; the smoke test relies on that.
 - Open boxes are listed in `ROADMAP.md`.
@@ -214,3 +225,30 @@ for performance numbers.
   a small epsilon and format with `formatCash(x + 1e-6)`, or $10 shows as $9.
 - Shell heredocs that write files can be refused by the environment's
   safety check. Write files with the editor tools instead.
+- Baking terrain is slow (measured here: about 0.25 ms per tile, 9 ms per
+  row). Never bake for something that moves. Falling rock is drawn from the
+  pixels the terrain texture already has; rows are marked stale and re-baked
+  two per frame afterwards. If you add something that changes many tiles at
+  once, go through `terrain.markStale`, not `dirtyTile`.
+- The view learns about changed tiles from `world.changes`, not from
+  events. Anything that changes a tile must go through `World.damage` or
+  `World.setTile`, or it will not be redrawn.
+- A shattered tile leaves a gap, and the tiles above it then fall further.
+  If fall height is measured per tile, each shatter raises the next tile's
+  chance and whole columns vanish. Height is the gap under the column, the
+  same for every piece of one cave-in (`collapse.land`).
+- Tile HP is rounded with a floor of 1. Scaling an existing tile's HP by
+  multiplying it is wrong near the floor; recompute it (`setLooseScale`).
+- Rubble carries only what stands directly on it. It does not hold rock
+  beside it or below it. `support.onRubble` is the single place for that.
+- The light map is not recomputed while bodies are in the air: the cells
+  they left already count as open, and lighting them makes the falling mass
+  flare up.
+- Staging a cave-in for a screenshot: after editing tiles and
+  `game.refresh()`, wait about a second so the terrain is baked once, then
+  advance with `game.update()` and freeze with `game.loop.hitStop(60)`.
+  Without the wait, falling pieces have no picture and show stand-in blocks.
+- A mouse press only starts digging if the pointer is over the ground when
+  the button goes down. Scripts must move first, then press.
+- Removing the tile *below* a keystone drops the keystone too. When a test
+  expects "N tiles fall", count what really hangs on the tile.

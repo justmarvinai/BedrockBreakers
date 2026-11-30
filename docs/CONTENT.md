@@ -26,8 +26,19 @@ Reach (`reach`), Swing Speed (`swingSpeed`), Winch (`winch`), Cage Size
 (`valueTopsoil`) and Stone Ore (`valueStone`). No milestone extras yet.
 The lift lines unlock with the first income, Stone Ore at 100 m.
 
+**Built in milestone 3,** all six Gravity lines, without milestone extras,
+unlocked by the first cave-in: Collapse Power (`collapsePower`), Loose
+Ground (`looseGround`, 30 levels), Gravity Dividend (`dividend`, shown as
+"Dividend"), Aftershock (`aftershock`, 31 levels), Long Echo (`longEcho`,
+32 levels), Stress Sense (`stressSense`, 12 levels: the radius in which
+keystones show without the stress view).
+
 **Ores built so far:** coal (`coal`) and copper (`copper`, rare) in Topsoil,
 iron (`iron`) and silver (`silver`, rare) in Stone.
+
+**Ground built so far:** dirt, rock, and the soft seams sand (Topsoil) and
+shale (everything below, until each biome gets its own). Rubble exists in a
+soil and a rock variety, each with or without the ore of its biome.
 
 | Category | Line | Each level | Milestone extras (examples) |
 | --- | --- | --- | --- |

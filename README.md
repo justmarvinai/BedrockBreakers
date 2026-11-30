@@ -9,9 +9,10 @@ Pixel art with GPU lighting and effects, built for desktop (Steam target),
 playable in the browser. TypeScript + Vite + a custom WebGL2 renderer, no
 engine and no runtime dependencies.
 
-**Status:** milestone 2 of 11 is built: on top of the renderer and the look,
-the core loop works (ore, gems, the lift, selling, eight shop lines, saving).
-Cave-ins, the game's twist, are milestone 3. See [ROADMAP.md](ROADMAP.md).
+**Status:** milestone 3 of 11 is built: the renderer and the look, the core
+loop (ore, gems, the lift, selling, shop, saving), and now cave-ins, the
+game's twist. It is waiting for the owner's verdict on whether the twist is
+fun. See [ROADMAP.md](ROADMAP.md).
 
 ## Run it
 
@@ -42,9 +43,11 @@ Then open the printed address. `/` is the game, `/fx` the effects lab,
 
 ## Controls
 
-Click or hold to dig. Move the pointer over loose ore to send it to the
-lift. Buy upgrades in the Shop tab (hold a price to keep buying). Mouse
-wheel looks up and down. M mutes, F3 shows frame time, F4 cycles render
+Click or hold to dig. Rock needs support: cut a block loose (along a pale
+seam, from your shaft to the wall) and it comes down. Hover a tile to see
+what its removal would drop; hold Shift for the stress view. Move the
+pointer over loose ore to send it to the lift. Buy upgrades in the Shop tab
+(hold a price to keep buying). Mouse wheel looks up and down. M mutes, F3 shows frame time, F4 cycles render
 targets. Graphics options and "New game" are in the Display tab. The game
 saves by itself. Details and what to judge: [docs/PLAYTEST.md](docs/PLAYTEST.md).
 

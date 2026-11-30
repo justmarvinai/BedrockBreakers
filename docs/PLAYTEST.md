@@ -16,10 +16,99 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 2 - Core loop (built, waiting for your play-test)
+## Milestone 3 - Cave-ins (built, waiting for your verdict)
 
-The game is now an incremental game. Play it the way you would play any
-clicker for ten or fifteen minutes; that is exactly what needs judging.
+**This is the second gate.** Cave-ins are what is supposed to make this game
+its own. Please judge one thing above all: *is bringing rock down fun, and
+does it make you play differently from an ordinary digging game?* If not,
+this is the moment to change it, before forty more upgrades are built on it.
+
+### The rule in one line
+
+Rock stays up only while rock connects it to the ground below. The shaft
+walls hold nothing. Cut a block loose and it falls.
+
+### Try this first (two minutes)
+
+1. Open `/?fresh`. Dig your shaft down the middle to about 9 m. At 8 m there
+   is a pale band of sand across the whole screen: a **soft seam**.
+2. Dig along the seam from your shaft toward the left wall. A tutorial prompt
+   walks you through it.
+3. When one tile is left, hover it: an outline shows the whole block above,
+   and how many tiles will fall.
+4. Break it. The block trembles, drops, and you get "MAGNITUDE 3.4" and a
+   payout. What is left is **rubble**: soft, with its ore still inside.
+5. Do the same on the right side within two seconds for a **chain**.
+6. Open the Shop: there is a second page now, **Gravity**.
+
+### Things to try
+
+| Try | What should happen |
+| --- | --- |
+| Dig a taller room (2-3 rows) under a block, leave a pillar, break the pillar | A longer drop: far more of the rock shatters straight into ore and nothing, less rubble |
+| Hold Shift | Stress view: yellow rock hangs on a single tile, red tiles are those keystones |
+| Dig rubble | One or two hits per tile; ore in it pops out like from rock |
+| Dig under a rubble pile | It drops and spills, but never into the lift's two columns |
+| Keep causing cave-ins | The seismograph on the left rail fills; when full: a 10 s Quake, ore worth double, the mine cracks by itself |
+| `/fx` | "Cave-ins" buttons drop a big roof, a chain, a crumble, start a quake |
+| Journal tab | Records: strongest, largest, longest chain |
+
+Other pages and options are as in milestone 2 (`/?debug`, `?seed=7`,
+`?q=high` ...). In `/?debug`, `]` multiplies pick damage: useful to cut
+seams quickly while judging the cave-ins themselves.
+
+### What to judge
+
+1. **Is it fun?** The first cave-in, the tenth, the fiftieth. Do you start
+   looking at the rock for the cheapest cut? Do you want a bigger one?
+2. **Do you understand it?** Is it clear why a block fell, and why another
+   did not? Did the tutorial help or get in the way? Does the outline tell
+   you enough before you commit?
+3. **Does it pay?** A cave-in pays cash at once, frees some ore at once, and
+   leaves the rest in soft rubble. Is that visibly better than digging the
+   same rock by hand? Too generous? (A bot that cuts every seam earns two
+   to three times what a pure digger earns by 100 m.)
+4. **Rubble.** A relief (soft, full of ore) or a nuisance (it fills what you
+   dug)? Does it spill too far or not enough?
+5. **Timing and weight.** Half a second of trembling, then the fall. Too
+   slow, too fast, heavy enough? Is the shake right? Too much on big ones?
+   (I tuned these on still frames; I have not seen them move in real time.)
+6. **The picture.** The falling mass is the real terrain, moved; it crumbles
+   to rubble a moment after landing. Any flicker, hole or wrong piece?
+   Blocks falling in from above the screen use plain stand-in blocks: tell
+   me if that is noticeable.
+7. **Chains and the Quake.** Did you get a chain on purpose? Is the Quake a
+   reward or just noise? Too often, too rare? (First one after about 1200
+   tiles brought down.)
+8. **Sound.** Rumble before, crash on landing, a tone per chain link, an
+   alarm for the Quake. I could not hear any of it.
+9. **Performance.** F3 during a big cave-in: does the frame time jump? The
+   overlay now also shows how many pieces are falling.
+10. **The six Gravity upgrades.** Clear what each does? Which did you buy
+    first, and which never?
+
+### Known gaps (not bugs)
+
+- Only you cause cave-ins so far. Drills and moles that cut rock loose while
+  you are away come with milestone 4.
+- No slab bosses yet (milestone 5): "drop a roof on the slab" is not in.
+- No natural caves or arches; the ground only offers seams.
+- The Gravity lines have no milestone extras yet.
+- Numbers are first guesses; the balance pass is milestone 11.
+
+### Feedback that helps most
+
+- "Cave-ins feel ... because ..." Even one sentence decides what happens
+  next: keep, adjust (what?), or replace.
+- The moment you understood the rule, or the moment it confused you.
+- Anything that made you avoid causing one.
+
+---
+
+## Milestone 2 - Core loop (built)
+
+Not blocked on anything: you started milestone 3. The notes below still
+describe the loop and can be judged at any time.
 
 ### Pages
 

@@ -3,6 +3,64 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Milestone 3 built: decisions made along the way
+
+The owner said "Start with Milestone 3". These choices were not in the plan,
+or changed it, and should not be undone by accident.
+
+- **A cave-in pays cash on the spot** for the rock it brings down (by HP,
+  times Dividend, chain and quake). The plan had only "shatters into loot".
+  Measured with bots: without a payout, cutting every seam earned about
+  30 % more than plain digging for more work, which changes nobody's play.
+  With it, about 2.5x by 100 m. It also gives the moment of the crash its
+  number. The factor (`CAVE_IN_BOUNTY`) is the main balance knob.
+- **Fall height is the gap under the column,** not how far each tile
+  travelled. Per-tile height made every shattered tile raise the chance of
+  the one above it, and whole columns vanished from a one-row fall.
+- **Rubble carries only what stands on it.** Rock on a rubble pile is
+  supported; rock beside or under rubble is not. Simple to explain and it
+  matches what players expect from a heap.
+- **Rubble spills a little, then stays.** Free-flowing rubble would pour
+  into every hole dug near a pile ("sand trap"). Each fresh piece may slide
+  twice. Piles look heaped and the mine stays workable.
+- **The lift's columns are off limits to sliding rubble.** The cage must
+  never be buried; nothing else guarantees it as cheaply.
+- **Impact reaches one tile by default** and is halved by each rubble tile
+  it passes. An unlimited "heavy mass drills down" was tried on paper: a
+  10-row block would have dug three rows of floor per cut. Aftershock is the
+  upgrade that widens it.
+- **Anything under six tiles is a crumble.** Digging leaves dangling tiles
+  all the time; they now fall (nothing floats), but they do not pay, count,
+  shout or chain.
+- **The Quake starts by itself** when the seismograph is full. The content
+  list calls it "player-triggered", which can also mean a button. A button
+  belongs with the abilities of milestone 4; see USER_QUESTIONS.
+- **Soft seams are the invitation.** One weak row every 9-16 m, the first
+  fixed at 8 m and full width so the tutorial can point at it. Natural
+  caves and arches were left out: they complicate light, saving and the
+  lift for a first version.
+- **Stress view shows keystones, not a count of supports.** "How many
+  supports hold this tile" is a min-cut problem per tile. What a player
+  needs is "what hangs on one tile, and which tile": one depth-first walk
+  over the rock graph answers that for the whole screen.
+- **Falling rock is the terrain's own pixels, moved.** Baking is too slow
+  to redraw a falling mass (0.25 ms per tile). See RENDERING.md, "Falling
+  rock without re-baking". The cost is a stand-in block for pieces that
+  fall in from rows that were never drawn.
+- **The light map waits while rock is in the air.** Otherwise the falling
+  mass flares up, because the cells it left already count as open.
+- **Save format 2 stores the ground.** With rubble, the world is no longer
+  "seed plus dug cells". Format 1 still loads.
+- **The Journal is a tab with records only.** The full journal
+  (achievements) is milestone 7; the tab exists now because cave-in records
+  were on this milestone's list.
+- **`game/seismo.ts` was not created.** A charge and a countdown do not need
+  a module.
+
+Could not be done here: hearing the sounds, seeing the collapse move in
+real time (the software renderer runs it in slow motion), and measuring
+frame time during a large cave-in.
+
 ## 2026-11-30 - Milestone 2 built: decisions made along the way
 
 The owner said "Start with Milestone 2, also improve ... the pickaxe, it

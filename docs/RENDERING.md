@@ -170,16 +170,46 @@ Catalog by event (each is built together with its feature, not later):
 | Sale (built) | Coin fountain with bloom at the headframe, counter roll-up with a pulse, "+$" popup |
 | Upgrade bought (built) | The row flashes gold, rising three-note sound; a refused purchase buzzes |
 | Depth flag (built) | Banner with the depth and reward, fanfare, coin burst at the flag |
-| Keystone hover | Outline and pulse on everything that would fall |
-| Cave-in warning | Trembling rock, dust trickling from the cracks, low rumble |
-| Cave-in | Falling mass with motion streaks, impact shock ring (distortion), dust curtain rolling through the tunnels, shake scaled to magnitude, light flicker |
-| Quake | Screen-wide crack lightning, pulsing grade, embers and dust everywhere |
+| Keystone hover (built) | Tint and outline around everything that would fall, tile count at the pointer, a keystone marker on the tile |
+| Stress view (built) | Hold Shift: rock that hangs on one tile turns yellow, keystones pulse red with a marker |
+| Cave-in warning (built) | The whole mass shivers by a pixel, harder as its time runs out; grit trickles from its underside; low rumble; seismograph needle starts to swing |
+| Cave-in (built) | The mass falls as one piece of the real terrain, speed streaks above each column; on landing: chips, sparks on stone, dust curtain, shock ring (distortion), shake and hit-stop by size, crash; "MAGNITUDE x.x" call-out with the payout; the rock crumbles to rubble row by row |
+| Rubble moving (built) | Pieces drop and slide off ledges with the look they had; a thud |
+| Chain (built) | Rising tone per link; indicator with the time left |
+| Quake (built) | Banner and alarm; pulsing warm grade, tighter vignette, slight chromatic split, constant tremor, embers, tiles cracking by themselves. (Planned, not built: screen-wide crack lightning) |
 | Dynamite | White HDR flash, shock ring, a light pulse that throws moving shadows, embers, smoke column, scorch decal |
 | Slab break | Hit-stop, white-out, cracks racing across the slab, the plate splitting, chromatic pulse, light shafts through the breach, payout fountain |
 | Level-up | Radial burst from the pointer, perk cards flipping in with a shine sweep |
 | Chest / geode | Lid pop, colored rarity beam with bloom, loot arcs |
 | Biome signatures | Topsoil: sun shafts and pollen. Stone: cold light, water glints. Fossil Beds: dust motes, amber glow. Crystal Caves: colored crystal lights with shadows, shimmer. Magma: heat haze, flickering lava light, rising embers. Ruins: torch flicker, runes pulsing in sequence, spores. Core: light pulsing like a heartbeat, ripple distortion |
 | UI | Shine sweep on affordable buttons, glow on rare frames, sliding panels, dissolving transitions |
+
+### Falling rock without re-baking (milestone 3)
+
+Baking terrain costs about a quarter of a millisecond per tile on the
+development machine, far too much to do for hundreds of moving tiles. A
+cave-in therefore never bakes anything while it moves:
+
+1. **Trembling:** the affected tiles are drawn a second time, from the
+   terrain texture itself, shifted by a pixel, on top of the terrain.
+2. **Falling:** when a tile lets go, the view remembers where its picture
+   is on the terrain texture (cell and a per-row "stamp"). The row is marked
+   *stale* instead of re-baked. Each frame the piece is drawn from that old
+   picture at the body's position. A square of back wall covers the place
+   it left.
+3. **Landing:** a piece that stays as rubble keeps being drawn from its old
+   picture, at rest, until its row is re-baked.
+4. **Catching up:** stale rows are re-baked two per frame, strictly from
+   the bottom up, and never past a row that a body in the air is still
+   drawn from. Because rock only falls down, every picture a lower row needs
+   is in a row above it, so this order never destroys a picture in use.
+
+The visible result: the mass comes down intact and crumbles into rubble a
+moment later, bottom row first. If a picture is not available (the row was
+off screen and never baked, or scrolled back in and was baked fresh), a
+plain block of the material is drawn instead.
+
+The light map is not recomputed while bodies are in the air.
 
 ## 7. Quality and performance
 
