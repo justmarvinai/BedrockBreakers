@@ -1,4 +1,4 @@
-import type { SpriteName } from '../sprites';
+import { Mat, type MatId } from '../art/materials';
 
 /** Tile ids are stored one byte per cell. 0 is always open space. */
 export const Tile = {
@@ -6,7 +6,7 @@ export const Tile = {
   Grass: 1,
   Dirt: 2,
   Rock: 3,
-  /** Indestructible shaft wall: everything outside the world bounds. */
+  /** Indestructible: the shaft casing and everything outside the world. */
   Wall: 255,
 } as const;
 
@@ -15,22 +15,19 @@ export type TileId = number;
 export interface TileDef {
   id: TileId;
   name: string;
-  /**
-   * 3-4 sprite variants; the world picks one per cell with a seeded hash.
-   * A name may repeat to make that variant more common.
-   */
-  variants: SpriteName[];
+  /** Which procedural material draws this tile. */
+  material: MatId;
   /** Material hardness: multiplies the depth-based HP. */
   hp: number;
   breakable: boolean;
 }
 
 const DEFS: TileDef[] = [
-  { id: Tile.Air, name: 'Air', variants: [], hp: 0, breakable: false },
-  { id: Tile.Grass, name: 'Grass', variants: ['grass_0', 'grass_1', 'grass_2'], hp: 1, breakable: true },
-  { id: Tile.Dirt, name: 'Dirt', variants: ['dirt_0', 'dirt_1', 'dirt_3', 'dirt_0', 'dirt_1', 'dirt_3', 'dirt_2'], hp: 1, breakable: true },
-  { id: Tile.Rock, name: 'Rock', variants: ['rock_0', 'rock_1', 'rock_2', 'rock_3'], hp: 2.5, breakable: true },
-  { id: Tile.Wall, name: 'Shaft wall', variants: ['wall_0', 'wall_0', 'wall_1', 'wall_2'], hp: Infinity, breakable: false },
+  { id: Tile.Air, name: 'Air', material: Mat.Soil, hp: 0, breakable: false },
+  { id: Tile.Grass, name: 'Grass', material: Mat.Soil, hp: 1, breakable: true },
+  { id: Tile.Dirt, name: 'Dirt', material: Mat.Soil, hp: 1, breakable: true },
+  { id: Tile.Rock, name: 'Rock', material: Mat.Rock, hp: 2.5, breakable: true },
+  { id: Tile.Wall, name: 'Casing', material: Mat.Rock, hp: Infinity, breakable: false },
 ];
 
 const BY_ID = new Map<TileId, TileDef>(DEFS.map((d) => [d.id, d]));

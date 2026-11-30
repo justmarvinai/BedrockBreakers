@@ -4,5 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "trailingSlash": false,
-  "rewrites": [{ "source": "/sprites", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/art", "destination": "/index.html" },
+    { "source": "/fx", "destination": "/index.html" }
+  ]
 }

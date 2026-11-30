@@ -1,8 +1,7 @@
-import { SCREEN_H, SCREEN_W } from '../config';
 import type { Display } from './display';
 
 /**
- * Pointer + keyboard state in internal (320x180) pixels.
+ * Pointer + keyboard state in art pixels.
  *
  * Events arrive between ticks, so edge flags (`pressed`, `released`, key
  * presses, wheel) are latched until a tick has seen them, then cleared by
@@ -11,7 +10,7 @@ import type { Display } from './display';
 export class Input {
   x = -1;
   y = -1;
-  /** Pointer is over the game screen. */
+  /** Pointer is over the game view. */
   inside = false;
   /** Primary button is held. */
   down = false;
@@ -20,20 +19,23 @@ export class Input {
   rightPressed = false;
   /** Wheel movement in notches since the last tick (positive = down). */
   wheel = 0;
+  /** True once the player has clicked or pressed a key (audio may start). */
+  gesture = false;
   private readonly keys = new Set<string>();
   private readonly keysPressed = new Set<string>();
 
   constructor(display: Display) {
-    const el = display.screen;
+    const el = display.canvas;
     const move = (e: PointerEvent): void => {
       const p = display.toInternal(e.clientX, e.clientY);
       this.x = p.x;
       this.y = p.y;
-      this.inside = p.x >= 0 && p.y >= 0 && p.x < SCREEN_W && p.y < SCREEN_H;
+      this.inside = p.x >= 0 && p.y >= 0 && p.x < display.w && p.y < display.h;
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerdown', (e) => {
       move(e);
+      this.gesture = true;
       if (e.button === 0) {
         this.down = true;
         this.pressed = true;
@@ -43,13 +45,12 @@ export class Input {
       }
       e.preventDefault();
     });
-    const up = (e: PointerEvent): void => {
+    el.addEventListener('pointerup', (e) => {
       if (e.button !== 0) return;
       move(e);
       if (this.down) this.released = true;
       this.down = false;
-    };
-    el.addEventListener('pointerup', up);
+    });
     el.addEventListener('pointercancel', () => {
       this.down = false;
     });
@@ -67,6 +68,7 @@ export class Input {
     );
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      this.gesture = true;
       this.keys.add(e.code);
       this.keysPressed.add(e.code);
     });
@@ -77,7 +79,6 @@ export class Input {
     });
   }
 
-  /** True while a key (KeyboardEvent.code) is held. */
   keyDown(code: string): boolean {
     return this.keys.has(code);
   }
@@ -87,7 +88,7 @@ export class Input {
     return this.keysPressed.has(code);
   }
 
-  /** Pointer is inside the given rectangle. */
+  /** Pointer is inside the given rectangle (art pixels). */
   over(x: number, y: number, w: number, h: number): boolean {
     return this.inside && this.x >= x && this.y >= y && this.x < x + w && this.y < y + h;
   }

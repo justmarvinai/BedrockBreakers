@@ -1,0 +1,191 @@
+/**
+ * Interface art: nine-slice frames and icons. Built with a few drawing
+ * helpers instead of hand-typed grids, so every frame shares the same
+ * construction (outline, lit edge, shaded edge, fill). UI art keeps its own
+ * painted highlights: it is not lit by the world. See ART_GUIDE.md section 5.
+ */
+import type { AtlasBuilder } from './atlas';
+import { Pix } from './pix';
+import { RAMPS, type Color } from './ramps';
+
+const INK = 0x0b0c14;
+const OUTLINE = 0x14111f;
+const U = RAMPS.ui;
+const BRASS = RAMPS.brass;
+
+interface FrameSpec {
+  size: number;
+  /** Fill of the upper and lower half (a two-band gradient). */
+  top: Color;
+  bottom: Color;
+  /** Inner edge colors: lit (top, left) and shaded (bottom, right). */
+  lit: Color;
+  shade: Color;
+  border?: Color;
+  /** Pixels cut from each corner: 0 = square, 1 or 2 = rounded. */
+  round?: number;
+  /** Second, inner frame line (used for the brass trim on panels). */
+  trim?: readonly [Color, Color];
+}
+
+/** A framed, rounded rectangle meant to be stretched as a nine-slice. */
+function frame(s: FrameSpec): Pix {
+  const n = s.size;
+  const round = s.round ?? 1;
+  const p = new Pix(n, n);
+  const cut = (x: number, y: number): boolean => {
+    const dx = Math.min(x, n - 1 - x);
+    const dy = Math.min(y, n - 1 - y);
+    return dx + dy < round;
+  };
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (cut(x, y)) continue;
+      const edge = Math.min(x, y, n - 1 - x, n - 1 - y);
+      // "outer" corner pixels next to a cut corner belong to the border too
+      const onBorder = edge === 0 || cut(x - 1, y) || cut(x + 1, y) || cut(x, y - 1) || cut(x, y + 1);
+      let c: Color;
+      if (onBorder) c = s.border ?? INK;
+      else if (edge === 1) c = y === 1 || x === 1 ? s.lit : s.shade;
+      else if (s.trim && edge === 2) c = y === 2 || x === 2 ? s.trim[0] : s.trim[1];
+      else c = y < n / 2 ? s.top : s.bottom;
+      p.set(x, y, c);
+    }
+  }
+  return p;
+}
+
+function icon(draw: (p: Pix) => void): Pix {
+  const p = new Pix(16, 16);
+  draw(p);
+  return p.outline(OUTLINE);
+}
+
+const wood = RAMPS.wood;
+const steel = RAMPS.steel;
+
+const ICONS: Record<string, (p: Pix) => void> = {
+  pick(p) {
+    p.line(3, 11, 9, 5, wood[3], 2);
+    p.line(3, 11, 8, 6, wood[5], 1);
+    p.line(5, 3, 10, 3, steel[5], 2);
+    p.line(10, 3, 12, 5, steel[5], 2);
+    p.line(12, 5, 12, 10, steel[4], 2);
+    p.set(4, 3, steel[4]);
+    p.set(13, 11, steel[3]);
+  },
+  reach(p) {
+    p.ring(7.5, 7.5, 4.6, 6.2, 0x6fe3ff);
+    p.rect(7, 7, 2, 2, 0xf2eee2);
+    for (const [x, y] of [
+      [7, 2],
+      [7, 12],
+      [2, 7],
+      [12, 7],
+    ] as const) p.rect(x, y, 2, 2, 0xbff3ff);
+  },
+  speed(p) {
+    for (const x of [3, 8]) {
+      p.line(x, 3, x + 4, 7, 0xffd66b, 2);
+      p.line(x + 4, 8, x, 12, 0xffa93a, 2);
+    }
+  },
+  lift(p) {
+    p.line(8, 1, 8, 4, 0xc9b78a, 1);
+    p.rect(3, 4, 10, 2, steel[4]);
+    p.rect(3, 6, 10, 8, steel[2]);
+    for (const x of [4, 7, 10]) p.rect(x, 6, 2, 7, steel[5]);
+    p.rect(3, 13, 10, 1, steel[3]);
+  },
+  magnet(p) {
+    p.ring(7.5, 8, 2.6, 5.6, 0xe0483c);
+    for (let y = 0; y < 8; y++) for (let x = 5; x <= 10; x++) p.clear(x, y);
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 16; x++) p.clear(x, y);
+    p.rect(2, 3, 3, 6, 0xe0483c);
+    p.rect(11, 3, 3, 6, 0xb5342f);
+    p.rect(2, 2, 3, 2, steel[5]);
+    p.rect(11, 2, 3, 2, steel[5]);
+    p.rect(2, 5, 1, 4, 0xff8a7a);
+  },
+  drill(p) {
+    p.rect(4, 2, 8, 3, 0xffa93a);
+    p.rect(4, 2, 8, 1, 0xffd66b);
+    for (let y = 5; y <= 13; y++) {
+      const half = Math.max(0, Math.round((13 - y) * 0.42));
+      for (let x = 8 - half - 1; x <= 8 + half; x++) p.set(x, y, (x + y) % 3 === 0 ? steel[2] : (x + y) % 3 === 1 ? steel[4] : steel[5]);
+    }
+  },
+  mole(p) {
+    p.disc(7, 9, 4.6, 0x7a5236);
+    p.disc(6, 8, 2.6, 0x96683f);
+    p.disc(11.5, 10, 2.1, 0xb98a5a);
+    p.rect(13, 10, 1, 1, 0xff9fb8);
+    p.rect(9, 7, 1, 1, INK);
+    p.rect(4, 13, 2, 1, 0xf2eee2);
+    p.rect(8, 13, 2, 1, 0xf2eee2);
+  },
+  dynamite(p) {
+    p.line(3, 11, 8, 6, 0xb5342f, 3);
+    p.line(3, 11, 8, 6, 0xe0483c, 2);
+    p.rect(5, 9, 2, 1, 0xf2eee2);
+    p.line(10, 5, 12, 3, 0xc9b78a, 1);
+    p.disc(12.5, 2.5, 1.3, 0xffd66b, 0.5, 1);
+    p.set(12, 2, 0xfff7d6, 0.5, 1);
+  },
+  coin(p) {
+    p.disc(7.5, 7.5, 5.6, 0xc89a48);
+    p.disc(7.5, 7.5, 4.4, 0xffd66b);
+    p.rect(7, 4, 2, 8, 0xc89a48);
+    p.rect(5, 5, 5, 1, 0xc89a48);
+    p.rect(6, 10, 5, 1, 0xc89a48);
+    p.rect(4, 5, 1, 2, 0xfff0a8);
+  },
+  depth(p) {
+    p.rect(8, 2, 2, 8, 0xf2eee2);
+    for (let i = 0; i < 4; i++) p.rect(8 - (3 - i), 10 + i, 2 + (3 - i) * 2, 1, 0xf2eee2);
+    for (const y of [3, 6, 9, 12]) p.rect(2, y, y % 2 ? 3 : 2, 1, 0x9aa3c0);
+  },
+  gear(p) {
+    p.ring(7.5, 7.5, 2.2, 4.6, steel[4]);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.283;
+      p.rect(Math.round(7.5 + Math.cos(a) * 5.4 - 0.5), Math.round(7.5 + Math.sin(a) * 5.4 - 0.5), 2, 2, steel[5]);
+    }
+    p.ring(7.5, 7.5, 2.2, 3.1, steel[5]);
+  },
+  sound(p) {
+    p.rect(2, 6, 3, 4, steel[5]);
+    for (let i = 0; i < 4; i++) p.rect(5 + i, 5 - i, 1, 6 + i * 2, steel[4]);
+    p.ring(8, 8, 4.6, 5.6, 0x6fe3ff);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 11; x++) if (p.has(x, y) && p.get(x, y) === 0x6fe3ff) p.clear(x, y);
+  },
+  mute(p) {
+    p.rect(2, 6, 3, 4, steel[3]);
+    for (let i = 0; i < 4; i++) p.rect(5 + i, 5 - i, 1, 6 + i * 2, steel[2]);
+    p.line(10, 6, 13, 9, 0xff6b5e, 1);
+    p.line(13, 6, 10, 9, 0xff6b5e, 1);
+  },
+};
+
+export const ICON_NAMES = Object.keys(ICONS);
+
+/** Registers all interface sprites. Frames are named `ui_*`, icons `icon_*`. */
+export function buildUiKit(atlas: AtlasBuilder): void {
+  const add = (name: string, spec: FrameSpec): void => atlas.add(name, frame(spec));
+  add('ui_panel', { size: 18, top: U[2], bottom: U[2], lit: BRASS[3], shade: BRASS[1], trim: [U[1], U[3]], round: 2 });
+  add('ui_inset', { size: 12, top: U[1], bottom: U[1], lit: U[0], shade: U[4], round: 1 });
+  add('ui_tip', { size: 12, top: U[1], bottom: U[1], lit: U[6], shade: U[5], round: 1 });
+  add('ui_slot', { size: 12, top: U[1], bottom: U[2], lit: U[0], shade: U[4], round: 1 });
+  add('ui_btn', { size: 12, top: U[5], bottom: U[4], lit: U[6], shade: U[3], round: 1 });
+  add('ui_btn_hover', { size: 12, top: U[6], bottom: U[5], lit: U[7], shade: U[4], round: 1 });
+  add('ui_btn_down', { size: 12, top: U[3], bottom: U[4], lit: U[2], shade: U[5], round: 1 });
+  add('ui_btn_off', { size: 12, top: U[3], bottom: U[3], lit: U[4], shade: U[2], round: 1 });
+  add('ui_btn_on', { size: 12, top: 0xd9a94a, bottom: 0xb9872f, lit: 0xfff0a8, shade: 0x7a5522, round: 1 });
+  add('ui_btn_on_hover', { size: 12, top: 0xefc86e, bottom: 0xcf9a3c, lit: 0xfffbe0, shade: 0x8a6226, round: 1 });
+  add('ui_btn_go', { size: 12, top: 0x58b455, bottom: 0x459646, lit: 0xb6f08a, shade: 0x2c6a39, round: 1 });
+  add('ui_btn_go_hover', { size: 12, top: 0x6fcf63, bottom: 0x55ad50, lit: 0xdcffb0, shade: 0x34793f, round: 1 });
+  add('ui_tab', { size: 12, top: U[2], bottom: U[2], lit: U[4], shade: U[1], round: 1 });
+  add('ui_tab_on', { size: 12, top: U[4], bottom: U[3], lit: BRASS[4], shade: U[2], round: 1 });
+  add('ui_bar', { size: 8, top: U[0], bottom: U[1], lit: U[0], shade: U[3], round: 1 });
+  for (const name of ICON_NAMES) atlas.add(`icon_${name}`, icon(ICONS[name]));
+}

@@ -1,5 +1,4 @@
 import { WORLD_COLS, WORLD_ROWS } from '../config';
-import { hash2 } from '../engine/rng';
 import { tileHp } from './balance';
 import { Tile, tileDef, type TileId } from './tiles';
 import { generateTile } from './worldgen';
@@ -83,18 +82,13 @@ export class World {
     return this.inBounds(col, row) ? this.hp[row * this.cols + col] : 0;
   }
 
-  /** Crack overlay stage: 0 = pristine, 1..3 = increasingly cracked. */
+  /** Damage stage: 0 = pristine, 1..4 = increasingly cracked (quarters of lost HP). */
   crackStage(col: number, row: number): number {
     if (!this.inBounds(col, row) || this.isOpen(col, row)) return 0;
     const lost = 1 - this.hpAt(col, row) / this.maxHpAt(col, row);
     if (lost <= 0) return 0;
-    // thirds: (0, 1/3] -> 1, (1/3, 2/3] -> 2, above -> 3 (epsilon absorbs float error)
-    return Math.min(3, 1 + Math.floor(lost * 3 - 1e-9));
-  }
-
-  /** Stable per-cell variant index in [0, count). */
-  variantAt(col: number, row: number, count: number): number {
-    return hash2(this.seed, col, row) % count;
+    // (0, 1/4] -> 1 ... above 3/4 -> 4; the epsilon absorbs float error at the boundaries
+    return Math.min(4, 1 + Math.floor(lost * 4 - 1e-9));
   }
 
   /** Applies damage to a cell. Ignores open space and unbreakable tiles. */

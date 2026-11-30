@@ -1,0 +1,191 @@
+import { chipColors, Mat, type MatId } from '../art/materials';
+import { RAMPS } from '../art/ramps';
+import { TICK_DT } from '../config';
+import { DustField } from '../render/dust';
+import type { Frame, Light } from '../render/frame';
+import { Chips, GpuParticles, type Solidity } from '../render/particles';
+
+interface Flash {
+  x: number;
+  y: number;
+  radius: number;
+  r: number;
+  g: number;
+  b: number;
+  intensity: number;
+  age: number;
+  life: number;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  age: number;
+  life: number;
+  reach: number;
+  strength: number;
+}
+
+const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+
+/**
+ * The effect director: turns game events ("a tile was hit") into light,
+ * particles, dust, shake and screen effects. Each entry here is one row of
+ * the effect catalog in docs/RENDERING.md. Purely cosmetic, so it may use
+ * Math.random.
+ */
+export class Fx {
+  readonly particles: GpuParticles;
+  readonly chips = new Chips();
+  readonly dust: DustField;
+  /** 0..1; shake grows with its square, so small hits barely move the view. */
+  private trauma = 0;
+  shakeX = 0;
+  shakeY = 0;
+  flash = 0;
+  chroma = 0;
+  /** Player settings, 0..1. */
+  shakeScale = 1;
+  flashScale = 1;
+  private readonly flashes: Flash[] = [];
+  private readonly rings: Ring[] = [];
+  private seconds = 0;
+
+  constructor(private readonly frame: Frame) {
+    this.particles = new GpuParticles(frame.gl, 20000);
+    this.dust = new DustField(frame);
+  }
+
+  private light(x: number, y: number, radius: number, r: number, g: number, b: number, intensity: number, life: number): void {
+    this.flashes.push({ x, y, radius, r, g, b, intensity, age: 0, life });
+  }
+
+  private sparks(x: number, y: number, count: number, speed: number, up = 0): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(0.3, 1) * speed;
+      const c = RAMPS.spark[1 + Math.floor(Math.random() * 3)];
+      this.particles.spawn(
+        x, y, Math.cos(a) * v, Math.sin(a) * v - up, rand(0.18, 0.5), 340, 1,
+        ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255, rand(1.6, 3.2), 2.2, 0.5,
+      );
+    }
+  }
+
+  private puff(x: number, y: number, mat: MatId, amount: number): void {
+    if (this.frame.quality.dustField && this.dust.enabled) {
+      this.dust.splat(x, y, 26 * amount, 0.5 * amount, 26, 0, -8);
+      return;
+    }
+    // particle fallback for Low and Medium quality
+    const [r, g, b] = dustColor(mat);
+    for (let i = 0; i < Math.round(9 * amount); i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(6, 30);
+      this.particles.spawn(x + rand(-4, 4), y + rand(-4, 4), Math.cos(a) * v, Math.sin(a) * v - 10, rand(0.5, 1.1), -14, 2, r, g, b, 0.16, 3, 0, 1.6);
+    }
+  }
+
+  /** A pick strike that did not break the tile. */
+  hit(x: number, y: number, mat: MatId): void {
+    this.sparks(x, y, 6, 120, 30);
+    this.light(x, y, 44, 1, 0.82, 0.5, 0.8, 0.1);
+    const colors = chipColors(mat);
+    for (let i = 0; i < 2; i++) {
+      this.chips.spawn(x + rand(-3, 3), y + rand(-3, 3), rand(-60, 60), rand(-130, -30), rand(0.5, 0.9), 1, colors[i % colors.length]);
+    }
+    this.trauma = Math.min(1, this.trauma + 0.05);
+  }
+
+  /** A tile breaks apart. */
+  breakTile(x: number, y: number, mat: MatId): void {
+    const colors = chipColors(mat);
+    for (let i = 0; i < 13; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(30, 150);
+      this.chips.spawn(
+        x + rand(-6, 6), y + rand(-6, 6), Math.cos(a) * v, Math.sin(a) * v - 70,
+        rand(0.6, 1.5), Math.random() < 0.35 ? 2 : 1, colors[Math.floor(Math.random() * colors.length)],
+      );
+    }
+    this.sparks(x, y, mat === Mat.Rock ? 10 : 4, 150, 40);
+    this.puff(x, y, mat, 1);
+    this.light(x, y, 58, 1, 0.86, 0.6, 0.7, 0.14);
+    this.trauma = Math.min(1, this.trauma + (mat === Mat.Rock ? 0.14 : 0.1));
+  }
+
+  /** A big blast (effects lab now; dynamite and cave-in impacts later). */
+  blast(x: number, y: number, scale = 1): void {
+    this.sparks(x, y, Math.round(140 * scale), 300 * scale, 60);
+    for (let i = 0; i < 26 * scale; i++) {
+      // embers that hang in the air
+      const a = Math.random() * 6.283;
+      const v = rand(10, 90);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.8, 2), -30, 1, 1, 0.55, 0.15, rand(1.4, 2.4), 1.6, 0.8);
+    }
+    for (let i = 0; i < 40 * scale; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(60, 280);
+      this.chips.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 90, rand(0.8, 1.8), Math.random() < 0.5 ? 2 : 1, RAMPS.rock[2 + Math.floor(Math.random() * 3)]);
+    }
+    if (this.frame.quality.dustField && this.dust.enabled) {
+      this.dust.splat(x, y, 90 * scale, 1.1, 120 * scale, 0, -20);
+    } else {
+      for (let i = 0; i < 4; i++) this.puff(x + rand(-14, 14), y + rand(-14, 14), Mat.Rock, 1.5);
+    }
+    this.light(x, y, 190 * scale, 1, 0.78, 0.42, 3.2, 0.34);
+    this.rings.push({ x, y, age: 0, life: 0.5, reach: 150 * scale, strength: 7 * scale });
+    this.flash = Math.max(this.flash, 0.5 * this.flashScale);
+    this.chroma = Math.max(this.chroma, 3 * this.flashScale);
+    this.trauma = Math.min(1, this.trauma + 0.75 * scale);
+  }
+
+  shake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** A slow drift of motes in the air, so light has something to catch. */
+  motes(x: number, y: number): void {
+    this.particles.spawn(x, y, rand(-3, 3), rand(-4, 2), rand(4, 8), 0, 1, 1, 0.92, 0.75, 0.22, 0.2, 0.6);
+  }
+
+  /** One simulation tick. */
+  update(world: Solidity): void {
+    this.seconds += TICK_DT;
+    this.particles.time = this.seconds;
+    this.chips.update(world);
+    this.trauma = Math.max(0, this.trauma - 1.7 * TICK_DT);
+    const power = this.trauma * this.trauma * 6 * this.shakeScale;
+    this.shakeX = Math.round(Math.sin(this.seconds * 71.3) * power);
+    this.shakeY = Math.round(Math.cos(this.seconds * 93.7) * power);
+    this.flash = Math.max(0, this.flash - 3.2 * TICK_DT);
+    this.chroma = Math.max(0, this.chroma - 9 * TICK_DT);
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      this.flashes[i].age += TICK_DT;
+      if (this.flashes[i].age >= this.flashes[i].life) this.flashes.splice(i, 1);
+    }
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      this.rings[i].age += TICK_DT;
+      if (this.rings[i].age >= this.rings[i].life) this.rings.splice(i, 1);
+    }
+  }
+
+  /** Adds this frame's transient lights to `out` and queues glows and shock rings. */
+  emit(out: Light[]): void {
+    for (const f of this.flashes) {
+      const k = 1 - f.age / f.life;
+      out.push({ x: f.x, y: f.y, radius: f.radius, r: f.r, g: f.g, b: f.b, intensity: f.intensity * k * k, height: 22, shadow: f.radius > 100 });
+      this.frame.glow(f.x, f.y, f.radius * 0.35, f.r, f.g * 0.8, f.b * 0.5, 0.5 * k * f.intensity);
+    }
+    for (const r of this.rings) {
+      const t = r.age / r.life;
+      const ease = 1 - (1 - t) * (1 - t);
+      this.frame.shockwave(r.x, r.y, r.reach * ease, 14 + 18 * t, r.strength * (1 - t));
+    }
+  }
+}
+
+/** Dust tint (linear color) for a material. */
+export function dustColor(mat: MatId): readonly [number, number, number] {
+  return mat === Mat.Rock ? [0.5, 0.54, 0.64] : [0.6, 0.47, 0.36];
+}

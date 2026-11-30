@@ -1,9 +1,9 @@
-/* Page chrome only. Colors are Endesga 32 values (see src/palette.ts). */
+/* Page chrome only. The game draws everything else itself. */
 html,
 body {
   margin: 0;
   height: 100%;
-  background: #181425;
+  background: #0b0c14;
   overflow: hidden;
 }
 
@@ -15,9 +15,10 @@ body {
 
 canvas.screen {
   position: absolute;
+  left: 0;
+  top: 0;
   display: block;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
   cursor: none;
   touch-action: none;
   user-select: none;
@@ -25,11 +26,24 @@ canvas.screen {
   outline: none;
 }
 
-/* ------------------------------------------------ /sprites debug page */
+.notice {
+  max-width: 520px;
+  margin: 18vh auto 0;
+  padding: 24px;
+  color: #f2eee2;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+.notice h1 {
+  font-size: 22px;
+  color: #ffd66b;
+}
+
+/* ------------------------------------------------ /art gallery */
 body.debug {
   overflow: auto;
   height: auto;
-  color: #c0cbdc;
+  color: #a9b0c8;
   font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -42,24 +56,24 @@ body.debug #app {
 .debug h1 {
   font-size: 18px;
   margin: 0 0 4px;
-  color: #ffffff;
+  color: #f2eee2;
 }
 
 .debug h2 {
   font-size: 13px;
-  margin: 22px 0 6px;
+  margin: 22px 0 8px;
   padding-bottom: 3px;
-  color: #fee761;
-  border-bottom: 1px solid #3a4466;
+  color: #ffd66b;
+  border-bottom: 1px solid #333850;
 }
 
 .debug p {
   margin: 2px 0 8px;
-  color: #8b9bb4;
 }
 
 .debug a {
-  color: #2ce8f5;
+  color: #6fe3ff;
+  margin-right: 8px;
 }
 
 .debug .row {
@@ -67,45 +81,94 @@ body.debug #app {
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-end;
+  margin-bottom: 10px;
 }
 
 .debug .cell {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 3px;
 }
 
 .debug .cell span {
-  color: #8b9bb4;
   font-size: 10px;
+  color: #6f7690;
 }
 
 .debug canvas {
   display: block;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 
 .debug canvas.checker {
-  background-color: #262b44;
+  background-color: #262a3c;
   background-image:
-    linear-gradient(45deg, #3a4466 25%, transparent 25%, transparent 75%, #3a4466 75%),
-    linear-gradient(45deg, #3a4466 25%, transparent 25%, transparent 75%, #3a4466 75%);
+    linear-gradient(45deg, #333850 25%, transparent 25%, transparent 75%, #333850 75%),
+    linear-gradient(45deg, #333850 25%, transparent 25%, transparent 75%, #333850 75%);
   background-size: 16px 16px;
   background-position:
     0 0,
     8px 8px;
 }
 
-.debug .swatch {
-  width: 44px;
-  height: 32px;
+.debug .ramps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 4px 20px;
+}
+
+.debug .ramp {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  font-size: 10px;
-  box-sizing: border-box;
-  padding-bottom: 2px;
-  border: 1px solid #181425;
+  align-items: center;
+}
+
+.debug .ramp span {
+  width: 84px;
+  font-size: 11px;
+}
+
+.debug .ramp i {
+  width: 24px;
+  height: 18px;
+  display: block;
+}
+
+/* ------------------------------------------------ /fx lab panel */
+.lab {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: 420px;
+  padding: 8px 10px;
+  background: rgba(11, 12, 20, 0.86);
+  border: 1px solid #474e6c;
+  color: #a9b0c8;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.lab h3 {
+  margin: 6px 0 4px;
+  font-size: 11px;
+  color: #ffd66b;
+  font-weight: normal;
+}
+
+.lab button {
+  margin: 0 4px 4px 0;
+  padding: 3px 8px;
+  background: #333850;
+  color: #f2eee2;
+  border: 1px solid #6a7396;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lab button:hover {
+  background: #474e6c;
+}
+
+.lab p {
+  margin: 6px 0 0;
+  font-size: 11px;
 }

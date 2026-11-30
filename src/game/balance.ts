@@ -28,28 +28,3 @@ export function upgradeCost(base: number, level: number): number {
 export function tileHp(materialMul: number, row: number): number {
   return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, Math.max(0, row))));
 }
-
-/**
- * Darkness. The rock below the dig front fades to black through a dithered
- * gradient, and that fade starts closer to the dig front the deeper you are:
- * at the surface it is off-screen, by 300 m it begins three rows down.
- * Milestone 4 adds full ambient darkness from the Crystal Caves on, with the
- * lantern cutting through it.
- */
-export const DARK_CLEAR_ROWS_SURFACE = 12;
-export const DARK_CLEAR_ROWS_DEEP = 3;
-export const DARK_DEEP_AT_M = 300;
-/** Rows over which the darkness goes from nothing to black. */
-export const DARK_FADE_ROWS = 8;
-
-/** Rows below the dig front that stay fully lit when the front is at `frontDepthM`. */
-export function darkClearRows(frontDepthM: number): number {
-  const t = Math.min(1, Math.max(0, frontDepthM / DARK_DEEP_AT_M));
-  return DARK_CLEAR_ROWS_SURFACE + (DARK_CLEAR_ROWS_DEEP - DARK_CLEAR_ROWS_SURFACE) * t;
-}
-
-/** Darkness 0..1 at `rowsBelowFront` rows under the dig front. */
-export function darknessBelowFront(rowsBelowFront: number, frontDepthM: number): number {
-  const d = (rowsBelowFront - darkClearRows(frontDepthM)) / DARK_FADE_ROWS;
-  return Math.min(1, Math.max(0, d));
-}

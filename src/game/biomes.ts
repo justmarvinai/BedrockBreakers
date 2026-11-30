@@ -1,29 +1,38 @@
+import { Mat, type MatId } from '../art/materials';
+import { BIOME_LOOKS, type Color } from '../art/ramps';
 import { BIOME_COUNT, BIOME_ROWS } from '../config';
-import { C, type ColorIndex } from '../palette';
-import type { SpriteName } from '../sprites';
 import { Tile, type TileId } from './tiles';
 
 export interface BiomeDef {
   id: string;
   name: string;
-  /** Signature color: depth-meter segment, banner, HUD label. */
-  color: ColorIndex;
+  /** Signature color: depth gauge, labels, banners. */
+  color: Color;
   /** The bulk material of the biome. */
   baseTile: TileId;
-  /** Back-wall sprites shown where tiles were dug out. */
-  bg: SpriteName[];
-  /** False while the biome still borrows placeholder art (until milestone 4). */
+  /** Material of the back wall behind dug-out tiles. */
+  wall: MatId;
+  /** False while the biome still borrows Stone art (until its milestone). */
   artReady: boolean;
 }
 
+const def = (i: number, id: string, name: string, baseTile: TileId, wall: MatId, artReady: boolean): BiomeDef => ({
+  id,
+  name,
+  color: BIOME_LOOKS[i].key,
+  baseTile,
+  wall,
+  artReady,
+});
+
 export const BIOMES: ReadonlyArray<BiomeDef> = [
-  { id: 'topsoil', name: 'Topsoil', color: C.dirt, baseTile: Tile.Dirt, bg: ['bg_dirt_0', 'bg_dirt_1', 'bg_dirt_2'], artReady: true },
-  { id: 'stone', name: 'Stone', color: C.steel, baseTile: Tile.Rock, bg: ['bg_rock_0', 'bg_rock_1', 'bg_rock_2'], artReady: true },
-  { id: 'fossil', name: 'Fossil Beds', color: C.cream, baseTile: Tile.Rock, bg: ['bg_rock_0', 'bg_rock_1', 'bg_rock_2'], artReady: false },
-  { id: 'crystal', name: 'Crystal Caves', color: C.cyan, baseTile: Tile.Rock, bg: ['bg_rock_0', 'bg_rock_1', 'bg_rock_2'], artReady: false },
-  { id: 'magma', name: 'Magma', color: C.orange, baseTile: Tile.Rock, bg: ['bg_rock_0', 'bg_rock_1', 'bg_rock_2'], artReady: false },
-  { id: 'ruins', name: 'Ancient Ruins', color: C.green, baseTile: Tile.Rock, bg: ['bg_rock_0', 'bg_rock_1', 'bg_rock_2'], artReady: false },
-  { id: 'core', name: 'Core', color: C.hot, baseTile: Tile.Rock, bg: ['bg_rock_0', 'bg_rock_1', 'bg_rock_2'], artReady: false },
+  def(0, 'topsoil', 'Topsoil', Tile.Dirt, Mat.Soil, true),
+  def(1, 'stone', 'Stone', Tile.Rock, Mat.Rock, true),
+  def(2, 'fossil', 'Fossil Beds', Tile.Rock, Mat.Rock, false),
+  def(3, 'crystal', 'Crystal Caves', Tile.Rock, Mat.Rock, false),
+  def(4, 'magma', 'Magma', Tile.Rock, Mat.Rock, false),
+  def(5, 'ruins', 'Ancient Ruins', Tile.Rock, Mat.Rock, false),
+  def(6, 'core', 'Core', Tile.Rock, Mat.Rock, false),
 ];
 
 /** Index of the biome a row belongs to (rows above ground count as biome 0). */

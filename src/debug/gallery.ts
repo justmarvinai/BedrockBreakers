@@ -1,0 +1,352 @@
+/**
+ * /art - the art gallery. Everything the game draws with, straight from the
+ * generators: color ramps, materials with their channels, a baked piece of
+ * terrain, every sprite, the fonts and the UI kit. The "lit" previews use a
+ * test light that follows the pointer.
+ *
+ * This is the review tool: after any art change run `npm run art:png`, open
+ * artifacts/art.png, and fix what reads poorly (docs/ART_GUIDE.md).
+ */
+import { AtlasBuilder, type Atlas } from '../art/atlas';
+import { TerrainBaker, type BakeSource } from '../art/bake';
+import { FONTS, buildFonts, glyphName, resolveChar, type FontName } from '../art/font';
+import { Mat, material, rubble, sample, type MatId } from '../art/materials';
+import { RAMPS, blue, green, red, type Color } from '../art/ramps';
+import { buildSprites } from '../art/sprites';
+import { ICON_NAMES, buildUiKit } from '../art/uikit';
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function canvasOf(w: number, h: number, zoom: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  canvas.style.width = `${w * zoom}px`;
+  canvas.style.height = `${h * zoom}px`;
+  return { canvas, ctx: canvas.getContext('2d')! };
+}
+
+function cell(node: HTMLElement, label: string): HTMLElement {
+  const c = el('div', 'cell');
+  c.append(node, el('span', undefined, label));
+  return c;
+}
+
+/** Color + aux buffers of some piece of art, and how to show them. */
+interface Layers {
+  w: number;
+  h: number;
+  color: Uint8Array | Uint8ClampedArray;
+  aux: Uint8Array | Uint8ClampedArray;
+}
+
+type Channel = 'color' | 'normal' | 'emissive' | 'occluder' | 'lit';
+
+/** The test light of the lit previews, as a position inside the image (0..1). */
+const light = { x: 0.3, y: 0.25 };
+const relight: (() => void)[] = [];
+
+function paint(ctx: CanvasRenderingContext2D, l: Layers, channel: Channel): void {
+  const img = ctx.createImageData(l.w, l.h);
+  const d = img.data;
+  const lx = light.x * l.w;
+  const ly = light.y * l.h;
+  for (let i = 0; i < l.w * l.h; i++) {
+    const o = i * 4;
+    const a = l.color[o + 3];
+    if (channel === 'color') {
+      d[o] = l.color[o];
+      d[o + 1] = l.color[o + 1];
+      d[o + 2] = l.color[o + 2];
+      d[o + 3] = a;
+    } else if (channel === 'normal') {
+      d[o] = l.aux[o];
+      d[o + 1] = l.aux[o + 1];
+      d[o + 2] = 255;
+      d[o + 3] = a;
+    } else if (channel === 'emissive') {
+      const e = l.aux[o + 2] / 255;
+      d[o] = l.color[o] * e;
+      d[o + 1] = l.color[o + 1] * e;
+      d[o + 2] = l.color[o + 2] * e;
+      d[o + 3] = 255;
+    } else if (channel === 'occluder') {
+      const v = l.aux[o + 3];
+      d[o] = d[o + 1] = d[o + 2] = v;
+      d[o + 3] = 255;
+    } else {
+      // a small version of the renderer's point light, on the CPU
+      const x = i % l.w;
+      const y = (i - x) / l.w;
+      const dx = lx - x;
+      const dy = ly - y;
+      const dist = Math.hypot(dx, dy);
+      const radius = Math.max(l.w, l.h) * 0.9;
+      const att = Math.max(0, 1 - dist / radius) ** 2;
+      const nx = (l.aux[o] / 255) * 2 - 1;
+      const ny = (l.aux[o + 1] / 255) * 2 - 1;
+      const nz = Math.sqrt(Math.max(0.05, 1 - nx * nx - ny * ny));
+      const len = Math.hypot(dx, dy, 22) || 1;
+      const ndl = Math.max(0, (nx * dx + ny * dy + nz * 22) / len);
+      const lit = 0.22 + att * 1.25 * Math.min(2.2, ndl / Math.max(0.25, 22 / len));
+      const e = (l.aux[o + 2] / 255) * 1.6;
+      d[o] = Math.min(255, l.color[o] * (lit + e));
+      d[o + 1] = Math.min(255, l.color[o + 1] * (lit * 0.86 + e));
+      d[o + 2] = Math.min(255, l.color[o + 2] * (lit * 0.62 + e));
+      d[o + 3] = a;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** A labelled canvas showing one channel; lit previews follow the pointer. */
+function view(l: Layers, channel: Channel, zoom: number, label: string, checker = false): HTMLElement {
+  const { canvas, ctx } = canvasOf(l.w, l.h, zoom);
+  if (checker) canvas.classList.add('checker');
+  paint(ctx, l, channel);
+  if (channel === 'lit') {
+    relight.push(() => paint(ctx, l, 'lit'));
+    canvas.addEventListener('pointermove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      light.x = (e.clientX - r.left) / r.width;
+      light.y = (e.clientY - r.top) / r.height;
+      for (const f of relight) f();
+    });
+  }
+  return cell(canvas, label);
+}
+
+function materialLayers(draw: (wx: number, wy: number) => void, w = 112, h = 64): Layers {
+  const color = new Uint8Array(w * h * 4);
+  const aux = new Uint8Array(w * h * 4);
+  const height = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      draw(x + 300, y + 900);
+      const o = (y * w + x) * 4;
+      color[o] = red(sample.color);
+      color[o + 1] = green(sample.color);
+      color[o + 2] = blue(sample.color);
+      color[o + 3] = 255;
+      aux[o + 2] = sample.emissive * 255;
+      aux[o + 3] = 255;
+      height[y * w + x] = sample.height;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const at = (px: number, py: number): number => height[Math.min(h - 1, Math.max(0, py)) * w + Math.min(w - 1, Math.max(0, px))];
+      const o = (y * w + x) * 4;
+      aux[o] = Math.round((Math.max(-0.95, Math.min(0.95, (at(x - 1, y) - at(x + 1, y)) * 2.6)) * 0.5 + 0.5) * 255);
+      aux[o + 1] = Math.round((Math.max(-0.95, Math.min(0.95, (at(x, y - 1) - at(x, y + 1)) * 2.6)) * 0.5 + 0.5) * 255);
+    }
+  }
+  return { w, h, color, aux };
+}
+
+/** A hand-made cave, so the baker's edges, outlines and contact shadows can be judged. */
+function sceneSource(top: number, ground: MatId): BakeSource {
+  const open = (c: number, r: number): boolean => {
+    const y = r - top;
+    if (y < 0) return true;
+    const a = ((c - 6) / 4.2) ** 2 + ((y - 3.2) / 2.2) ** 2 <= 1;
+    const b = ((c - 14) / 3.2) ** 2 + ((y - 4.5) / 2.9) ** 2 <= 1;
+    const tunnel = y >= 4 && y <= 5 && c >= 8 && c <= 12;
+    return a || b || tunnel;
+  };
+  return {
+    seed: 4242,
+    solid: (c, r) => r >= 0 && !open(c, r),
+    ground: (c, r) => (ground === Mat.Soil && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground),
+    wall: () => ground,
+  };
+}
+
+function sceneLayers(top: number, ground: MatId): Layers {
+  const w = 20 * 16;
+  const h = 9 * 16;
+  const out = new TerrainBaker(sceneSource(top, ground)).bake(0, (top - 1) * 16, w, h);
+  return { w, h, color: out.color.slice(), aux: out.aux.slice() };
+}
+
+function sub(atlas: Atlas, name: string): Layers {
+  const r = atlas.rects.get(name)!;
+  const color = new Uint8Array(r.w * r.h * 4);
+  const aux = new Uint8Array(r.w * r.h * 4);
+  for (let y = 0; y < r.h; y++) {
+    const from = ((r.y + y) * atlas.w + r.x) * 4;
+    color.set(atlas.color.subarray(from, from + r.w * 4), y * r.w * 4);
+    aux.set(atlas.aux.subarray(from, from + r.w * 4), y * r.w * 4);
+  }
+  return { w: r.w, h: r.h, color, aux };
+}
+
+/** Renders lines of text from the atlas glyphs onto a 2D canvas. */
+function textCanvas(atlas: Atlas, lines: { text: string; font: FontName; color: Color; outline?: boolean }[], zoom: number): HTMLCanvasElement {
+  const width = 300;
+  const height = lines.reduce((sum, l) => sum + FONTS[l.font].line + 2, 6);
+  const { canvas, ctx } = canvasOf(width, height, zoom);
+  const img = ctx.createImageData(width, height);
+  for (let i = 0; i < width * height; i++) {
+    img.data[i * 4] = 0x1c;
+    img.data[i * 4 + 1] = 0x1e;
+    img.data[i * 4 + 2] = 0x2c;
+    img.data[i * 4 + 3] = 255;
+  }
+  let y = 5;
+  for (const line of lines) {
+    const m = FONTS[line.font];
+    let x = 5;
+    for (const raw of line.text) {
+      const ch = resolveChar(raw);
+      if (ch !== ' ') {
+        const r = atlas.rects.get(glyphName(line.font, line.outline ?? false, ch))!;
+        const pad = line.outline ? 1 : 0;
+        for (let gy = 0; gy < r.h; gy++) {
+          for (let gx = 0; gx < r.w; gx++) {
+            const s = ((r.y + gy) * atlas.w + r.x + gx) * 4;
+            if (atlas.color[s + 3] === 0) continue;
+            const px = x - pad + gx;
+            const py = y - pad + gy;
+            if (px < 0 || py < 0 || px >= width || py >= height) continue;
+            const o = (py * width + px) * 4;
+            img.data[o] = (atlas.color[s] / 255) * red(line.color);
+            img.data[o + 1] = (atlas.color[s + 1] / 255) * green(line.color);
+            img.data[o + 2] = (atlas.color[s + 2] / 255) * blue(line.color);
+          }
+        }
+      }
+      x += (m.widths.get(ch) ?? 0) + m.spacing;
+    }
+    y += m.line + 2;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+export function mountGallery(root: HTMLElement): void {
+  document.body.classList.add('debug');
+  document.title = 'BEDROCK Breakers - art';
+  root.textContent = '';
+
+  const builder = new AtlasBuilder();
+  buildSprites(builder);
+  buildFonts(builder);
+  buildUiKit(builder);
+  const atlas = builder.build(1024);
+
+  root.append(el('h1', undefined, 'BEDROCK Breakers - art gallery'));
+  const intro = el('p');
+  intro.append(`Generated from src/art at page load. ${atlas.rects.size} atlas entries. Move the pointer over a "lit" preview to move its test light. `);
+  for (const [label, href] of [
+    ['The game', './'],
+    ['Effects lab', './#/fx'],
+  ]) {
+    const a = el('a', undefined, label);
+    a.href = href;
+    intro.append(a, ' ');
+  }
+  root.append(intro);
+
+  // ---- ramps
+  root.append(el('h2', undefined, 'Color ramps (dark to light)'));
+  const ramps = el('div', 'ramps');
+  for (const [name, ramp] of Object.entries(RAMPS)) {
+    const row = el('div', 'ramp');
+    row.append(el('span', undefined, name));
+    for (const c of ramp) {
+      const sw = el('i');
+      sw.style.background = `#${c.toString(16).padStart(6, '0')}`;
+      sw.title = `#${c.toString(16).padStart(6, '0')}`;
+      row.append(sw);
+    }
+    ramps.append(row);
+  }
+  root.append(ramps);
+
+  // ---- terrain scenes
+  root.append(el('h2', undefined, 'Baked terrain (the real baker): color, lit, normal, occluder'));
+  for (const [name, top, ground] of [
+    ['topsoil', 0, Mat.Soil],
+    ['stone', 120, Mat.Rock],
+  ] as const) {
+    const scene = sceneLayers(top, ground);
+    const row = el('div', 'row');
+    row.append(view(scene, 'color', 2, `${name}: color`, true), view(scene, 'lit', 2, `${name}: lit (move the pointer)`, true));
+    root.append(row);
+    const row2 = el('div', 'row');
+    row2.append(view(scene, 'normal', 2, `${name}: normal map`), view(scene, 'occluder', 2, `${name}: occluder`));
+    root.append(row2);
+  }
+
+  // ---- materials
+  root.append(el('h2', undefined, 'Materials: color, lit, normal'));
+  const mats: [string, (x: number, y: number) => void][] = [
+    ['soil', (x, y) => material(Mat.Soil, x, y, 7, false)],
+    ['soil back wall', (x, y) => material(Mat.Soil, x, y, 7, true)],
+    ['rock', (x, y) => material(Mat.Rock, x, y, 7, false)],
+    ['rock back wall', (x, y) => material(Mat.Rock, x, y, 7, true)],
+    ['rubble (rock)', (x, y) => rubble(x, y, 7, Mat.Rock)],
+    ['rubble (soil)', (x, y) => rubble(x, y, 7, Mat.Soil)],
+  ];
+  for (const [name, draw] of mats) {
+    const l = materialLayers(draw);
+    const row = el('div', 'row');
+    row.append(view(l, 'color', 3, name), view(l, 'lit', 3, 'lit'), view(l, 'normal', 3, 'normal map'));
+    root.append(row);
+  }
+
+  // ---- sprites
+  root.append(el('h2', undefined, 'World sprites: color, lit, emissive'));
+  const sprites = el('div', 'row');
+  for (const name of ['headframe', 'sun', 'cloud_0', 'cloud_1', 'cloud_2', 'cursor_pick', 'cursor_arrow', 'select']) {
+    const l = sub(atlas, name);
+    sprites.append(view(l, 'color', 3, name, true));
+    if (name === 'headframe') sprites.append(view(l, 'lit', 3, 'lit', true), view(l, 'normal', 3, 'normal', true), view(l, 'emissive', 3, 'emissive'));
+  }
+  root.append(sprites);
+  const layers = el('div', 'row');
+  for (const name of ['hills_far', 'hills_mid', 'hills_near']) layers.append(view(sub(atlas, name), 'color', 2, name, true));
+  root.append(layers);
+  const cracks = el('div', 'row');
+  for (let stage = 0; stage < 4; stage++) for (let v = 0; v < 2; v++) cracks.append(view(sub(atlas, `crack_${stage}_${v}`), 'color', 4, `crack ${stage + 1}.${v}`, true));
+  root.append(cracks);
+
+  // ---- interface
+  root.append(el('h2', undefined, 'Icons and UI frames'));
+  const icons = el('div', 'row');
+  for (const name of ICON_NAMES) icons.append(view(sub(atlas, `icon_${name}`), 'color', 4, name, true));
+  root.append(icons);
+  const frames = el('div', 'row');
+  for (const name of [...atlas.rects.keys()].filter((n) => n.startsWith('ui_'))) frames.append(view(sub(atlas, name), 'color', 4, name, true));
+  root.append(frames);
+
+  root.append(el('h2', undefined, 'Fonts: body, bold, display, and outlined'));
+  const pangram = 'The quick brown fox jumps over the lazy dog.';
+  root.append(
+    textCanvas(
+      atlas,
+      [
+        { text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', font: 'body', color: 0xf2eee2 },
+        { text: 'abcdefghijklmnopqrstuvwxyz', font: 'body', color: 0xf2eee2 },
+        { text: '0123456789 .,:;!?+-=/%$()[]<>#*&@', font: 'body', color: 0xf2eee2 },
+        { text: pangram, font: 'body', color: 0xa9b0c8 },
+        { text: pangram, font: 'bold', color: 0xf2eee2 },
+        { text: 'Pick Power  Lv 12  $4.5B  x2.5  1.0e15', font: 'bold', color: 0xffd66b },
+        { text: 'Depth 123 m  +$12  MAGNITUDE 4.2', font: 'body', color: 0xf2eee2, outline: true },
+        { text: 'Topsoil 0123456789', font: 'display', color: 0xc79a55, outline: true },
+        { text: 'Crystal Caves $1.2K', font: 'display', color: 0x6fe3ff },
+        { text: 'abcdefghijklmnopqrstuvwxyz', font: 'display', color: 0xf2eee2 },
+      ],
+      3,
+    ),
+  );
+
+  root.append(el('h2', undefined, 'The whole atlas (color page)'));
+  root.append(view({ w: atlas.w, h: atlas.h, color: atlas.color, aux: atlas.aux }, 'color', 1, `${atlas.w}x${atlas.h}`, true));
+}

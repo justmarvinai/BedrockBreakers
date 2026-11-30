@@ -1,0 +1,290 @@
+/**
+ * Terrain baker: turns tiles into pixels.
+ *
+ * For any rectangle of world pixels it produces the four channels the
+ * renderer needs (see RENDERING.md):
+ *   color   RGBA  albedo; alpha 0 = nothing here (open sky)
+ *   aux     R,G   normal x,y (from the height field)
+ *           B     emissive amount
+ *           A     occluder (255 = blocks light)
+ *
+ * Tiles are logical squares, but nothing is drawn square: edges toward open
+ * space are eroded by noise, outlined, bevelled in the height field, and the
+ * back wall gets contact shadows. Pure CPU code with no DOM, so it is unit
+ * tested and can run anywhere.
+ */
+import { TILE, WORLD_COLS } from '../config';
+import { Mat, material, pick, sample, type MatId } from './materials';
+import { ihash, rnd, smoothstep, vnoise } from './noise';
+import { RAMPS, blue, green, red } from './ramps';
+
+export interface BakeSource {
+  seed: number;
+  /** Is this cell solid ground? Must answer for every cell, also outside the shaft. */
+  solid(col: number, row: number): boolean;
+  /** Material of the ground at a cell (also outside the shaft). */
+  ground(col: number, row: number): MatId;
+  /** Back-wall material for a row (decided by the biome). */
+  wall(row: number): MatId;
+}
+
+const NORMAL_STRENGTH = 2.6;
+const CASING_W = 5;
+
+// result of pixel()
+let pr = 0;
+let pg = 0;
+let pb = 0;
+let pa = 0;
+let ph = 0;
+let pe = 0;
+let pocc = 0;
+
+function put(color: number, height: number, occ: number): void {
+  pr = red(color);
+  pg = green(color);
+  pb = blue(color);
+  pa = 255;
+  ph = height;
+  pe = 0;
+  pocc = occ;
+}
+
+/** Grass blades and flowers standing on the surface (the row above ground). */
+function surfaceDecor(src: BakeSource, wx: number, c: number, r: number, lx: number, ly: number): void {
+  pa = 0;
+  ph = 0;
+  pe = 0;
+  pocc = 0;
+  if (r !== -1 || !src.solid(c, 0)) return;
+  // the shaft casing pokes out of the ground as a collar
+  if ((c === -1 && lx >= TILE - CASING_W) || (c === WORLD_COLS && lx < CASING_W)) {
+    if (ly >= TILE - 5) {
+      const top = ly === TILE - 5;
+      put(RAMPS.steel[top ? 4 : ly === TILE - 1 ? 1 : 3], 0.9, 1);
+    }
+    return;
+  }
+  const up = TILE - ly; // pixels above the ground line, 1 = touching it
+  const seed = src.seed;
+  // flowers: at most one per tile, on about a third of the tiles
+  const fh = ihash(c, 7, seed + 63);
+  if (fh % 3 === 0) {
+    const fx = 3 + ((fh >>> 4) % 10);
+    const stem = 4 + ((fh >>> 9) % 4);
+    const dx = lx - fx;
+    if (dx === 0 && up <= stem) {
+      put(RAMPS.grass[2], 0.6, 0);
+      return;
+    }
+    const dy = up - (stem + 1);
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && Math.abs(dx) + Math.abs(dy) < 2) {
+      const petals = [0xfff3c4, 0xffd66b, 0xff9fb8, 0xbfe4ff][(fh >>> 14) & 3];
+      put(dx === 0 && dy === 0 ? 0xffb02e : petals, 0.7, 0);
+      return;
+    }
+  }
+  const tall = Math.floor(vnoise(wx * 0.45, 3, seed + 61) * 4.5 + rnd(wx, 0, seed + 62) * 3.2);
+  if (up <= tall) {
+    put(RAMPS.grass[up >= tall ? 4 : up >= tall - 2 ? 3 : 2], 0.6, 0);
+  }
+}
+
+/** Evaluates one world pixel into the module-level result. */
+function pixel(src: BakeSource, wx: number, wy: number): void {
+  const T = TILE;
+  const c = Math.floor(wx / T);
+  const r = Math.floor(wy / T);
+  const lx = wx - c * T;
+  const ly = wy - r * T;
+  if (r < 0) {
+    surfaceDecor(src, wx, c, r, lx, ly);
+    return;
+  }
+  const seed = src.seed;
+  const solid = src.solid(c, r);
+
+  // ---- distance to the nearest cell of the other kind (solid <-> open)
+  const n = (r > 0 ? src.solid(c, r - 1) : false) !== solid;
+  const s = src.solid(c, r + 1) !== solid;
+  const w = src.solid(c - 1, r) !== solid;
+  const e = src.solid(c + 1, r) !== solid;
+  let d = 99;
+  let sky = false;
+  if (n) {
+    d = ly + 0.5;
+    sky = r === 0;
+  }
+  if (s && T - ly - 0.5 < d) {
+    d = T - ly - 0.5;
+    sky = false;
+  }
+  if (w && lx + 0.5 < d) {
+    d = lx + 0.5;
+    sky = false;
+  }
+  if (e && T - lx - 0.5 < d) {
+    d = T - lx - 0.5;
+    sky = false;
+  }
+  if (d > 6) {
+    // diagonal neighbors only matter near a corner
+    const up = r > 0;
+    if (!n && !w && (up ? src.solid(c - 1, r - 1) : false) !== solid) d = Math.min(d, Math.hypot(lx + 0.5, ly + 0.5));
+    if (!n && !e && (up ? src.solid(c + 1, r - 1) : false) !== solid) d = Math.min(d, Math.hypot(T - lx - 0.5, ly + 0.5));
+    if (!s && !w && src.solid(c - 1, r + 1) !== solid) d = Math.min(d, Math.hypot(lx + 0.5, T - ly - 0.5));
+    if (!s && !e && src.solid(c + 1, r + 1) !== solid) d = Math.min(d, Math.hypot(T - lx - 0.5, T - ly - 0.5));
+  }
+
+  const jitter = (vnoise(wx * 0.37, wy * 0.37, seed + 50) - 0.5) * 3.2 + (vnoise(wx * 0.11, wy * 0.11, seed + 51) - 0.5) * 2.6;
+
+  if (solid) {
+    // steel casing on the shaft's side walls
+    const casing = (c === -1 && lx >= T - CASING_W) || (c === WORLD_COLS && lx < CASING_W);
+    if (casing) {
+      const k = c === -1 ? T - 1 - lx : lx; // 0 = face toward the shaft
+      const rivet = (wy & 15) >= 6 && (wy & 15) <= 7 && k >= 2 && k <= 3;
+      const seam = (wy & 31) === 0;
+      const shade = seam ? 1 : rivet ? 5 : [1, 4, 3, 2, 0][k];
+      put(RAMPS.steel[shade], seam ? 0.3 : rivet ? 1 : [0.5, 0.9, 0.85, 0.7, 0.4][k], 1);
+      return;
+    }
+
+    const edge = d + jitter;
+    if (edge < 1 && !(sky && ly < 1)) {
+      if (sky) {
+        pa = 0; // eroded top of the ground line: open sky
+        ph = 0;
+        pe = 0;
+        pocc = 0;
+        return;
+      }
+      wallPixel(src, wx, wy, r, 1 - edge, ly, true);
+      return;
+    }
+
+    // material comes from a jittered cell so soil / rock seams are not ruled lines
+    const jc = Math.floor((wx + jitter * 1.6) / T);
+    const jr = Math.floor((wy + jitter * 1.2) / T);
+    const id = src.solid(jc, jr) ? src.ground(jc, jr) : src.ground(c, r);
+    material(id, wx, wy, seed, false);
+    let color = sample.color;
+    let h = sample.height;
+
+    if (r === 0) {
+      // grass cap on the surface row
+      const depth = 4.2 + vnoise(wx * 0.3, 7, seed + 60) * 3.4 + (ihash(wx, 1, seed + 64) & 1);
+      if (ly < depth) {
+        const shade = ly < 1 ? 4 : ly < 2.5 ? 3 : ly > depth - 1.5 ? 1 : 2;
+        const fleck = rnd(wx, wy, seed + 65);
+        color = RAMPS.grass[fleck < 0.12 ? shade - 1 : fleck > 0.93 ? shade + 1 : shade];
+        h = 0.75 - ly * 0.04;
+        put(color, h, 1);
+        return;
+      }
+    }
+
+    if (edge < 2.2 && !sky) {
+      // outline in the material's own darkest shades
+      const ramp = id === Mat.Rock ? RAMPS.rock : RAMPS.soil;
+      color = ramp[edge < 1.6 ? 0 : 1];
+      h *= 0.3;
+    } else if (edge < 3.4 && !sky) {
+      h *= 0.8;
+    }
+    // bevel: the surface drops toward open space, so faces catch light from the cavity
+    h *= 0.45 + 0.55 * smoothstep(1, 6.5, edge);
+    put(color, h, 1);
+    return;
+  }
+
+  wallPixel(src, wx, wy, r, Math.max(0, 1 - d / 5.5), ly, false);
+}
+
+/** A pixel of the back wall, darkened by how close it is to solid rock. */
+function wallPixel(src: BakeSource, wx: number, wy: number, r: number, contact: number, ly: number, carved: boolean): void {
+  material(src.wall(r), wx, wy, src.seed, true);
+  let color = sample.color;
+  // contact shadow: stronger right under a ceiling
+  let ao = contact;
+  if (!carved && r > 0 && src.solid(Math.floor(wx / TILE), r - 1)) ao = Math.max(ao, 1 - (ly + 0.5) / 8);
+  if (ao > 0.05) {
+    const ramp = src.wall(r) === Mat.Rock ? RAMPS.rockWall : RAMPS.soilWall;
+    color = pick(ramp, 0.5 - ao * 0.55, wx, wy, 0.18);
+  }
+  put(color, sample.height, 0);
+}
+
+/**
+ * Bakes rectangles of the world into pixel buffers. The returned views are
+ * scratch memory, valid until the next `bake()` call.
+ */
+export class TerrainBaker {
+  private color = new Uint8Array(0);
+  private aux = new Uint8Array(0);
+  private height = new Float32Array(0);
+  private occ = new Uint8Array(0);
+
+  constructor(private readonly src: BakeSource) {}
+
+  bake(wx0: number, wy0: number, w: number, h: number): { color: Uint8Array; aux: Uint8Array } {
+    const n = w * h * 4;
+    if (this.color.length < n) {
+      this.color = new Uint8Array(n);
+      this.aux = new Uint8Array(n);
+    }
+    const pw = w + 2;
+    const phh = h + 2;
+    if (this.height.length < pw * phh) {
+      this.height = new Float32Array(pw * phh);
+      this.occ = new Uint8Array(pw * phh);
+    }
+    const { color, aux, height, occ, src } = this;
+
+    // pass 1: color, height and occluder for the rectangle plus a 1 px border
+    for (let y = -1; y <= h; y++) {
+      const wy = wy0 + y;
+      for (let x = -1; x <= w; x++) {
+        pixel(src, wx0 + x, wy);
+        const hi = (y + 1) * pw + (x + 1);
+        height[hi] = ph;
+        occ[hi] = pocc;
+        if (x >= 0 && y >= 0 && x < w && y < h) {
+          const o = (y * w + x) * 4;
+          color[o] = pr;
+          color[o + 1] = pg;
+          color[o + 2] = pb;
+          color[o + 3] = pa;
+          aux[o + 2] = pe * 255;
+          aux[o + 3] = pocc * 255;
+        }
+      }
+    }
+
+    // pass 2: normals from the height field
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const hi = (y + 1) * pw + (x + 1);
+        const me = height[hi];
+        const solid = occ[hi];
+        // The back wall ignores the rock standing in front of it, otherwise it
+        // would look like it slopes up into the rock.
+        const hl = solid || !occ[hi - 1] ? height[hi - 1] : me;
+        const hr = solid || !occ[hi + 1] ? height[hi + 1] : me;
+        const hu = solid || !occ[hi - pw] ? height[hi - pw] : me;
+        const hd = solid || !occ[hi + pw] ? height[hi + pw] : me;
+        let nx = (hl - hr) * NORMAL_STRENGTH;
+        let ny = (hu - hd) * NORMAL_STRENGTH;
+        const len = Math.hypot(nx, ny);
+        if (len > 0.95) {
+          nx *= 0.95 / len;
+          ny *= 0.95 / len;
+        }
+        const o = (y * w + x) * 4;
+        aux[o] = Math.round((nx * 0.5 + 0.5) * 255);
+        aux[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      }
+    }
+    return { color: color.subarray(0, n), aux: aux.subarray(0, n) };
+  }
+}

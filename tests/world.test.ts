@@ -1,30 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import { BIOME_COUNT, METER_W, PANEL_W, SCREEN_W, TILE, VIEW_W, WORLD_COLS, WORLD_ROWS, readWorldCols } from '../src/config';
+import { BIOME_COUNT, DOCK_MAX_W, DOCK_MIN_W, RAIL_W, SHAFT_W, TILE, WORLD_COLS, WORLD_ROWS } from '../src/config';
+import { Display } from '../src/engine/display';
 import { hash01, hash2, mulberry32, valueNoise } from '../src/engine/rng';
-import {
-  BASE_TILE_HP,
-  DARK_FADE_ROWS,
-  darkClearRows,
-  darknessBelowFront,
-  tileHp,
-  upgradeCost,
-} from '../src/game/balance';
+import { BASE_TILE_HP, tileHp, upgradeCost } from '../src/game/balance';
 import { BIOMES, biomeIndexForRow } from '../src/game/biomes';
 import { digTargets } from '../src/game/digging';
+import { LightGrid, caveLight } from '../src/game/lightGrid';
 import { Tile } from '../src/game/tiles';
 import { World } from '../src/game/world';
+import { computeLayout } from '../src/ui/layout';
 
-describe('config', () => {
-  it('lays the screen out as meter + view + panel', () => {
-    expect(METER_W + VIEW_W + PANEL_W).toBe(SCREEN_W);
-    expect(VIEW_W % TILE).toBe(0);
+describe('display scale', () => {
+  it('picks a whole-number scale that gives about 360 rows', () => {
+    expect(Display.autoScale(1280, 720)).toBe(2);
+    expect(Display.autoScale(1366, 768)).toBe(2);
+    expect(Display.autoScale(1920, 1080)).toBe(3);
+    expect(Display.autoScale(1920, 1200)).toBe(3);
+    expect(Display.autoScale(2560, 1440)).toBe(4);
+    expect(Display.autoScale(3440, 1440)).toBe(4);
+    expect(Display.autoScale(3840, 2160)).toBe(6);
+    expect(Display.autoScale(1280, 800)).toBe(2);
   });
 
-  it('reads the ?cols override', () => {
-    expect(readWorldCols('')).toBe(WORLD_COLS);
-    expect(readWorldCols('?cols=28')).toBe(28);
-    expect(readWorldCols('?a=1&cols=40')).toBe(40);
-    expect(readWorldCols('?cols=4')).toBe(VIEW_W / TILE);
+  it('never goes below 1 or makes the view narrower than 600', () => {
+    expect(Display.autoScale(400, 300)).toBe(1);
+    expect(Display.autoScale(1000, 2000)).toBe(1);
+    expect(Display.autoScale(1300, 2000)).toBe(2);
+  });
+});
+
+describe('layout', () => {
+  it('fits rail, shaft and dock exactly at 16:9', () => {
+    const l = computeLayout(640, 360);
+    expect(l.rail.w).toBe(RAIL_W);
+    expect(l.dock.w).toBe(DOCK_MIN_W);
+    expect(l.play.x).toBe(RAIL_W);
+    expect(l.play.w).toBe(SHAFT_W);
+    expect(l.shaftX).toBe(RAIL_W);
+    expect(l.dock.x + l.dock.w).toBe(640);
+  });
+
+  it('centers the shaft and widens the dock on wider views', () => {
+    const l = computeLayout(860, 360);
+    expect(l.dock.w).toBeGreaterThan(DOCK_MIN_W);
+    expect(l.dock.w).toBeLessThanOrEqual(DOCK_MAX_W);
+    expect(l.play.w).toBe(860 - RAIL_W - l.dock.w);
+    const left = l.shaftX - l.play.x;
+    const right = l.play.x + l.play.w - (l.shaftX + SHAFT_W);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+    expect(computeLayout(2000, 360).dock.w).toBe(DOCK_MAX_W);
+  });
+
+  it('always shows the whole shaft', () => {
+    for (const w of [600, 640, 683, 853, 860, 960, 1280]) {
+      const l = computeLayout(w, 360);
+      expect(l.shaftX, `w=${w}`).toBeGreaterThanOrEqual(l.play.x - (w < 640 ? 640 - w : 0));
+      expect(SHAFT_W).toBe(WORLD_COLS * TILE);
+    }
   });
 });
 
@@ -73,29 +105,12 @@ describe('balance', () => {
     expect(upgradeCost(100, 1)).toBe(115);
     expect(upgradeCost(100, 10)).toBe(Math.ceil(100 * Math.pow(1.15, 10)));
   });
-
-  it('brings the darkness closer to the dig front with depth', () => {
-    expect(darkClearRows(0)).toBeGreaterThan(darkClearRows(150));
-    expect(darkClearRows(150)).toBeGreaterThan(darkClearRows(300));
-    expect(darkClearRows(300)).toBe(darkClearRows(650));
-    expect(darknessBelowFront(0, 300)).toBe(0);
-    expect(darknessBelowFront(darkClearRows(300) + DARK_FADE_ROWS, 300)).toBe(1);
-    expect(darknessBelowFront(9, 300)).toBeGreaterThan(darknessBelowFront(9, 100));
-  });
 });
 
 describe('biomes', () => {
   it('are 7 biomes of 100 m each', () => {
     expect(BIOMES).toHaveLength(BIOME_COUNT);
-    expect(BIOMES.map((b) => b.name)).toEqual([
-      'Topsoil',
-      'Stone',
-      'Fossil Beds',
-      'Crystal Caves',
-      'Magma',
-      'Ancient Ruins',
-      'Core',
-    ]);
+    expect(BIOMES.map((b) => b.name)).toEqual(['Topsoil', 'Stone', 'Fossil Beds', 'Crystal Caves', 'Magma', 'Ancient Ruins', 'Core']);
     expect(biomeIndexForRow(-5)).toBe(0);
     expect(biomeIndexForRow(99)).toBe(0);
     expect(biomeIndexForRow(100)).toBe(1);
@@ -105,50 +120,54 @@ describe('biomes', () => {
 });
 
 describe('world', () => {
-  it('is 32 tiles wide and 700 m deep', () => {
+  it('is 24 tiles wide and 700 m deep', () => {
     const w = new World(1);
-    expect(w.cols).toBe(32);
+    expect(w.cols).toBe(24);
     expect(w.rows).toBe(WORLD_ROWS);
   });
 
   it('generates the same world for the same seed', () => {
-    const a = new World(123, 32, 150);
-    const b = new World(123, 32, 150);
-    const c = new World(124, 32, 150);
+    const a = new World(123, 24, 150);
+    const b = new World(123, 24, 150);
+    const c = new World(124, 24, 150);
     expect(Array.from(a.tiles)).toEqual(Array.from(b.tiles));
     expect(Array.from(a.tiles)).not.toEqual(Array.from(c.tiles));
   });
 
-  it('has grass on top, sky above and wall outside', () => {
-    const w = new World(5, 32, 120);
-    for (let c = 0; c < 32; c++) expect(w.tileAt(c, 0)).toBe(Tile.Grass);
+  it('has grass on top, sky above and casing outside', () => {
+    const w = new World(5, 24, 120);
+    for (let c = 0; c < 24; c++) expect(w.tileAt(c, 0)).toBe(Tile.Grass);
     expect(w.tileAt(3, -1)).toBe(Tile.Air);
     expect(w.tileAt(-1, 5)).toBe(Tile.Wall);
-    expect(w.tileAt(32, 5)).toBe(Tile.Wall);
+    expect(w.tileAt(24, 5)).toBe(Tile.Wall);
     expect(w.tileAt(3, 120)).toBe(Tile.Wall);
     expect(w.tileAt(3, 110)).toBe(Tile.Rock);
   });
 
   it('only exposes tiles that touch open space', () => {
-    const w = new World(5, 32, 50);
+    const w = new World(5, 24, 50);
     expect(w.isExposed(10, 0)).toBe(true); // sky above
     expect(w.isExposed(10, 1)).toBe(false);
-    expect(w.isExposed(-1, 0)).toBe(false); // wall
+    expect(w.isExposed(-1, 0)).toBe(false); // casing
     w.damage(10, 0, Infinity);
     expect(w.isExposed(10, 0)).toBe(false); // now open
     expect(w.isExposed(10, 1)).toBe(true);
     expect(w.isExposed(9, 0)).toBe(true);
   });
 
-  it('cracks, then breaks, tiles and tracks the dig front', () => {
-    const w = new World(5, 32, 50);
+  it('cracks in four stages, then breaks, and tracks the dig front', () => {
+    const w = new World(5, 24, 50);
     expect(w.deepestDug).toBe(-1);
     expect(w.maxHpAt(4, 0)).toBe(3);
     expect(w.crackStage(4, 0)).toBe(0);
-    expect(w.damage(4, 0, 1)).toMatchObject({ hit: true, broken: false, tile: Tile.Grass });
-    expect(w.crackStage(4, 0)).toBe(1);
-    w.damage(4, 0, 1);
+    expect(w.damage(4, 0, 0.75)).toMatchObject({ hit: true, broken: false, tile: Tile.Grass });
+    expect(w.crackStage(4, 0)).toBe(1); // exactly a quarter gone
+    w.damage(4, 0, 0.75);
     expect(w.crackStage(4, 0)).toBe(2);
+    w.damage(4, 0, 0.75);
+    expect(w.crackStage(4, 0)).toBe(3);
+    w.damage(4, 0, 0.5);
+    expect(w.crackStage(4, 0)).toBe(4);
     expect(w.damage(4, 0, 1)).toMatchObject({ hit: true, broken: true });
     expect(w.isOpen(4, 0)).toBe(true);
     expect(w.crackStage(4, 0)).toBe(0);
@@ -156,25 +175,15 @@ describe('world', () => {
     expect(w.deepestDug).toBe(0);
     expect(w.tilesBroken).toBe(1);
     expect(w.damage(4, 0, 1).hit).toBe(false); // open space
-    expect(w.damage(-1, 0, 1).hit).toBe(false); // wall
+    expect(w.damage(-1, 0, 1).hit).toBe(false); // casing
     expect(w.damage(4, -3, 1).hit).toBe(false); // sky
-  });
-
-  it('picks stable variants', () => {
-    const w = new World(9, 32, 20);
-    for (let i = 0; i < 50; i++) {
-      const v = w.variantAt(i, i * 3, 4);
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThan(4);
-      expect(w.variantAt(i, i * 3, 4)).toBe(v);
-    }
   });
 });
 
 describe('digging', () => {
   /** A world with a 5x3 room dug out at rows 0-2, columns 8-12. */
   function room(): World {
-    const w = new World(11, 32, 40);
+    const w = new World(11, 24, 40);
     for (let r = 0; r <= 2; r++) for (let c = 8; c <= 12; c++) w.damage(c, r, Infinity);
     return w;
   }
@@ -188,7 +197,6 @@ describe('digging', () => {
 
   it('grows from a plus to a 3x3 as the radius grows', () => {
     const w = room();
-    // centered on the open cell just above the floor: only floor tiles are exposed
     expect(digTargets(w, 10, 2, 1).map((t) => [t.col, t.row])).toEqual([[10, 3]]);
     expect(digTargets(w, 10, 2, 1.5).map((t) => [t.col, t.row])).toEqual([
       [9, 3],
@@ -212,5 +220,40 @@ describe('digging', () => {
     const rim = hit.find((t) => t.col === 12 && t.row === 3)!;
     expect(center.power).toBe(1);
     expect(rim.power).toBeCloseTo(0.5);
+  });
+});
+
+describe('light grid', () => {
+  it('lights the sky and the faces of the ground, not its inside', () => {
+    const w = new World(3, 24, 60);
+    const g = new LightGrid(w);
+    g.compute();
+    expect(g.dayAt(5, -1)).toBe(1);
+    expect(g.dayAt(5, 0)).toBeGreaterThan(0.3); // surface row soaks up daylight
+    expect(g.dayAt(5, 1)).toBeLessThan(g.dayAt(5, 0));
+    expect(g.dayAt(5, 6)).toBe(0);
+    expect(g.caveAt(5, 3)).toBe(0); // nothing dug: no work light
+  });
+
+  it('lets daylight fall down an open shaft and adds work light to dug cells', () => {
+    const w = new World(3, 24, 60);
+    for (let r = 0; r < 12; r++) w.damage(10, r, Infinity);
+    const g = new LightGrid(w);
+    g.compute();
+    expect(g.dayAt(10, 11)).toBeGreaterThan(0.8);
+    expect(g.dayAt(11, 11)).toBeGreaterThan(0.2); // the wall beside the shaft
+    expect(g.dayAt(14, 11)).toBeLessThan(0.1); // a few tiles in, almost nothing is left
+    expect(g.dayAt(18, 11)).toBe(0);
+    expect(g.caveAt(10, 11)).toBeGreaterThan(0.5);
+    expect(g.caveAt(11, 11)).toBeGreaterThan(0.2);
+    expect(g.caveAt(11, 11)).toBeLessThan(g.caveAt(10, 11));
+    expect(g.caveAt(15, 11)).toBe(0);
+  });
+
+  it('dims the work light toward the Crystal Caves', () => {
+    expect(caveLight(0)).toBeGreaterThan(caveLight(200));
+    expect(caveLight(200)).toBeGreaterThan(caveLight(300));
+    expect(caveLight(300)).toBeGreaterThan(caveLight(400));
+    expect(caveLight(400)).toBe(caveLight(650));
   });
 });

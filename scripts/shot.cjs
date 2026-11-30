@@ -3,19 +3,21 @@
  * Screenshot tool: starts a Vite dev server, opens a route in headless
  * Chromium and saves a PNG. Used to review art and UI without a human.
  *
- *   node scripts/shot.cjs --route /sprites --out artifacts/sprites.png --full
+ *   node scripts/shot.cjs --route /art --out artifacts/art.png --full --w 1500
+ *   node scripts/shot.cjs --route "/?q=high" --w 2560 --h 1440 --dig 30 --tile 12,28
  *   node scripts/shot.cjs --out artifacts/game.png --eval "window.__bb.game.pickPower = 99"
- *   node scripts/shot.cjs --out artifacts/dig.png --dig 40 --mouse 120,100
+ *   node scripts/shot.cjs --out artifacts/dig.png --w 1920 --h 1080 --dig 40 --tile 12,38
  *
  * Options
  *   --route <path>    page to open (default "/")
  *   --out <file>      output PNG (default artifacts/shot.png)
  *   --full            capture the whole scrollable page
- *   --w / --h         viewport size (default 1280x720 = 4x game scale)
+ *   --w / --h         viewport size (default 1280x720)
  *   --dpr <n>         device scale factor (default 1)
  *   --eval <js>       JavaScript to run in the page before the capture
  *   --dig <rows>      dig a ragged pit this many rows deep (uses window.__bb)
- *   --mouse <x,y>     move the pointer to internal (320x180) coordinates
+ *   --mouse <x,y>     move the pointer to art-pixel coordinates
+ *   --tile <c,r>      move the pointer onto a world cell
  *   --wait <ms>       extra wait before the capture (default 300)
  *
  * Playwright is resolved from the global install (NODE_PATH); it is not a
@@ -25,7 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function parseArgs(argv) {
-  const args = { route: '/', out: 'artifacts/shot.png', w: 1280, h: 720, dpr: 1, wait: 300 };
+  const args = { route: '/', out: 'artifacts/shot.png', w: 1280, h: 720, dpr: 1, wait: 600 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) continue;
@@ -44,16 +46,19 @@ function digScript(rows) {
     const w = game.world;
     const mid = Math.floor(w.cols / 2);
     for (let r = 0; r < ${rows}; r++) {
-      const half = 2 + ((r * 7) % 5);
-      const shift = Math.round(Math.sin(r * 0.45) * 4);
+      const half = 2 + ((r * 7) % 4);
+      const shift = Math.round(Math.sin(r * 0.45) * 3);
       for (let c = mid + shift - half; c <= mid + shift + half; c++) w.damage(c, r, Infinity);
     }
+    // a side gallery, so there is an overhang and a cave to light
+    const gr = Math.max(2, ${rows} - 5);
+    for (let c = 2; c < mid; c++) for (let r = gr; r < gr + 3; r++) w.damage(c, r, Infinity);
     // leave a few cracked tiles around the bottom of the pit
-    for (let i = 0; i < 12; i++) {
-      const c = mid - 6 + i, r = ${rows} - 1 + (i % 2);
+    for (let i = 0; i < 10; i++) {
+      const c = mid - 5 + i, r = ${rows} - 1 + (i % 2);
       w.damage(c, r, w.maxHpAt(c, r) * (0.3 + (i % 3) * 0.25));
     }
-    game.camera.snap();
+    game.refresh();
   })()`;
 }
 
@@ -79,10 +84,23 @@ async function main() {
     await page.waitForSelector('canvas');
     if (args.dig) await page.evaluate(digScript(args.dig));
     if (args.eval) await page.evaluate(args.eval);
-    if (args.mouse) {
-      const [mx, my] = String(args.mouse).split(',').map(Number);
+    // pointer position: --mouse in art pixels, or --tile as a world cell
+    let target = null;
+    if (args.mouse) target = String(args.mouse).split(',').map(Number);
+    if (args.tile) {
+      const [c, r] = String(args.tile).split(',').map(Number);
+      target = await page.evaluate(
+        ([c, r]) => {
+          const { game } = window.__bb;
+          return [c * 16 + 8 - game.camX, r * 16 + 8 - game.camera.y];
+        },
+        [c, r],
+      );
+    }
+    if (target) {
+      const view = await page.evaluate(() => ({ w: window.__bb.display.w, h: window.__bb.display.h }));
       const box = await page.locator('canvas.screen').boundingBox();
-      await page.mouse.move(box.x + ((mx + 0.5) / 320) * box.width, box.y + ((my + 0.5) / 180) * box.height);
+      await page.mouse.move(box.x + ((target[0] + 0.5) / view.w) * box.width, box.y + ((target[1] + 0.5) / view.h) * box.height);
     }
     await page.waitForTimeout(args.wait);
     fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });

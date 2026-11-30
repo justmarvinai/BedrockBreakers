@@ -19,7 +19,7 @@
     "smoke:dist": "node scripts/smoke.cjs --dist",
     "verify": "npm run check && npm run smoke:dist",
     "shot": "node scripts/shot.cjs",
-    "sprites:png": "node scripts/shot.cjs --route /sprites --out artifacts/sprites.png --full"
+    "art:png": "node scripts/shot.cjs --route /art --out artifacts/art.png --full --w 1500"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -1,0 +1,105 @@
+/**
+ * /fx - the effects lab. The real game view over a prepared cave, plus a
+ * panel with a button for every effect that exists so far and switches for
+ * the two open style choices. Use it to judge effects at each quality level
+ * (docs/RENDERING.md, sections 6 and 9).
+ */
+import { Mat } from '../art/materials';
+import { boot } from '../app/boot';
+import { TILE } from '../config';
+import { QUALITY_ORDER } from '../render/quality';
+
+export function mountFxLab(root: HTMLElement): void {
+  const game = boot(root);
+  if (!game) return;
+  document.title = 'BEDROCK Breakers - effects lab';
+
+  // a cave in the Stone biome with a gallery and a pit, so light has corners to turn
+  const world = game.world;
+  const mid = Math.floor(world.cols / 2);
+  const top = 108;
+  for (let r = 0; r < top + 12; r++) {
+    const half = r < top ? 1 : 5;
+    for (let c = mid - half; c <= mid + half; c++) world.damage(c, r, Infinity);
+  }
+  for (let c = 3; c < world.cols - 3; c++) for (let r = top + 3; r < top + 6; r++) world.damage(c, r, Infinity);
+  for (let c = mid - 8; c < mid - 5; c++) for (let r = top + 6; r < top + 11; r++) world.damage(c, r, Infinity);
+  game.refresh();
+
+  const panel = document.createElement('div');
+  panel.className = 'lab';
+  root.appendChild(panel);
+
+  /** Effects go off where the pointer last was, or in the middle of the cave. */
+  const at = (): [number, number] => {
+    if (game.hover) return [game.input.x + game.camX, game.input.y + game.camera.y];
+    return [mid * TILE + 8, (top + 6) * TILE];
+  };
+  const section = (title: string): HTMLElement => {
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const box = document.createElement('div');
+    panel.append(h, box);
+    return box;
+  };
+  const button = (box: HTMLElement, label: string, run: () => void): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      game.audio.unlock();
+      run();
+    });
+    box.appendChild(b);
+    return b;
+  };
+
+  const fx = section('Effects (at the pointer)');
+  button(fx, 'Pick hit', () => game.fx.hit(...at(), Mat.Rock));
+  button(fx, 'Tile breaks', () => {
+    game.fx.breakTile(...at(), Mat.Rock);
+    game.audio.crumble(1);
+  });
+  button(fx, 'Soil breaks', () => {
+    game.fx.breakTile(...at(), Mat.Soil);
+    game.audio.crumble(0.15);
+  });
+  button(fx, 'Blast', () => {
+    game.fx.blast(...at(), 0.7);
+    game.audio.boom();
+  });
+  button(fx, 'Big blast + hit-stop', () => {
+    game.loop?.hitStop(0.09);
+    game.fx.blast(...at(), 1.4);
+    game.audio.boom();
+  });
+  button(fx, 'Dust cloud', () => {
+    const [x, y] = at();
+    game.fx.dust.splat(x, y, 80, 1.2, 60, 0, -10);
+  });
+  button(fx, 'Shake', () => game.fx.shake(0.8));
+  button(fx, 'Flash', () => {
+    game.fx.flash = 0.6;
+  });
+  button(fx, 'Ten breaks in a row', () => {
+    const [x, y] = at();
+    for (let i = 0; i < 10; i++) setTimeout(() => game.fx.breakTile(x + (i - 5) * 14, y, Mat.Rock), i * 70);
+  });
+
+  const quality = section('Quality');
+  for (const q of QUALITY_ORDER) button(quality, q, () => game.setQuality(q));
+  button(quality, 'auto', () => game.setQuality('auto'));
+
+  const style = section('Style choices');
+  button(style, 'Light: smooth', () => game.setBanded(false));
+  button(style, 'Light: banded', () => game.setBanded(true));
+  button(style, 'Glow: pixel grid', () => game.setSoftGlow(false));
+  button(style, 'Glow: soft', () => game.setSoftGlow(true));
+
+  const info = document.createElement('p');
+  panel.appendChild(info);
+  setInterval(() => {
+    info.textContent =
+      `${game.frameMs.toFixed(1)} ms per frame - quality ${game.frame.quality.name} - ` +
+      `light ${game.settings.banded ? 'banded' : 'smooth'} - glow ${game.settings.softGlow ? 'soft' : 'pixel grid'} - F3 overlay, F4 render targets`;
+  }, 400);
+}

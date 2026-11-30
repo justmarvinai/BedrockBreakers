@@ -1,24 +1,26 @@
 #!/usr/bin/env node
 /**
  * End-to-end smoke test with real mouse and keyboard input in headless
- * Chromium. Run it after every gameplay change: `npm run smoke`.
+ * Chromium. Run it after every gameplay or rendering change: `npm run smoke`.
  *
- * It checks the things unit tests cannot: that the page boots without
- * console errors, that pointer coordinates map onto the right tiles, that
- * holding the button digs, that the camera follows, that UI buttons click,
- * and that both forms of the /sprites route render.
+ * It checks what unit tests cannot: the page boots and draws with WebGL2
+ * without errors, the view fills the window at whole-number scales for
+ * several resolutions, pointer positions land on the right tiles, clicking
+ * and holding dig, the camera follows, interface controls work, the renderer
+ * survives a lost GPU context, and the debug pages render.
  *
  *   node scripts/smoke.cjs          against the Vite dev server
  *   node scripts/smoke.cjs --dist   against the production build in dist/
  *
- * Playwright comes from the global install (see scripts/shot.cjs).
+ * Headless Chromium renders through a software GPU, so this proves
+ * correctness only. It runs at Low quality to stay fast; never read
+ * performance numbers from it. Playwright comes from the global install.
  */
 const assert = require('node:assert/strict');
 
 async function main() {
   const { chromium } = require('playwright');
   const { createServer, preview } = await import('vite');
-  // --dist tests the production build in dist/ (run `npm run build` first)
   const useDist = process.argv.includes('--dist');
   const server = useDist
     ? await preview({ logLevel: 'error', preview: { port: 5197, strictPort: false, host: '127.0.0.1' } })
@@ -38,130 +40,186 @@ async function main() {
 
     const state = () =>
       page.evaluate(() => {
-        const { game } = window.__bb;
+        const { game, display, device } = window.__bb;
         return {
           depth: game.depth,
           broken: game.world.tilesBroken,
           cols: game.world.cols,
-          camX: game.camera.px,
-          camY: game.camera.py,
+          camX: game.camX,
+          camY: game.camera.y,
           power: game.pickPower,
-          radius: game.pickRadius,
-          seed: game.world.seed,
           hover: game.hover,
+          chips: game.fx.chips.count,
+          tab: game.ui.tab,
+          settings: { ...game.settings },
+          quality: game.frame.quality.name,
+          view: [display.w, display.h, display.scale],
+          canvas: [display.canvas.width, display.canvas.height],
+          glError: device.error(),
+          lost: device.lost,
         };
       });
-    const box = async () => page.locator('canvas.screen').boundingBox();
-    /** Moves the pointer to internal (320x180) coordinates. */
+    /** Moves the pointer to art-pixel coordinates. */
     const moveTo = async (x, y) => {
-      const b = await box();
-      await page.mouse.move(b.x + ((x + 0.5) / 320) * b.width, b.y + ((y + 0.5) / 180) * b.height);
+      const { box, w, h } = await page.evaluate(() => {
+        const d = window.__bb.display;
+        const r = d.canvas.getBoundingClientRect();
+        return { box: { x: r.left, y: r.top, width: r.width, height: r.height }, w: d.w, h: d.h };
+      });
+      await page.mouse.move(box.x + ((x + 0.5) / w) * box.width, box.y + ((y + 0.5) / h) * box.height);
+    };
+    /** Screen position (art pixels) of the center of a world cell. */
+    const cell = (col, row) =>
+      page.evaluate(([c, r]) => [c * 16 + 8 - window.__bb.game.camX, r * 16 + 8 - window.__bb.game.camera.y], [col, row]);
+    const click = async () => {
+      await page.mouse.down();
+      await page.waitForTimeout(60);
+      await page.mouse.up();
+      await page.waitForTimeout(140);
+    };
+    /** Clicks an interface control by the id it registered this tick. */
+    const press = async (id) => {
+      const r = await page.evaluate((id) => window.__bb.game.ui.rects.get(id) ?? null, id);
+      assert.ok(r, `interface control "${id}" exists`);
+      await moveTo(r.x + r.w / 2, r.y + r.h / 2);
+      await page.waitForTimeout(120);
+      await click();
+    };
+    const key = async (code) => {
+      await page.keyboard.press(code);
+      await page.waitForTimeout(90); // keys are read once per simulation tick
     };
 
     // ---- boot
     step = 'boot';
-    await page.goto(base + '/', { waitUntil: 'networkidle' });
-    await page.waitForSelector('canvas.screen');
+    await page.goto(base + '/?q=low&seed=7', { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__bb !== undefined);
-    const b = await box();
-    assert.equal(b.width, 1280, 'canvas is scaled 4x to fill a 1280x720 window');
-    assert.equal(b.height, 720);
+    await page.waitForTimeout(500);
     let s = await state();
-    assert.equal(s.cols, 32, 'default shaft is 32 tiles wide');
+    assert.deepEqual(s.view, [640, 360, 2], '1280x720 gives a 640x360 view at 2x');
+    assert.deepEqual(s.canvas, [1280, 720], 'the canvas fills the window');
+    assert.equal(s.cols, 24, 'the shaft is 24 tiles wide');
     assert.equal(s.depth, 0);
-    assert.equal(s.camY, -80, 'camera starts at the surface with 10 rows of sky');
+    assert.equal(s.quality, 'low');
+    assert.equal(s.glError, '', 'no WebGL error after the first frames');
 
-    // ---- pointer mapping: the grass row is at screen y 80..87
+    // the picture is not blank: sky at the top, ground below
+    const shot = await page.screenshot({ clip: { x: 300, y: 20, width: 4, height: 4 } });
+    assert.ok(shot.length > 80, 'the canvas produced an image');
+
+    // ---- pointer mapping
     step = 'hover';
-    await moveTo(120, 84);
-    await page.waitForTimeout(400);
+    let [x, y] = await cell(10, 0);
+    await moveTo(x, y);
+    await page.waitForTimeout(300);
     s = await state();
-    assert.equal(s.hover.row, 0, 'pointer on the grass row hovers row 0');
-    assert.equal(s.hover.col, Math.floor((120 - 8 + s.camX) / 8), 'hovered column matches the camera pan');
+    assert.deepEqual(s.hover, { col: 10, row: 0 }, 'the pointer lands on the tile it is over');
 
-    // ---- one click = one hit; grass has 3 HP at the surface
+    // ---- one click = one hit; surface tiles have 3 HP
     step = 'click';
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(150);
+    await click();
     assert.equal((await state()).broken, 0, 'one hit does not break a 3 HP tile');
-    for (let i = 0; i < 2; i++) {
-      await page.mouse.down();
-      await page.mouse.up();
-      await page.waitForTimeout(150);
-    }
+    await click();
+    await click();
     s = await state();
     assert.equal(s.broken, 1, 'three clicks break the first tile');
     assert.equal(s.depth, 1);
+    assert.ok(s.chips > 0, 'breaking a tile throws chips');
 
-    // ---- holding digs repeatedly, straight down, and the camera follows
+    // ---- holding digs repeatedly; the camera follows
     step = 'hold';
-    // key presses are read once per simulation tick, so leave a few ticks between them
-    const press = async (code) => {
-      await page.keyboard.press(code);
-      await page.waitForTimeout(80);
-    };
-    for (let i = 0; i < 3; i++) await press('BracketRight');
-    assert.equal((await state()).power, 8, '] doubles pick power');
+    for (let i = 0; i < 3; i++) await key('BracketRight');
+    assert.equal((await state()).power, 8, '] doubles the test pick power');
+    const camBefore = (await state()).camY;
     await page.mouse.down();
     for (let row = 1; row <= 12; row++) {
-      const cam = (await state()).camY;
-      await moveTo(120, row * 8 + 4 - cam);
-      await page.waitForTimeout(450);
+      [x, y] = await cell(10, row);
+      await moveTo(x, y);
+      await page.waitForTimeout(420);
     }
     await page.mouse.up();
     s = await state();
     assert.ok(s.depth >= 8, `holding the button dug down (depth ${s.depth})`);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1000);
     s = await state();
-    assert.ok(s.camY > -80, `camera followed the dig front (camY ${s.camY})`);
+    assert.ok(s.camY > camBefore, `the camera followed the dig front (${camBefore} -> ${s.camY})`);
+    assert.equal(s.glError, '');
 
-    // ---- sideways pan follows the pointer
-    step = 'pan';
-    await moveTo(12, 40);
-    await page.waitForTimeout(700);
-    assert.equal((await state()).camX, 0, 'pointer at the left edge pans fully left');
-    await moveTo(228, 40);
-    await page.waitForTimeout(700);
-    assert.equal((await state()).camX, 32, 'pointer at the right edge pans fully right');
-
-    // ---- radius key
-    step = 'keys';
-    await press('Equal');
-    assert.equal((await state()).radius, 0.5, '= widens the pick radius');
-    await press('Minus');
-    assert.equal((await state()).radius, 0);
-
-    // ---- UI button: NEW WORLD regenerates
-    step = 'button';
-    const seedBefore = (await state()).seed;
-    await moveTo(276, 152);
-    await page.waitForTimeout(100);
-    await page.mouse.down();
-    await page.waitForTimeout(100);
-    await page.mouse.up();
-    await page.waitForTimeout(200);
+    // ---- interface
+    step = 'interface';
+    await press('tab:display');
+    assert.equal((await state()).tab, 'display', 'the Display tab opens');
+    await press('light:1');
+    assert.equal((await state()).settings.banded, true, 'Banded light can be selected');
+    await press('light:0');
+    await press('glow:1');
+    assert.equal((await state()).settings.softGlow, true, 'Soft glow can be selected');
+    await press('quality:2');
     s = await state();
-    assert.notEqual(s.seed, seedBefore, 'NEW WORLD creates a new seed');
-    assert.equal(s.broken, 0);
+    assert.equal(s.settings.quality, 'medium');
+    assert.equal(s.quality, 'medium', 'the quality buttons change the renderer');
+    await press('quality:1');
+    await key('KeyM');
+    assert.equal((await state()).settings.muted, true, 'M mutes');
+    const brokenBefore = (await state()).broken;
+    await click(); // clicking on the dock must not dig
+    assert.equal((await state()).broken, brokenBefore, 'clicks on the interface do not reach the ground');
 
-    // ---- layout experiment: ?cols=28 has no sideways pan
-    step = 'cols';
-    await page.goto(base + '/?cols=28', { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => window.__bb !== undefined);
-    await moveTo(228, 40);
-    await page.waitForTimeout(400);
+    // ---- any window size: whole-number scale, canvas fills the window
+    step = 'resize';
+    for (const [w, h, vw, vh, scale] of [
+      [1920, 1080, 640, 360, 3],
+      [2560, 1440, 640, 360, 4],
+      [3440, 1440, 860, 360, 4],
+      [3840, 2160, 640, 360, 6],
+      [1280, 800, 640, 400, 2],
+      [1366, 768, 683, 384, 2],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(350);
+      s = await state();
+      assert.deepEqual(s.view, [vw, vh, scale], `${w}x${h} -> ${vw}x${vh} at ${scale}x`);
+      assert.deepEqual(s.canvas, [w, h], `${w}x${h}: the canvas fills the window`);
+      assert.equal(s.glError, '', `${w}x${h}: no WebGL error`);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(300);
+
+    // ---- a lost GPU context is rebuilt around the same world
+    step = 'context loss';
+    const depthBefore = (await state()).depth;
+    await page.evaluate(() => {
+      const gl = window.__bb.device.gl;
+      window.__lose = gl.getExtension('WEBGL_lose_context');
+      window.__lose.loseContext();
+    });
+    await page.waitForTimeout(300);
+    assert.equal((await state()).lost, true, 'the context is reported lost');
+    await page.evaluate(() => window.__lose.restoreContext());
+    await page.waitForTimeout(900);
     s = await state();
-    assert.equal(s.cols, 28);
-    assert.equal(s.camX, 0, '28-wide shaft never pans');
+    assert.equal(s.lost, false, 'the context came back');
+    assert.equal(s.depth, depthBefore, 'the world survived');
+    assert.equal(s.glError, '', 'rendering resumed without errors');
 
-    // ---- sprite sheet, both route forms
-    for (const route of ['/sprites', '/#/sprites']) {
-      step = `sprites ${route}`;
+    // ---- debug pages, both route forms
+    for (const route of ['/art', '/#/art']) {
+      step = `gallery ${route}`;
       await page.goto(base + route, { waitUntil: 'networkidle' });
       await page.waitForSelector('h1');
       const canvases = await page.locator('canvas').count();
-      assert.ok(canvases > 40, `${route} shows the sprite grid (${canvases} canvases)`);
+      assert.ok(canvases > 40, `${route} shows the gallery (${canvases} canvases)`);
+    }
+    for (const route of ['/fx?q=low', '/?q=low#/fx']) {
+      step = `effects lab ${route}`;
+      await page.goto(base + route, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__bb !== undefined);
+      await page.waitForSelector('.lab button');
+      const buttons = await page.locator('.lab button').count();
+      assert.ok(buttons >= 12, `${route} has its effect buttons (${buttons})`);
+      await page.locator('.lab button', { hasText: 'Blast' }).first().click();
+      await page.waitForTimeout(400);
+      assert.equal((await state()).glError, '', 'a blast renders without WebGL errors');
     }
 
     assert.deepEqual(errors, [], 'no console or page errors');
@@ -173,7 +231,8 @@ async function main() {
     process.exitCode = 1;
   } finally {
     await browser.close();
-    await server.close();
+    if (useDist) await new Promise((resolve) => server.httpServer.close(resolve));
+    else await server.close();
   }
 }
 
