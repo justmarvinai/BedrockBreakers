@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BIOME_COUNT, DOCK_MAX_W, DOCK_MIN_W, RAIL_W, SHAFT_W, TILE, WORLD_COLS, WORLD_ROWS } from '../src/config';
 import { Display } from '../src/engine/display';
 import { hash01, hash2, mulberry32, valueNoise } from '../src/engine/rng';
-import { BASE_TILE_HP, tileHp, upgradeCost } from '../src/game/balance';
+import { BASE_TILE_HP, BIOME_HARDNESS, tileHp, upgradeCost } from '../src/game/balance';
 import { BIOMES, biomeIndexForRow } from '../src/game/biomes';
 import { digTargets } from '../src/game/digging';
 import { LightGrid, caveLight } from '../src/game/lightGrid';
@@ -95,10 +95,11 @@ describe('rng', () => {
 });
 
 describe('balance', () => {
-  it('multiplies tile HP by 10 every 100 m', () => {
+  it('multiplies tile HP by 10 every 100 m, and by the hardness step of each biome', () => {
     expect(tileHp(1, 0)).toBe(BASE_TILE_HP);
-    expect(tileHp(1, 100)).toBe(BASE_TILE_HP * 10);
-    expect(tileHp(1, 200)).toBe(BASE_TILE_HP * 100);
+    expect(tileHp(1, 99)).toBe(Math.round(BASE_TILE_HP * Math.pow(10, 0.99)));
+    expect(tileHp(1, 100)).toBe(BASE_TILE_HP * 10 * BIOME_HARDNESS[1]);
+    expect(tileHp(1, 200)).toBe(BASE_TILE_HP * 100 * BIOME_HARDNESS[1] * BIOME_HARDNESS[2]);
     expect(tileHp(2.5, 0)).toBe(Math.round(BASE_TILE_HP * 2.5));
   });
 

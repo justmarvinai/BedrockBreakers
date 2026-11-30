@@ -265,7 +265,7 @@ const EN = {
   'extra.crackle': 'Crackle',
   'extra.crackle.text': 'Crits crack the four tiles around them.',
   'extra.doubleCrit': 'Double Crit',
-  'extra.doubleCrit.text': 'A crit can crit once more.',
+  'extra.doubleCrit.text': 'A crit can crit once more, for double damage.',
   'extra.chainSplinter': 'Chain Splinter',
   'extra.chainSplinter.text': 'Splinters can splinter again.',
   'extra.triple': 'Triple Find',

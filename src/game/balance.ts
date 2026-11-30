@@ -12,10 +12,22 @@ export const BASE_TILE_HP = 3;
 
 /** Tile HP multiplies by this every row: x10 per 100 m biome. */
 export const HP_GROWTH_PER_ROW = Math.pow(10, 1 / 100);
+/**
+ * How many times harder each biome's ground starts than the floor of the
+ * biome above (Topsoil first). It pays for the pick tier the slab in between
+ * gives, and in the middle biomes for the wide, fast, critical swings the
+ * shop sells there, so that a biome keeps taking longer than the one above.
+ */
+export const BIOME_HARDNESS: readonly number[] = [1,2,6,18,8,3,1.5];
+
+/** Product of the hardness steps down to each biome. */
+const HARDNESS_AT = BIOME_HARDNESS.reduce<number[]>((out, step, i) => [...out, (i === 0 ? 1 : out[i - 1]) * step], []);
 
 /** Max HP of a tile with the given material multiplier at a given row. */
 export function tileHp(materialMul: number, row: number): number {
-  return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, Math.max(0, row))));
+  const r = Math.max(0, row);
+  const hardness = HARDNESS_AT[Math.min(HARDNESS_AT.length - 1, Math.floor(r / BIOME_ROWS))];
+  return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, r) * hardness));
 }
 
 // ------------------------------------------------------------------ slabs
@@ -32,8 +44,8 @@ export const SLAB_REGROW_AFTER = 3;
 export const SLAB_REGROW_RATE = 0.015;
 /** Mirror Plate: a light counts within this share of its radius (the lantern's bright core). */
 export const SLAB_LIT_SHARE = 0.55;
-/** Cash for breaking a slab: this share of its HP pool (about ten minutes of income at 100 m). */
-export const SLAB_BOUNTY = 0.4;
+/** Cash for breaking a slab: this many tiles of its biome's common ore, with the value line, at the market's price (about five minutes of income). */
+export const SLAB_BOUNTY_TILES = 400;
 
 /** HP pool of the slab that ends biome `biome` (its first row is `topRow`). */
 export function slabPool(topRow: number): number {
@@ -97,7 +109,23 @@ export const FIND_MARGIN_ROWS = 3;
 export const CACHE_FIRST_ROW = 12;
 
 /** Ore gets this much more valuable per biome below its own (used while deep biomes borrow Stone's ore). */
+/** Cash for a tile of the first biome's common ore (coal); a rare ore is worth RARE_ORE_VALUE times its biome's common one. */
+export const ORE_BASE_VALUE = 3;
+export const RARE_ORE_VALUE = 5;
+/** Ore gets this much more valuable per biome (HP: x10). */
 export const ORE_VALUE_PER_BIOME = 12;
+
+/** Cash for one tile of a biome's common or rare ore in its home biome, before upgrades. */
+export function oreValue(biome: number, rare: boolean): number {
+  return ORE_BASE_VALUE * Math.pow(ORE_VALUE_PER_BIOME, biome) * (rare ? RARE_ORE_VALUE : 1);
+}
+
+/** Base price of a biome's ore value line: it keeps pace with the biome's ore (two significant digits). */
+export function valueLineCost(biome: number): number {
+  const raw = 50 * Math.pow(ORE_VALUE_PER_BIOME, biome);
+  const unit = Math.pow(10, Math.floor(Math.log10(raw)) - 1);
+  return Math.round(raw / unit) * unit;
+}
 
 /** Cash for one ore tile of base value `value` from biome `home`, mined at `row`. */
 export function oreTileValue(value: number, home: number, row: number): number {
@@ -118,7 +146,7 @@ export const RADIUS_EDGE_FALLOFF = 0.5;
 
 /** Damage per hit. Compounds slowly, with a linear kicker so early levels feel distinct. */
 export function pickPower(level: number): number {
-  return BASE_PICK_POWER * Math.pow(1.09, level) * (1 + 0.1 * level);
+  return BASE_PICK_POWER * Math.pow(1.06, level) * (1 + 0.1 * level);
 }
 
 export const REACH_MAX_LEVEL = 41;
@@ -129,7 +157,7 @@ export const REACH_MAX_LEVEL = 41;
  * area at 1.5, 2.0, 2.3 ... and always raises damage toward the rim.
  */
 export function pickReach(level: number): number {
-  return level <= 0 ? 0 : Math.min(5, 0.9 + 0.1 * level);
+  return level <= 0 ? 0 : Math.min(5.0, 0.9 + 0.1 * level);
 }
 
 export const BASE_HOLD_RATE = 6;
@@ -181,6 +209,20 @@ export const CRIT_MAX_LEVEL = 31;
 export function critChance(level: number): number {
   return level <= 0 ? 0 : Math.min(0.5, 0.05 + 0.015 * (level - 1));
 }
+
+/**
+ * Lines whose effect grows by a fixed step per level stop at a level: with
+ * no end, enough of them together made money buy damage faster than prices
+ * rose, and the economy ran away (milestone 6). Reach, swing speed and the
+ * chances already had a cap.
+ */
+export const HEAVY_HEAD_MAX_LEVEL = 60;
+export const MARKET_MAX_LEVEL = 50;
+export const DIVIDEND_MAX_LEVEL = 50;
+export const ORE_VALUE_MAX_LEVEL = 60;
+
+/** Double Crit (Heavy Head 50): a crit that crits again does this much more. */
+export const DOUBLE_CRIT_MULT = 2;
 
 /** Damage multiplier of a critical hit (Heavy Head). */
 export function critMultiplier(level: number): number {
@@ -469,12 +511,14 @@ export function stressSense(level: number): number {
 }
 
 /**
- * A cave-in pays at once for the rock it brings down: this much cash per
- * point of HP that fell (times the Gravity Dividend, the chain and a quake).
- * It is what makes dropping rock better than digging it, also where there is
- * no ore in it.
+ * A cave-in pays at once for the rock it brings down: this share of an ore
+ * tile's worth (the biome's common ore, with its value line) for every tile
+ * that fell, times the Gravity Dividend, the chain and a quake. It is what
+ * makes dropping rock better than digging it, also where there is no ore in
+ * it. Paid in ore value, not in HP: HP grows with the player's damage, and a
+ * bounty that grew with it ran the economy away (milestone 6).
  */
-export const CAVE_IN_BOUNTY = 0.035;
+export const CAVE_IN_BOUNTY_SHARE = 0.05;
 
 /** Richter-style rating of a cave-in from the total HP of the rock that fell. */
 export function magnitude(mass: number): number {
@@ -508,7 +552,10 @@ export const SEAM_VEIN_BONUS = 0.03;
 /** A depth flag stands every this many meters. */
 export const FLAG_EVERY_M = 25;
 
-/** Cash for reaching a depth flag: keeps pace with tile HP (x10 per 100 m). */
+/** A depth flag pays this many tiles' worth of the common ore at its depth (without value lines). */
+export const FLAG_TILES = 6;
+
+/** Cash for reaching a depth flag: keeps pace with the ore (not with HP, see CAVE_IN_BOUNTY_SHARE). */
 export function flagReward(depthM: number): number {
-  return Math.round(15 * Math.pow(10, depthM / 100));
+  return Math.round(FLAG_TILES * ORE_BASE_VALUE * Math.pow(ORE_VALUE_PER_BIOME, depthM / 100));
 }

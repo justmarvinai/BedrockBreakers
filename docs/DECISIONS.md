@@ -3,6 +3,16 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Milestone 5's open questions keep their defaults
+
+The owner said "Start with Milestone 6" without answering P1-P5. So:
+milestone 6 starts with a first pass on the growth curves, aimed at slab
+fights of 60-120 s for the bots and a first run near its target (P1); pick
+tiers stay at x3 (P2); the Mirror Plate keeps ignoring the lantern (P3);
+the five proposed blueprints (Seam Finder, Flare, Auto-Overdrive, Slab
+Bit, Rubble Chute) are built in milestone 6 with the rest of the Workshop
+(P4). Sound and performance stay open (P5).
+
 ## 2026-11-30 - Milestone 5 built: decisions made along the way
 
 The owner said "Start with Milestone 5". These choices were not in the

@@ -7,7 +7,7 @@ import {
   BONUS_TRIP_EVERY,
   BURN_SECONDS,
   BURN_SHARE,
-  CAVE_IN_BOUNTY,
+  CAVE_IN_BOUNTY_SHARE,
   CAVE_IN_MIN_TILES,
   BLAST_LIGHT_SCALE,
   BLAST_LIGHT_SECONDS,
@@ -20,10 +20,11 @@ import {
   FOSSIL_DUPLICATE_TILES,
   FOSSIL_DUST_TILES,
   FOSSIL_FIND_CHANCE,
-  SLAB_BOUNTY,
+  SLAB_BOUNTY_TILES,
   SLAB_LIT_SHARE,
   CHAIN_MAX_LINKS,
   CRACKLE_DAMAGE,
+  DOUBLE_CRIT_MULT,
   CRACK_SUPPORTS_REACH,
   CRACK_SUPPORTS_SHARE,
   DEEP_MAGNET_SECONDS,
@@ -702,10 +703,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       if (this.critChance > 0 && this.rng() < this.critChance) {
         crit = true;
         damage *= this.critMult;
-        // Double Crit: a crit rolls once more
+        // Double Crit: a crit rolls once more, and a second crit doubles the hit (not the multiplier
+        // again: squared, it made crit damage grow with the square of Heavy Head and ran away)
         if (this.extras.has('doubleCrit') && this.rng() < this.critChance) {
           twice = true;
-          damage *= this.critMult;
+          damage *= DOUBLE_CRIT_MULT;
         }
       }
       // sparks fly from where the pick actually landed
@@ -1047,7 +1049,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       return;
     }
     const quake = this.quakeTicks > 0 ? QUAKE_VALUE : 1;
-    let bounty = info.mass * CAVE_IN_BOUNTY * this.gravityBonus * chainBonus(info.chain) * quake;
+    let bounty = info.tiles * CAVE_IN_BOUNTY_SHARE * this.tileWorth(Math.floor(info.y / TILE)) * this.gravityBonus * chainBonus(info.chain) * quake;
     const jackpot = this.extras.has('jackpot') && this.rng() < JACKPOT_CHANCE;
     if (jackpot) bounty *= JACKPOT_MULT;
     this.pay(bounty);
@@ -1106,9 +1108,10 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   /** A slab gives way: cash, Plate Cores, a chest, and the way down opens. */
   private breakSlab(b: number): void {
     const def = SLAB_DEFS[b];
-    const cash = this.slabs.max[b] * SLAB_BOUNTY;
-    const cols = this.slabs.breakSlab(b);
     const top = slabTopRow(b);
+    // at today's market price, so it stays a few minutes of income however rich the mine is
+    const cash = SLAB_BOUNTY_TILES * this.tileWorth(top) * this.marketMult;
+    const cols = this.slabs.breakSlab(b);
     for (const c of cols) for (let r = top; r < top + SLAB_ROWS; r++) this.collapse.opened(c, r);
     // the rubble beside the breach may have lost its footing too
     for (let c = 0; c < this.world.cols; c++) this.collapse.opened(c, top - 1);

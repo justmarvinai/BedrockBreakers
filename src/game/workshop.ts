@@ -23,13 +23,13 @@ export interface BlueprintDef {
 export const PICK_TIER_MULT = 3;
 
 export const BLUEPRINTS: readonly BlueprintDef[] = [
-  { id: 'copperPick', cost: 2, requires: null, tier: 1 },
-  { id: 'ironPick', cost: 2, requires: 'copperPick', tier: 2 },
-  { id: 'bonePick', cost: 3, requires: 'ironPick', tier: 3 },
-  { id: 'crystalPick', cost: 3, requires: 'bonePick', tier: 4 },
-  { id: 'obsidianPick', cost: 4, requires: 'crystalPick', tier: 5 },
-  { id: 'runePick', cost: 4, requires: 'obsidianPick', tier: 6 },
-  { id: 'corePick', cost: 5, requires: 'runePick', tier: 7 },
+  { id: 'copperPick', cost: 3, requires: null, tier: 1 },
+  { id: 'ironPick', cost: 3, requires: 'copperPick', tier: 2 },
+  { id: 'bonePick', cost: 4, requires: 'ironPick', tier: 3 },
+  { id: 'crystalPick', cost: 4, requires: 'bonePick', tier: 4 },
+  { id: 'obsidianPick', cost: 5, requires: 'crystalPick', tier: 5 },
+  { id: 'runePick', cost: 5, requires: 'obsidianPick', tier: 6 },
+  { id: 'corePick', cost: 6, requires: 'runePick', tier: 7 },
 ];
 
 const BY_ID = new Map(BLUEPRINTS.map((b) => [b.id, b]));

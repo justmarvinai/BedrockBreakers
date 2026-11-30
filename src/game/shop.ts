@@ -20,6 +20,11 @@ import {
   STOCKPILE_MAX_LEVEL,
   STRESS_SENSE_MAX_LEVEL,
   SWING_MAX_LEVEL,
+  HEAVY_HEAD_MAX_LEVEL,
+  MARKET_MAX_LEVEL,
+  DIVIDEND_MAX_LEVEL,
+  ORE_VALUE_MAX_LEVEL,
+  valueLineCost,
   aftershockRadius,
   bitWidth,
   blastDamage,
@@ -219,13 +224,13 @@ function group(id: UpgradeGroup, rows: Row[]): UpgradeDef[] {
 
 const caveIn: Unlock = { kind: 'caveIn' };
 const ORE_LINES: [UpgradeId, number, number][] = [
-  ['valueTopsoil', 50, 0],
-  ['valueStone', 600, 100],
-  ['valueFossil', 7000, 200],
-  ['valueCrystal', 80000, 300],
-  ['valueMagma', 9e5, 400],
-  ['valueRuins', 1e7, 500],
-  ['valueCore', 1.2e8, 600],
+  ['valueTopsoil', valueLineCost(0), 0],
+  ['valueStone', valueLineCost(1), 100],
+  ['valueFossil', valueLineCost(2), 200],
+  ['valueCrystal', valueLineCost(3), 300],
+  ['valueMagma', valueLineCost(4), 400],
+  ['valueRuins', valueLineCost(5), 500],
+  ['valueCore', valueLineCost(6), 600],
 ];
 
 /**
@@ -240,7 +245,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     ['reach', 'reach', 40, REACH_MAX_LEVEL, start, pickReach, [at(10, 'fullSwing')]],
     ['swingSpeed', 'speed', 50, SWING_MAX_LEVEL, start, holdRate, [at(25, 'momentum')]],
     ['critChance', 'eye', 75, CRIT_MAX_LEVEL, depth(10), critChance, [at(25, 'crackle')]],
-    ['critDamage', 'hammer', 150, Infinity, after('critChance', 3), critMultiplier, [at(50, 'doubleCrit')]],
+    ['critDamage', 'hammer', 150, HEAVY_HEAD_MAX_LEVEL, after('critChance', 3), critMultiplier, [at(50, 'doubleCrit')]],
     ['splinter', 'splinter', 120, SPLINTER_MAX_LEVEL, depth(30), splinterChance, [at(25, 'chainSplinter')]],
     ['luck', 'clover', 150, LUCK_MAX_LEVEL, depth(20), luckChance, [at(50, 'triple')]],
   ]),
@@ -248,7 +253,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     ['winch', 'winch', 25, Infinity, firstSale, liftSpeed, [at(25, 'expressSale')]],
     ['cageSize', 'lift', 40, Infinity, firstSale, cageCapacity, [at(10, 'cageTier1'), at(25, 'cageTier2'), at(50, 'cageTier3')]],
     ['magnet', 'magnet', 60, MAGNET_MAX_LEVEL, firstSale, magnetTiles, [at(25, 'deepMagnet')]],
-    ['market', 'market', 250, Infinity, depth(40), marketMult, [at(50, 'bonusTrip')]],
+    ['market', 'market', 250, MARKET_MAX_LEVEL, depth(40), marketMult, [at(50, 'bonusTrip')]],
     ['quickHands', 'hands', 90, QUICK_HANDS_MAX_LEVEL, depth(15), quickHands, [at(25, 'instantUnload')]],
   ]),
   ...group('drills', [
@@ -273,7 +278,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   ...group('gravity', [
     ['collapsePower', 'collapse', 30, Infinity, caveIn, collapsePower, [at(25, 'splash')]],
     ['looseGround', 'rubble', 45, LOOSE_GROUND_MAX_LEVEL, caveIn, (l) => 1 - looseGround(l), [at(25, 'selfSweep')]],
-    ['dividend', 'dividend', 60, Infinity, caveIn, gravityDividend, [at(25, 'jackpot')]],
+    ['dividend', 'dividend', 60, DIVIDEND_MAX_LEVEL, caveIn, gravityDividend, [at(25, 'jackpot')]],
     ['aftershock', 'aftershock', 80, AFTERSHOCK_MAX_LEVEL, caveIn, aftershockRadius, [at(25, 'crackSupports')]],
     ['longEcho', 'echo', 70, LONG_ECHO_MAX_LEVEL, caveIn, chainWindow, [at(25, 'echoCharge')]],
     ['stressSense', 'stress', 50, STRESS_SENSE_MAX_LEVEL, caveIn, stressSense, [at(10, 'fallNumbers')]],
@@ -284,7 +289,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
       group: 'geology',
       icon: 'ore',
       baseCost,
-      maxLevel: Infinity,
+      maxLevel: ORE_VALUE_MAX_LEVEL,
       unlock: meters === 0 ? firstSale : depth(meters),
       stat: oreValueMult,
       milestones: [at(25, 'richVeins')],

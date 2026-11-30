@@ -6,7 +6,10 @@ import {
   holdRate,
   liftSpeed,
   magnetTiles,
+  ORE_BASE_VALUE,
+  ORE_VALUE_PER_BIOME,
   oreTileValue,
+  oreValue,
   pickPower,
   pickReach,
   upgradeCost,
@@ -107,11 +110,13 @@ describe('balance curves', () => {
   });
 
 
-  it('ore is worth more in deeper biomes, flags keep pace with tile HP', () => {
+  it('ore is worth more in deeper biomes, and flags keep pace with the ore', () => {
     expect(oreTileValue(36, 1, 150)).toBe(36);
-    expect(oreTileValue(36, 1, 250)).toBe(36 * 12);
+    expect(oreTileValue(36, 1, 250)).toBe(36 * ORE_VALUE_PER_BIOME);
     expect(oreTileValue(3, 0, 50)).toBe(3);
-    expect(flagReward(100)).toBe(10 * flagReward(0));
+    expect(oreValue(2, false)).toBeCloseTo(ORE_BASE_VALUE * ORE_VALUE_PER_BIOME ** 2, 6);
+    expect(oreValue(2, true)).toBeCloseTo(oreValue(2, false) * 5, 6);
+    expect(flagReward(100)).toBe(ORE_VALUE_PER_BIOME * flagReward(0));
   });
 });
 

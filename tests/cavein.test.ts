@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_HZ, TILE } from '../src/config';
 import {
-  CAVE_IN_BOUNTY,
+  CAVE_IN_BOUNTY_SHARE,
+  ORE_BASE_VALUE,
   CAVE_IN_MIN_TILES,
   CHAIN_MAX_LINKS,
   FALL_ROWS_MAX,
@@ -183,8 +184,8 @@ describe('cave-in', () => {
     if (caveIn?.type !== 'cavein') throw new Error('no cave-in');
     expect(caveIn.magnitude).toBeCloseTo(magnitude(caveIn.mass), 6);
     expect(caveIn.magnitude).toBeGreaterThan(3);
-    // it pays on the spot for the rock it brings down, with the Gravity Dividend on top
-    expect(caveIn.bounty).toBeCloseTo(caveIn.mass * CAVE_IN_BOUNTY * 1.25, 6);
+    // it pays on the spot for the rock it brings down (a share of a coal tile per tile), with the Gravity Dividend on top
+    expect(caveIn.bounty).toBeCloseTo(caveIn.tiles * CAVE_IN_BOUNTY_SHARE * ORE_BASE_VALUE * 1.25, 6);
     expect(sim.cash).toBeCloseTo(caveIn.bounty, 6);
     expect(sim.earned).toBeCloseTo(caveIn.bounty, 6);
     expect(sim.collapse.bodies.count).toBe(BLOCK_COLS * CUT);
@@ -278,7 +279,7 @@ describe('cave-in', () => {
     expect(second).toMatchObject({ chain: 1, big: true });
     if (first?.type !== 'cavein' || second?.type !== 'cavein') throw new Error('no cave-in');
     // the same amount of rock pays 20 % more as the second link of a chain
-    expect(second.bounty / second.mass).toBeCloseTo((first.bounty / first.mass) * 1.2, 6);
+    expect(second.bounty / second.tiles).toBeCloseTo((first.bounty / first.tiles) * 1.2, 6);
     expect(sim.stats.bestChain).toBe(2);
     settle(sim);
     run(sim, window + 5);

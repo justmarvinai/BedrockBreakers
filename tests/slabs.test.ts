@@ -5,7 +5,7 @@ import {
   CACHE_CASH,
   FIND_RARITY_WEIGHTS,
   GEODE_GEMS,
-  SLAB_BOUNTY,
+  SLAB_BOUNTY_TILES,
   SLAB_POOL_TILES,
   SLAB_REGROW_AFTER,
   oreTileValue,
@@ -133,7 +133,8 @@ describe('slabs', () => {
     sim.slabs.hp[0] = 0.5;
     const events = click(sim, 11, 97);
     const brk = events.find((e) => e.type === 'slabBreak');
-    expect(brk).toMatchObject({ biome: 0, cores: 3, cash: sim.slabs.max[0] * SLAB_BOUNTY, cols: [10, 11, 12, 13] });
+    // the payout: so many tiles' worth of the biome's common ore (coal, no value line yet)
+    expect(brk).toMatchObject({ biome: 0, cores: 3, cash: SLAB_BOUNTY_TILES * oreDef(oresOfBiome(0)[0]).value, cols: [10, 11, 12, 13] });
     const chest = events.find((e) => e.type === 'find');
     expect(chest).toMatchObject({ kind: Find.Cache });
     if (chest?.type !== 'find') throw new Error('no chest');
@@ -290,7 +291,7 @@ describe('workshop', () => {
   it('builds the pick tiers in order with Plate Cores, each tripling the pick', () => {
     const sim = new Sim(1);
     const base = sim.power;
-    sim.cores = 2;
+    sim.cores = BLUEPRINTS[0].cost;
     let ev = run(sim, 1, { ...idle, blueprint: 'ironPick' });
     expect(ev.some((e) => e.type === 'denied')).toBe(true);
     ev = run(sim, 1, { ...idle, blueprint: 'copperPick' });
