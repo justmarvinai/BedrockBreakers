@@ -1,6 +1,6 @@
 import { WORLD_COLS, WORLD_ROWS } from '../config';
 import { tileHp } from './balance';
-import { Tile, tileDef, type TileId } from './tiles';
+import { LOOSE, Tile, tileDef, type TileId } from './tiles';
 import { generateTile } from './worldgen';
 
 export interface DamageResult {
@@ -13,6 +13,8 @@ export interface DamageResult {
 }
 
 const NO_HIT: DamageResult = { hit: false, broken: false, tile: Tile.Air };
+/** The change list stops growing here; whoever reads it then rebuilds from scratch. */
+const MAX_CHANGES = 20000;
 
 /**
  * The shaft: a cols x rows grid of tiles. Row 0 is the grass surface, each
@@ -25,6 +27,16 @@ export class World {
   /** Deepest row with at least one dug cell, or -1 when nothing is dug. */
   deepestDug = -1;
   tilesBroken = 0;
+  /** Goes up whenever a tile changes; lets caches know they are stale. */
+  version = 0;
+  /**
+   * Cells (row * cols + col) whose tile changed. A view empties the list
+   * when it has redrawn them. `changesLost` means it overflowed.
+   */
+  readonly changes: number[] = [];
+  changesLost = false;
+  /** Factor on the HP of loose tiles (the Loose Ground upgrade). */
+  looseScale = 1;
 
   constructor(
     readonly seed: number,
@@ -72,10 +84,16 @@ export class World {
     );
   }
 
+  /** Full HP a tile has at a row. */
+  hpOf(tile: TileId, row: number): number {
+    if (tile === Tile.Air) return 0;
+    const def = tileDef(tile);
+    return tileHp(def.hp * (def.loose ? this.looseScale : 1), row);
+  }
+
   /** Full HP of the tile at a cell (0 for open space). */
   maxHpAt(col: number, row: number): number {
-    const t = this.tileAt(col, row);
-    return t === Tile.Air ? 0 : tileHp(tileDef(t).hp, row);
+    return this.hpOf(this.tileAt(col, row), row);
   }
 
   hpAt(col: number, row: number): number {
@@ -91,6 +109,12 @@ export class World {
     return Math.min(4, 1 + Math.floor(lost * 4 - 1e-9));
   }
 
+  private touched(i: number): void {
+    this.version++;
+    if (this.changes.length < MAX_CHANGES) this.changes.push(i);
+    else this.changesLost = true;
+  }
+
   /** Applies damage to a cell. Ignores open space and unbreakable tiles. */
   damage(col: number, row: number, amount: number): DamageResult {
     if (!this.inBounds(col, row) || amount <= 0) return NO_HIT;
@@ -103,10 +127,96 @@ export class World {
     this.tiles[i] = Tile.Air;
     this.tilesBroken++;
     if (row > this.deepestDug) this.deepestDug = row;
+    this.touched(i);
     return { hit: true, broken: true, tile };
   }
 
-  /** Which cells are open, one bit per cell, row-major (for saving). */
+  /**
+   * Puts a tile into a cell at full HP, or empties it with Tile.Air. This is
+   * how rock leaves a cell to fall and how rubble arrives; it is not digging,
+   * so it does not count as a broken tile or as depth reached.
+   */
+  setTile(col: number, row: number, tile: TileId): void {
+    if (!this.inBounds(col, row)) return;
+    const i = row * this.cols + col;
+    if (this.tiles[i] === tile) return;
+    this.tiles[i] = tile;
+    this.hp[i] = this.hpOf(tile, row);
+    this.touched(i);
+  }
+
+  /** Changes the HP factor of loose tiles; rubble that already lies around keeps the share of HP it has left. */
+  setLooseScale(scale: number): void {
+    if (scale === this.looseScale) return;
+    const old = this.looseScale;
+    const n = Math.min(this.rows, this.deepestDug + 2) * this.cols;
+    for (let i = 0; i < n; i++) {
+      const tile = this.tiles[i];
+      if (!LOOSE[tile]) continue;
+      const row = Math.floor(i / this.cols);
+      const hp = tileDef(tile).hp;
+      // tile HP is rounded, so the new value is worked out again rather than multiplied
+      this.hp[i] = (this.hp[i] / tileHp(hp * old, row)) * tileHp(hp * scale, row);
+    }
+    this.looseScale = scale;
+  }
+
+  /**
+   * The grid down to just below the deepest dug row, run-length encoded as
+   * (count, tile) byte pairs. Everything below that is still as generated.
+   */
+  encodeGrid(): { rows: number; data: Uint8Array } {
+    const rows = Math.min(this.rows, this.deepestDug + 2);
+    const n = rows * this.cols;
+    const out: number[] = [];
+    let i = 0;
+    while (i < n) {
+      const t = this.tiles[i];
+      let run = 1;
+      while (i + run < n && run < 255 && this.tiles[i + run] === t) run++;
+      out.push(run, t);
+      i += run;
+    }
+    return { rows, data: Uint8Array.from(out) };
+  }
+
+  /**
+   * Restores the top `rows` rows from `encodeGrid` data. All tiles are at
+   * full HP afterwards. Returns false when the data does not fit this world
+   * or names a tile this version does not know.
+   */
+  decodeGrid(rows: number, data: Uint8Array): boolean {
+    if (!Number.isInteger(rows) || rows < 0 || rows > this.rows || data.length % 2 !== 0) return false;
+    const n = rows * this.cols;
+    const tiles = new Uint8Array(n);
+    let i = 0;
+    for (let k = 0; k < data.length; k += 2) {
+      const run = data[k];
+      const t = data[k + 1];
+      if (run === 0 || i + run > n || t === Tile.Wall) return false;
+      try {
+        tileDef(t);
+      } catch {
+        return false;
+      }
+      tiles.fill(t, i, i + run);
+      i += run;
+    }
+    if (i !== n) return false;
+    this.tiles.set(tiles);
+    let deepest = -1;
+    for (let j = 0; j < n; j++) {
+      const row = Math.floor(j / this.cols);
+      this.hp[j] = this.hpOf(tiles[j], row);
+      if (tiles[j] === Tile.Air) deepest = row;
+    }
+    this.deepestDug = Math.max(deepest, rows - 2);
+    this.version++;
+    this.changesLost = true;
+    return true;
+  }
+
+  /** Which cells are open, one bit per cell, row-major (the version 1 save format). */
   dugBits(): Uint8Array {
     const n = this.cols * this.rows;
     const bits = new Uint8Array(Math.ceil(n / 8));
@@ -128,6 +238,8 @@ export class World {
       const row = Math.floor(i / this.cols);
       if (row > this.deepestDug) this.deepestDug = row;
     }
+    this.version++;
+    this.changesLost = true;
     return true;
   }
 }

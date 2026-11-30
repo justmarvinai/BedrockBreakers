@@ -42,9 +42,28 @@ const EN = {
   'hint.shaft': 'Dig out the middle of the shaft so the lift can follow you down',
   'flag.reached': 'Depth flag reached   +{0}',
 
+  // cave-ins
+  'cavein.magnitude': 'MAGNITUDE {0}',
+  'cavein.tiles': '+{0}   {1} tiles came down',
+  'cavein.chain': 'CHAIN x{0}   +{1}   {2} tiles',
+  'cavein.preview': '{0} tiles will fall',
+  'quake.title': 'QUAKE!',
+  'quake.sub': 'Ore is worth double while it lasts',
+  'quake.left': 'QUAKE {0}s',
+  'chain.open': 'CHAIN: the next one is x{0}',
+  'seismo.tip': 'Seismograph: every cave-in fills it. When it is full the mine quakes: ore is worth double and the rock cracks by itself.',
+  'stress.hint': 'Hold Shift to see what holds the rock up',
+  'stress.on': 'Stress view: red tiles are keystones, yellow rock hangs on one',
+  'tutorial.step': '{0}/4',
+  'tutorial.1': 'Rock needs something to stand on. Dig along the pale sand seam, from your shaft toward a wall.',
+  'tutorial.2': 'Keep going. When a single tile is all that holds the rock above, it lights up.',
+  'tutorial.3': 'That is a keystone. Break it and everything in the outline comes down.',
+  'tutorial.4': 'Cave-in! Fallen rock is rubble: soft, with its ore still inside. A longer drop shatters more of it into loot.',
+
   // dock
   'tab.shop': 'Shop',
   'tab.display': 'Display',
+  'tab.journal': 'Journal',
 
   // shop
   'shop.level': 'Lv {0}',
@@ -58,6 +77,10 @@ const EN = {
   'shop.amount': '{0}  ({1})',
   'unlock.firstSale': 'Sell your first ore',
   'unlock.depth': 'Reach {0} m',
+  'unlock.caveIn': 'Cause a cave-in',
+  'shop.page.mine': 'Mine',
+  'shop.page.gravity': 'Gravity',
+  'shop.page.gravity.tip': 'Everything that makes cave-ins pay.',
 
   'upgrade.pickPower.name': 'Pick Power',
   'upgrade.pickPower.blurb': 'More damage per hit',
@@ -84,6 +107,45 @@ const EN = {
   'upgrade.valueStone.name': 'Stone Ore',
   'upgrade.valueStone.blurb': 'Iron, silver sell higher',
   'upgrade.valueStone.effect': 'x{0} value',
+
+  'upgrade.collapsePower.name': 'Collapse Power',
+  'upgrade.collapsePower.blurb': 'Falling rock hits harder',
+  'upgrade.collapsePower.effect': '{0} impact per row',
+  'upgrade.looseGround.name': 'Loose Ground',
+  'upgrade.looseGround.blurb': 'Rubble is softer',
+  'upgrade.looseGround.effect': 'rubble {0}% softer',
+  'upgrade.dividend.name': 'Dividend',
+  'upgrade.dividend.blurb': 'Cave-in ore pays more',
+  'upgrade.dividend.effect': '+{0}% value',
+  'upgrade.aftershock.name': 'Aftershock',
+  'upgrade.aftershock.blurb': 'Impacts reach wider',
+  'upgrade.aftershock.effect': '{0} tiles around',
+  'upgrade.aftershock.effect0': 'one tile',
+  'upgrade.longEcho.name': 'Long Echo',
+  'upgrade.longEcho.blurb': 'More time to chain',
+  'upgrade.longEcho.effect': '{0} s to chain',
+  'upgrade.stressSense.name': 'Stress Sense',
+  'upgrade.stressSense.blurb': 'Keystones light up',
+  'upgrade.stressSense.effect': 'within {0} tiles',
+  'upgrade.stressSense.effect0': 'off',
+
+  // journal tab
+  'journal.records': 'Cave-in records',
+  'journal.caveIns': 'Cave-ins',
+  'journal.biggest': 'Strongest',
+  'journal.magnitude': 'magnitude {0}',
+  'journal.most': 'Largest',
+  'journal.tiles': '{0} tiles',
+  'journal.chain': 'Longest chain',
+  'journal.links': 'x{0}',
+  'journal.fallen': 'Rock brought down',
+  'journal.shattered': 'Shattered into loot',
+  'journal.quakes': 'Quakes',
+  'journal.mine': 'The mine',
+  'journal.depth': 'Depth',
+  'journal.dug': 'Tiles broken',
+  'journal.earned': 'Earned in all',
+  'journal.none': 'Nothing has come down yet. Cut the ground out from under a block of rock.',
 
   // display tab
   'display.quality': 'Graphics quality',
@@ -177,7 +239,15 @@ export function upgradeEffect(id: UpgradeId, level: number): string {
     case 'pickPower':
       return t('upgrade.pickPower.effect', formatNumber(v));
     case 'reach':
-      return level <= 0 ? t('upgrade.reach.effect0') : t('upgrade.reach.effect', v.toFixed(1));
+    case 'aftershock':
+      return level <= 0 ? lookup(`upgrade.${id}.effect0`) : lookup(`upgrade.${id}.effect`, v.toFixed(1));
+    case 'stressSense':
+      return level <= 0 ? t('upgrade.stressSense.effect0') : t('upgrade.stressSense.effect', v);
+    case 'collapsePower':
+      return t('upgrade.collapsePower.effect', formatNumber(v));
+    case 'looseGround':
+    case 'dividend':
+      return lookup(`upgrade.${id}.effect`, Math.round(v * 100));
     case 'cageSize':
       return t('upgrade.cageSize.effect', v);
     case 'valueTopsoil':
@@ -192,5 +262,6 @@ export function upgradeEffect(id: UpgradeId, level: number): string {
 export function unlockText(u: Unlock): string {
   if (u.kind === 'firstSale') return t('unlock.firstSale');
   if (u.kind === 'depth') return t('unlock.depth', u.meters);
+  if (u.kind === 'caveIn') return t('unlock.caveIn');
   return '';
 }

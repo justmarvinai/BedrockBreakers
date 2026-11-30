@@ -4,6 +4,7 @@
  * registers them all in the atlas. See ART_GUIDE.md section 4.
  */
 import type { AtlasBuilder } from './atlas';
+import { Mat, material, sample, type MatId } from './materials';
 import { bayer, ihash, rnd } from './noise';
 import { gemSprite, type OreLook } from './ore';
 import { Pix, grid } from './pix';
@@ -458,6 +459,94 @@ function dot(color: Color): Pix {
   return p;
 }
 
+// ------------------------------------------------------- cave-in pieces
+
+/** A square of back wall: covers the place a falling tile came from until the terrain is redrawn. */
+function hole(mat: MatId): Pix {
+  const p = new Pix(16, 16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      material(mat, 400 + x, 300 + y, 7, true);
+      p.set(x, y, sample.color, sample.height);
+    }
+  }
+  return p;
+}
+
+/** A loose block of a material: stands in for falling rock whose real picture is not available. */
+function block(mat: MatId): Pix {
+  const p = new Pix(16, 16);
+  for (let y = 1; y < 15; y++) {
+    for (let x = 1; x < 15; x++) {
+      material(mat, 200 + x, 500 + y, 7, false);
+      const rim = x === 1 || y === 1 || x === 14 || y === 14;
+      p.set(x, y, sample.color, rim ? sample.height * 0.5 : sample.height);
+    }
+  }
+  p.occluder = true;
+  return p.outline(mat === Mat.Rock ? RAMPS.rock[0] : RAMPS.soil[0]);
+}
+
+/** How many different streak patterns there are, side by side in the `streak` sprite. */
+export const STREAK_VARIANTS = 4;
+
+/**
+ * The blur above a falling tile: a few strands of dust, dense at the bottom
+ * and gone at the top. Several patterns side by side, so neighboring columns
+ * do not show the same comb.
+ */
+function streak(): Pix {
+  const p = new Pix(16 * STREAK_VARIANTS, 24);
+  for (let v = 0; v < STREAK_VARIANTS; v++) {
+    for (let x = 0; x < 16; x++) {
+      // each strand has its own length; about half the columns carry one
+      const r = rnd(x, v, 91);
+      if (r < 0.45) continue;
+      const length = Math.round(5 + rnd(x, v, 92) * 19);
+      for (let y = 24 - length; y < 24; y++) {
+        const t = (y - (24 - length)) / length; // 0 at the tip, 1 at the tile
+        if (bayer(x, y) < t * 1.15) p.set(v * 16 + x, y, 0xffffff, 0.5);
+      }
+    }
+  }
+  return p;
+}
+
+/** Marks a keystone: the one tile that holds a block up. */
+function keystone(): Pix {
+  const p = new Pix(9, 9);
+  for (let i = 0; i < 4; i++) {
+    p.set(4 - i, i, 0xffd66b, 0.5, 1);
+    p.set(4 + i, i, 0xffd66b, 0.5, 1);
+    p.set(4 - i, 8 - i, 0xffa93a, 0.5, 1);
+    p.set(4 + i, 8 - i, 0xffa93a, 0.5, 1);
+  }
+  p.set(4, 4, 0xfff7d6, 0.5, 1);
+  return p.padded(1).outline(OUTLINE, true);
+}
+
+/** Tutorial pointer: a fat arrow. dir: 0 right, 1 left, 2 down. */
+function pointer(dir: number): Pix {
+  const base = new Pix(11, 9);
+  for (let y = 0; y < 9; y++) {
+    const half = 4 - Math.abs(y - 4);
+    // shaft, then a head that widens to the tip
+    if (y >= 3 && y <= 5) base.rect(0, y, 6, 1, y === 3 ? 0xfff0a8 : 0xffd66b, 0.5, 0.6);
+    base.rect(6, y, half + 1, 1, y < 4 ? 0xfff0a8 : y === 4 ? 0xffd66b : 0xffa93a, 0.5, 0.6);
+  }
+  const p = dir === 2 ? new Pix(9, 11) : new Pix(11, 9);
+  for (let y = 0; y < base.h; y++) {
+    for (let x = 0; x < base.w; x++) {
+      if (!base.has(x, y)) continue;
+      const c = base.get(x, y);
+      if (dir === 0) p.set(x, y, c, 0.5, 0.6);
+      else if (dir === 1) p.set(10 - x, y, c, 0.5, 0.6);
+      else p.set(y, x, c, 0.5, 0.6);
+    }
+  }
+  return p.padded(1).outline(OUTLINE);
+}
+
 /**
  * Registers every world sprite. `ores` are the looks of the ores that exist
  * (index = ore id; entry 0 is "no ore" and is skipped).
@@ -484,6 +573,15 @@ export function buildSprites(atlas: AtlasBuilder, ores: readonly OreLook[]): voi
   atlas.add('flag', flag());
   atlas.add('arrow_up', arrow(true));
   atlas.add('arrow_down', arrow(false));
+  atlas.add('hole_soil', hole(Mat.Soil));
+  atlas.add('hole_rock', hole(Mat.Rock));
+  atlas.add('block_soil', block(Mat.Soil));
+  atlas.add('block_rock', block(Mat.Rock));
+  atlas.add('streak', streak());
+  atlas.add('keystone', keystone());
+  atlas.add('point_right', pointer(0));
+  atlas.add('point_left', pointer(1));
+  atlas.add('point_down', pointer(2));
   for (const look of ores) {
     if (look.id === 0) continue;
     for (let v = 0; v < GEM_VARIANTS; v++) atlas.add(`gem_${look.id}_${v}`, gemSprite(look, v));

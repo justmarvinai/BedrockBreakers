@@ -176,6 +176,84 @@ const ICONS: Record<string, (p: Pix) => void> = {
     p.disc(10.5, 11.5, 2.2, 0x2b2f42);
     p.rect(10, 10, 1, 1, 0x9fb0d2);
   },
+  // ---- gravity lines
+  collapse(p) {
+    // a block coming down, speed lines above it, the ground below
+    for (const x of [4, 7, 10]) p.rect(x, 1, 1, x === 7 ? 4 : 3, 0x9aa3c0);
+    p.rect(3, 5, 9, 6, steel[4]);
+    p.rect(3, 5, 9, 1, steel[5]);
+    p.rect(3, 10, 9, 1, steel[2]);
+    p.rect(11, 6, 1, 4, steel[3]);
+    p.rect(1, 13, 13, 2, wood[3]);
+    p.rect(1, 13, 13, 1, wood[5]);
+    p.set(2, 12, 0xffd66b);
+    p.set(13, 12, 0xffd66b);
+  },
+  rubble(p) {
+    // a heap of loose stones
+    p.disc(4.5, 11.5, 2.6, steel[3]);
+    p.disc(10.5, 11.5, 3, steel[4]);
+    p.disc(7.5, 7.5, 2.8, steel[5]);
+    p.disc(6.8, 6.8, 1.2, 0xe6ecee);
+    p.disc(12.5, 7.5, 1.6, steel[3]);
+    p.rect(2, 13, 12, 1, steel[2]);
+  },
+  dividend(p) {
+    // a coin dropping out of a cracked block
+    p.rect(2, 1, 12, 6, steel[4]);
+    p.rect(2, 1, 12, 1, steel[5]);
+    p.line(7, 1, 6, 4, steel[1], 1);
+    p.line(6, 4, 8, 6, steel[1], 1);
+    p.disc(7.5, 11.5, 3.4, 0xc89a48);
+    p.disc(7.5, 11.5, 2.4, 0xffd66b);
+    p.rect(7, 10, 1, 4, 0xc89a48);
+    p.set(6, 10, 0xfff0a8);
+  },
+  aftershock(p) {
+    // rings spreading from a point of impact
+    p.ring(7.5, 7.5, 5.4, 6.4, 0xffa93a);
+    p.ring(7.5, 7.5, 2.8, 3.8, 0xffd66b);
+    p.disc(7.5, 7.5, 1.2, 0xfff7d6);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) if ((x + y) % 5 === 0) p.clear(x, y);
+  },
+  echo(p) {
+    // one hit, then its echoes: three falling chevrons, fading
+    const tones = [0xffd66b, 0xc89a48, 0x8a6a3a];
+    tones.forEach((c, i) => {
+      const y = 2 + i * 4;
+      p.line(3, y, 7, y + 3, c, 2);
+      p.line(8, y + 3, 12, y, c, 2);
+    });
+  },
+  stress(p) {
+    // an eye on the keystone
+    p.ring(7.5, 7.5, 5.2, 6.2, 0x6fe3ff);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (Math.abs(y - 7.5) > 3.6 - Math.abs(x - 7.5) * 0.1 && p.has(x, y)) p.clear(x, y);
+    p.line(1, 7, 4, 4, 0x6fe3ff, 1);
+    p.line(4, 4, 11, 4, 0x6fe3ff, 1);
+    p.line(11, 4, 14, 7, 0x6fe3ff, 1);
+    p.line(1, 8, 4, 11, 0x6fe3ff, 1);
+    p.line(4, 11, 11, 11, 0x6fe3ff, 1);
+    p.line(11, 11, 14, 8, 0x6fe3ff, 1);
+    for (let i = 0; i < 3; i++) {
+      p.rect(7 - i, 5 + i, 1 + i * 2 + 1, 1, 0xffd66b);
+      p.rect(7 - i, 10 - i, 1 + i * 2 + 1, 1, 0xffa93a);
+    }
+    p.rect(5, 7, 6, 2, 0xffd66b);
+  },
+  journal(p) {
+    p.rect(3, 2, 10, 12, 0x7a3b2e);
+    p.rect(4, 2, 9, 11, 0xb5503c);
+    p.rect(3, 2, 2, 12, 0x5a2a24);
+    p.rect(6, 5, 5, 1, 0xffd66b);
+    p.rect(6, 7, 5, 1, 0xe8b860);
+    p.rect(4, 13, 9, 1, 0xf2eee2);
+  },
+  quake(p) {
+    // a seismograph trace
+    const ys = [8, 8, 7, 9, 5, 12, 2, 13, 4, 11, 7, 9, 8, 8];
+    for (let x = 0; x < ys.length - 1; x++) p.line(x + 1, ys[x], x + 2, ys[x + 1], 0xff6b5e, 1);
+  },
   mute(p) {
     p.rect(2, 6, 3, 4, steel[3]);
     for (let i = 0; i < 4; i++) p.rect(5 + i, 5 - i, 1, 6 + i * 2, steel[2]);

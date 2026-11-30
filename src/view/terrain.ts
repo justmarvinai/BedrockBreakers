@@ -18,6 +18,8 @@ interface Chunk {
   aux: WebGLTexture;
   /** Which tile rows of the chunk have been baked. */
   baked: boolean[];
+  /** Goes up every time a row is baked: tells whether a picture taken from it is still there. */
+  stamp: number[];
   lastUsed: number;
 }
 
@@ -63,6 +65,14 @@ export class TerrainView {
   /** Texture-space pixel columns that are kept baked (what the view can show). */
   private x0 = 0;
   private x1 = CHUNK_W;
+  private stamps = 0;
+  /**
+   * Rows whose pixels are out of date on purpose. While rock falls, the old
+   * pixels are what the falling pieces are drawn from (see view/debris.ts),
+   * so these rows are re-baked a few per frame, bottom row first, once
+   * nothing needs their old picture any more.
+   */
+  private readonly stale = new Set<number>();
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -81,6 +91,7 @@ export class TerrainView {
         color: createTexture(gl, 'rgba8', CHUNK_W, CHUNK_H, false, empty),
         aux: createTexture(gl, 'rgba8', CHUNK_W, CHUNK_H, false, empty),
         baked: new Array<boolean>(CHUNK_ROWS).fill(false),
+        stamp: new Array<number>(CHUNK_ROWS).fill(0),
         lastUsed: this.frameNo,
       };
       this.chunks.set(index, c);
@@ -110,15 +121,19 @@ export class TerrainView {
   private bakeStrip(c: Chunk, strip: number): void {
     this.upload(c, this.x0, strip * TILE, this.x1 - this.x0, TILE);
     c.baked[strip] = true;
+    c.stamp[strip] = ++this.stamps;
+    this.stale.delete(c.index * CHUNK_ROWS + strip);
     this.stripsBaked++;
   }
 
   /**
    * Ensures everything between two world rows is baked. Rows inside
    * [row0, row1] are done immediately; up to `budget` strips of the rows
-   * below are prepared ahead so scrolling never waits.
+   * below are prepared ahead so scrolling never waits. Stale rows are
+   * refreshed `staleBudget` per call, lowest first, and never past a row
+   * that `locked` says is still needed as it is.
    */
-  prepare(row0: number, row1: number, budget: number): void {
+  prepare(row0: number, row1: number, budget: number, locked?: (row: number) => boolean, staleBudget = 2): void {
     this.frameNo++;
     const first = Math.floor(row0 / CHUNK_ROWS);
     const last = Math.floor(row1 / CHUNK_ROWS);
@@ -138,6 +153,26 @@ export class TerrainView {
         if (!c.baked[s]) {
           this.bakeStrip(c, s);
           budget--;
+        }
+      }
+    }
+    if (this.stale.size > 0) {
+      const rows = [...this.stale].sort((a, b) => b - a);
+      for (const row of rows) {
+        // strictly bottom-up: what lies in a lower row may still be drawn from the rows above it
+        if (locked?.(row)) break;
+        const index = Math.floor(row / CHUNK_ROWS);
+        const c = this.chunks.get(index);
+        const strip = row - index * CHUNK_ROWS;
+        if (!c || !c.baked[strip]) {
+          this.stale.delete(row);
+        } else if (row < row0 - 1 || row > row1 + 1) {
+          // out of sight: forget it, it is baked fresh when it scrolls back in
+          c.baked[strip] = false;
+          this.stale.delete(row);
+        } else {
+          if (staleBudget-- <= 0) break;
+          this.bakeStrip(c, strip);
         }
       }
     }
@@ -169,7 +204,8 @@ export class TerrainView {
       const s0 = Math.floor((top - i * CHUNK_H) / TILE);
       const s1 = Math.floor((bottom - 1 - i * CHUNK_H) / TILE);
       for (let s = s0; s <= s1; s++) {
-        if (!c.baked[s]) continue;
+        // a stale row is redrawn as a whole soon; touching it now would spoil the picture it still holds
+        if (!c.baked[s] || this.stale.has(i * CHUNK_ROWS + s)) continue;
         const yy = Math.max(top, i * CHUNK_H + s * TILE) - i * CHUNK_H;
         const hh = Math.min(bottom, i * CHUNK_H + (s + 1) * TILE) - i * CHUNK_H - yy;
         this.upload(c, x0, yy, xw, hh);
@@ -177,8 +213,50 @@ export class TerrainView {
     }
   }
 
+  /** Marks a row, and the rows whose edges depend on it, for a deferred re-bake. */
+  markStale(row: number): void {
+    for (let r = row - 1; r <= row + 1; r++) {
+      const index = Math.floor(r / CHUNK_ROWS);
+      const c = this.chunks.get(index);
+      if (c && c.baked[r - index * CHUNK_ROWS]) this.stale.add(r);
+    }
+  }
+
+  isStale(row: number): boolean {
+    return this.stale.has(row);
+  }
+
+  /** Identifies the current picture of a row (0 = it has none). */
+  stampOf(row: number): number {
+    const index = Math.floor(row / CHUNK_ROWS);
+    const c = this.chunks.get(index);
+    const strip = row - index * CHUNK_ROWS;
+    return c && c.baked[strip] ? c.stamp[strip] : 0;
+  }
+
+  /**
+   * Draws the baked pixels of tile (col, row) with their top-left corner at
+   * world pixel (x, y): rock on the move looks exactly like it did in the
+   * wall. `stamp` is what `stampOf(row)` returned when the piece came loose;
+   * returns false if that picture is gone (the row was re-baked, or is not
+   * on a texture). Call inside the world pass.
+   */
+  blit(frame: Frame, col: number, row: number, stamp: number, x: number, y: number, flash = 0): boolean {
+    const index = Math.floor(row / CHUNK_ROWS);
+    const c = this.chunks.get(index);
+    const strip = row - index * CHUNK_ROWS;
+    const sx = (col + OUTER_COLS) * TILE;
+    if (!c || stamp === 0 || !c.baked[strip] || c.stamp[strip] !== stamp || sx < this.x0 || sx + TILE > this.x1) return false;
+    c.lastUsed = this.frameNo;
+    frame.useTextures(c.color, c.aux, CHUNK_W, CHUNK_H);
+    const sy = strip * TILE;
+    frame.batch.quad(x - frame.originX, y - frame.originY, TILE, TILE, sx, sy, sx + TILE, sy + TILE, 1, 1, 1, 1, flash, 1, 1, 0);
+    return true;
+  }
+
   /** Forgets everything (new world, context restored). */
   reset(): void {
+    this.stale.clear();
     for (const c of this.chunks.values()) {
       this.gl.deleteTexture(c.color);
       this.gl.deleteTexture(c.aux);

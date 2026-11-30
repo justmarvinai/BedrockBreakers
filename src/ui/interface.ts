@@ -1,10 +1,10 @@
 import { COLORS, RAMPS, type Color } from '../art/ramps';
-import { BIOME_COUNT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
+import { BIOME_COUNT, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
-import { formatCash } from '../game/format';
-import { UPGRADES, type UpgradeId } from '../game/shop';
+import { formatCash, formatNumber } from '../game/format';
+import { UPGRADES, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import type { UICanvas } from './canvas';
 import type { Rect } from './layout';
@@ -31,7 +31,11 @@ const PULSE_TICKS = 14;
  * every rendered frame.
  */
 export class Interface {
-  tab: 'shop' | 'display' = 'shop';
+  tab: 'shop' | 'display' | 'journal' = 'shop';
+  /** Which page of the shop is open. */
+  page: UpgradeGroup = 'mine';
+  /** Has the player looked at the Gravity page since it unlocked? (It gets a mark until then.) */
+  private gravitySeen = false;
   private cmds: Cmd[] = [];
   private pressedId = '';
   private heldTicks = 0;
@@ -156,7 +160,8 @@ export class Interface {
     const depth = s.depth;
     const reached = biomeIndexForRow(Math.max(0, s.world.deepestDug));
     const top = 46;
-    const bottom = rail.h - 14;
+    const SEISMO_H = 66;
+    const bottom = rail.h - 14 - SEISMO_H;
     const trackH = bottom - top;
     const cx = rail.x + Math.floor(rail.w / 2);
     this.push((c) => {
@@ -180,6 +185,40 @@ export class Interface {
       const i = Math.min(BIOME_COUNT - 1, Math.max(0, Math.floor(((input.y - top) / trackH) * BIOME_COUNT)));
       this.tip = t('biome.range', biomeName(BIOMES[i].id), i * 100, (i + 1) * 100);
     }
+    this.seismograph(rail.x + 4, rail.h - SEISMO_H - 4, rail.w - 8, SEISMO_H);
+  }
+
+  /** The seismograph: a needle trace of how hard the ground shakes, and the charge toward a quake. */
+  private seismograph(x: number, y: number, w: number, h: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const quaking = sim.quaking;
+    const charge = Math.min(1, sim.seismo);
+    const trace = s.trace;
+    const head = s.traceHead;
+    const blink = quaking && (s.ticks >> 3) % 2 === 0;
+    if (this.input.over(x, y, w, h)) this.tip = t('seismo.tip');
+    this.rects.set('seismo', { x, y, w, h });
+    this.push((c) => {
+      c.sprite('icon_quake', x + Math.floor(w / 2) - 8, y, quaking ? COLORS.white : charge > 0 ? COLORS.white : COLORS.muted, 1, blink ? 1 : 0);
+      // paper with the trace: newest sample on the right
+      const py = y + 18;
+      const ph = 26;
+      c.nine('ui_bar', x, py, w, ph, 3);
+      const n = Math.min(trace.length, w - 4);
+      const mid = py + Math.floor(ph / 2);
+      for (let i = 0; i < n; i++) {
+        const v = trace[(head - n + i + trace.length * 2) % trace.length];
+        const a = Math.round(Math.abs(v) * (ph / 2 - 3));
+        const up = v >= 0;
+        c.rect(x + 2 + i, up ? mid - a : mid, 1, a + 1, quaking ? COLORS.bad : Math.abs(v) > 0.5 ? COLORS.amber : COLORS.good);
+      }
+      // charge toward the next quake
+      const by = py + ph + 4;
+      c.rect(x, by, w, 7, COLORS.ink);
+      c.rect(x + 1, by + 1, Math.round((w - 2) * charge), 5, quaking ? (blink ? COLORS.white : COLORS.bad) : charge > 0.8 ? COLORS.bad : COLORS.amber);
+      for (let k = 1; k < 4; k++) c.rect(x + Math.round((w * k) / 4), by + 1, 1, 5, COLORS.ink, 0.5);
+    });
   }
 
   private hud(): void {
@@ -200,11 +239,21 @@ export class Interface {
     const name = biomeName(biome.id);
     const cheat = sim.cheatPower;
 
+    const quake = sim.quaking ? t('quake.left', Math.ceil(sim.quakeTicks * TICK_DT)) : '';
+    // while the chain window is open, show how long the next cave-in still counts
+    const chainLeft = sim.collapse.chainTimer / Math.max(1, sim.chainTicks);
+    const chain = sim.collapse.chainTimer > 0 && sim.stats.caveIns > 0 ? t('chain.open', sim.collapse.chain + 2) : '';
+    const prompt = s.tutorial.text;
+    const promptStep = s.tutorial.step;
+
     // one hint at a time, for whatever the player has not found out yet
     let hint = '';
-    if (sim.world.tilesBroken < 6) hint = t('hint.dig');
+    if (prompt) hint = '';
+    else if (s.stressView) hint = t('stress.on');
+    else if (sim.world.tilesBroken < 6) hint = t('hint.dig');
     else if (sim.earned === 0 && lift.load === 0 && this.strayGem()) hint = t('hint.sweep');
     else if (depth * TILE - lift.restY(sim.world) > 7 * TILE) hint = t('hint.shaft');
+    else if (sim.stats.caveIns > 0 && !s.usedStress) hint = t('stress.hint');
 
     this.push((c) => {
       c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
@@ -226,7 +275,29 @@ export class Interface {
       c.text(state, right, 32, { outline: true, align: 'right', color: COLORS.dim });
       if (cheat !== 1) c.text(t('hud.debugPick', cheat), right, 44, { outline: true, align: 'right', color: COLORS.bad });
 
+      if (quake) {
+        c.text(quake, cx, 32, { font: 'bold', outline: true, align: 'center', color: (s.ticks >> 3) % 2 === 0 ? COLORS.bad : COLORS.gold });
+      }
+      if (chain) {
+        // under the depth, out of the way of the banners in the middle
+        c.text(chain, play.x + 8, 43, { font: 'bold', outline: true, color: COLORS.gold });
+        c.rect(play.x + 8, 54, 62, 3, COLORS.ink, 0.8);
+        c.rect(play.x + 9, 55, Math.round(60 * chainLeft), 1, COLORS.gold);
+      }
       if (hint) c.text(hint, cx, play.h - 22, { outline: true, align: 'center' });
+      if (prompt) {
+        // the tutorial speaks from a plate, so it is not mistaken for a passing hint
+        const lines = c.wrap(prompt, Math.min(310, play.w - 70));
+        const w = Math.max(...lines.map((l) => c.textWidth(l))) + 44;
+        const h = lines.length * 11 + 12;
+        const x = cx - Math.floor(w / 2);
+        const y = play.h - h - 10;
+        c.rect(x + 2, y + 2, w, h, COLORS.ink, 0.4);
+        c.nine('ui_tip', x, y, w, h, 4);
+        c.rect(x + 3, y + 3, 26, h - 6, COLORS.ink, 0.35);
+        c.text(t('tutorial.step', promptStep), x + 16, y + Math.floor(h / 2) - 3, { font: 'bold', align: 'center', color: COLORS.gold });
+        lines.forEach((line, i) => c.text(line, x + 36, y + 7 + i * 11));
+      }
     });
   }
 
@@ -245,28 +316,37 @@ export class Interface {
     this.push((c) => c.nine('ui_panel', x, 0, w, dock.h, 6));
 
     // tabs
-    const tabs: { id: 'shop' | 'display'; label: string; icon: string }[] = [
+    const tabs: { id: 'shop' | 'display' | 'journal'; label: string; icon: string }[] = [
       { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
+      { id: 'journal', label: t('tab.journal'), icon: 'icon_journal' },
       { id: 'display', label: t('tab.display'), icon: 'icon_gear' },
     ];
     const tw = Math.floor((w - 14) / tabs.length);
-    tabs.forEach((t, i) => {
+    // three labels with icons only fit a wide dock; a narrow one shows the label alone
+    const icons = tw >= 80;
+    tabs.forEach((tab, i) => {
       const tx = x + 7 + i * tw;
-      const on = this.tab === t.id;
-      this.rects.set(`tab:${t.id}`, { x: tx, y: 6, w: tw - 2, h: 20 });
+      const on = this.tab === tab.id;
+      this.rects.set(`tab:${tab.id}`, { x: tx, y: 6, w: tw - 2, h: 20 });
       const hot = this.input.over(tx, 6, tw - 2, 20);
       if (hot && this.input.pressed && !on) {
-        this.tab = t.id;
+        this.tab = tab.id;
         s.audio.click();
       }
       this.push((c) => {
         c.nine(on ? 'ui_tab_on' : 'ui_tab', tx, 6, tw - 2, 20, 4);
-        c.sprite(t.icon, tx + 4, 8, on || hot ? COLORS.white : COLORS.muted);
-        c.text(t.label, tx + 24, 13, { font: 'bold', color: on ? COLORS.gold : hot ? COLORS.cream : COLORS.dim });
+        const color = on ? COLORS.gold : hot ? COLORS.cream : COLORS.dim;
+        if (icons) {
+          c.sprite(tab.icon, tx + 4, 8, on || hot ? COLORS.white : COLORS.muted);
+          c.text(tab.label, tx + 24, 13, { font: 'bold', color });
+        } else {
+          c.text(tab.label, tx + Math.floor((tw - 2) / 2), 13, { font: 'bold', align: 'center', color });
+        }
       });
     });
 
     if (this.tab === 'shop') this.shopTab(x, 32, w);
+    else if (this.tab === 'journal') this.journalTab(x, 32, w);
     else this.displayTab(x, 32, w);
   }
 
@@ -274,7 +354,27 @@ export class Interface {
     const s = this.session;
     const sim = s.sim;
     const rowH = 30;
-    UPGRADES.forEach((u, i) => {
+
+    // two pages: the mine itself, and everything about cave-ins
+    const gravityOpen = sim.stats.caveIns > 0;
+    if (this.page === 'gravity') this.gravitySeen = true;
+    const half = Math.floor((w - 14) / 2);
+    const pages: UpgradeGroup[] = ['mine', 'gravity'];
+    pages.forEach((page, i) => {
+      const label = t(page === 'mine' ? 'shop.page.mine' : 'shop.page.gravity');
+      const tip = page === 'gravity' ? (gravityOpen ? t('shop.page.gravity.tip') : t('shop.tip.locked', t('unlock.caveIn'))) : '';
+      const bx = x + 6 + i * (half + 2);
+      if (this.button(`page:${page}`, bx, y, half, 13, label, this.page === page ? 'on' : 'normal', tip)) this.page = page;
+      // a mark on the Gravity page until it has been opened once
+      if (page === 'gravity' && gravityOpen && !this.gravitySeen) {
+        const blink = (s.ticks >> 4) % 2 === 0;
+        this.push((c) => c.rect(bx + half - 7, y + 3, 4, 4, blink ? COLORS.gold : COLORS.amber));
+      }
+    });
+    y += 17;
+
+    const lines = UPGRADES.filter((u) => u.group === this.page);
+    lines.forEach((u, i) => {
       const ry = y + i * (rowH + 3);
       const level = sim.levels[u.id];
       const unlocked = sim.unlocked(u.id);
@@ -309,21 +409,67 @@ export class Interface {
     });
 
     // what the lift is doing and what is still lying around
-    const fy = y + UPGRADES.length * (rowH + 3) + 4;
+    const fy = y + 8 * (rowH + 3) + 2;
     if (fy + 34 > s.layout.dock.h) return;
     const lift = sim.lift;
     const loose = sim.gems.totalValue();
-    const lines: [string, string][] = [
+    const notes: [string, string][] = [
       [t('shop.onLift'), t('shop.amount', formatCash(lift.value + 1e-6), t('hud.load', lift.load, sim.capacity))],
       [t('shop.loose'), t('shop.amount', formatCash(loose + 1e-6), sim.gems.count)],
       [t('shop.earned'), formatCash(sim.earned + 1e-6)],
     ];
     this.push((c) => {
-      lines.forEach(([label, value], i) => {
+      notes.forEach(([label, value], i) => {
         c.text(label, x + 10, fy + i * 10, { color: COLORS.faint });
         c.text(value, x + w - 10, fy + i * 10, { align: 'right', color: COLORS.dim });
       });
     });
+  }
+
+  /** Records and statistics. (The full journal with achievements comes with the meta milestone.) */
+  private journalTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const st = sim.stats;
+    const left = x + 10;
+    const right = x + w - 10;
+    let row = y + 2;
+    const title = (text: string): void => {
+      const ty = row;
+      this.push((c) => {
+        c.text(text, left, ty, { font: 'bold', color: COLORS.gold });
+        c.rect(left, ty + 10, w - 20, 1, RAMPS.ui[5]);
+      });
+      row += 16;
+    };
+    const line = (label: string, value: string, strong = false): void => {
+      const ly = row;
+      this.push((c) => {
+        c.text(label, left, ly, { color: COLORS.dim });
+        c.text(value, right, ly, { align: 'right', color: strong ? COLORS.cream : COLORS.dim, font: strong ? 'bold' : 'body' });
+      });
+      row += 12;
+    };
+
+    title(t('journal.records'));
+    if (st.caveIns === 0) {
+      const ty = row;
+      this.push((c) => c.wrap(t('journal.none'), w - 20).forEach((text, i) => c.text(text, left, ty + i * 11, { color: COLORS.faint })));
+      row += 38;
+    } else {
+      line(t('journal.caveIns'), formatNumber(st.caveIns), true);
+      line(t('journal.biggest'), t('journal.magnitude', st.biggestMagnitude.toFixed(1)), true);
+      line(t('journal.most'), t('journal.tiles', formatNumber(st.biggestTiles)), true);
+      line(t('journal.chain'), t('journal.links', st.bestChain), true);
+      line(t('journal.fallen'), t('journal.tiles', formatNumber(st.tilesFallen)));
+      line(t('journal.shattered'), t('journal.tiles', formatNumber(st.shattered)));
+      line(t('journal.quakes'), formatNumber(st.quakes));
+    }
+    row += 8;
+    title(t('journal.mine'));
+    line(t('journal.depth'), t('hud.meters', s.depth), true);
+    line(t('journal.dug'), formatNumber(sim.world.tilesBroken));
+    line(t('journal.earned'), formatCash(sim.earned + 1e-6));
   }
 
   private displayTab(x: number, y: number, w: number): void {

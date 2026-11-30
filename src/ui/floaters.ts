@@ -20,7 +20,15 @@ interface Banner {
   age: number;
 }
 
+interface Shout {
+  title: string;
+  sub: string;
+  color: Color;
+  age: number;
+}
+
 const BANNER_SECONDS = 2.6;
+const SHOUT_SECONDS = 1.9;
 
 /**
  * Short-lived text: numbers that float up from where something paid out, and
@@ -30,6 +38,7 @@ const BANNER_SECONDS = 2.6;
 export class Floaters {
   private readonly list: Floater[] = [];
   private banner: Banner | null = null;
+  private shoutNow: Shout | null = null;
 
   add(text: string, x: number, y: number, color: Color = COLORS.gold, world = true, big = false): void {
     if (this.list.length > 40) this.list.shift();
@@ -40,8 +49,17 @@ export class Floaters {
     this.banner = { title, sub, age: 0 };
   }
 
+  /** A loud line across the play area (the magnitude of a cave-in). A new one replaces the old. */
+  shout(title: string, sub: string, color: Color = COLORS.cream): void {
+    this.shoutNow = { title, sub, color, age: 0 };
+  }
+
   /** One simulation tick. */
   update(): void {
+    if (this.shoutNow) {
+      this.shoutNow.age += TICK_DT;
+      if (this.shoutNow.age >= SHOUT_SECONDS) this.shoutNow = null;
+    }
     for (let i = this.list.length - 1; i >= 0; i--) {
       this.list[i].age += TICK_DT;
       if (this.list[i].age >= this.list[i].life) this.list.splice(i, 1);
@@ -61,6 +79,18 @@ export class Floaters {
       const x = f.world ? f.x - camX : f.x;
       const y = (f.world ? f.y - camY : f.y) - rise;
       c.text(f.text, x, y, { font: f.big ? 'display' : 'bold', outline: true, align: 'center', color: f.color, alpha });
+    }
+    const sh = this.shoutNow;
+    if (sh) {
+      // slams in from slightly above, holds, then lifts away
+      const drop = Math.max(0, 1 - sh.age / 0.09);
+      const out = Math.max(0, (sh.age - (SHOUT_SECONDS - 0.45)) / 0.45);
+      const alpha = 1 - out;
+      const y = 104 - Math.round(drop * 10) - Math.round(out * 8);
+      const w = Math.max(c.textWidth(sh.title, 'display'), c.textWidth(sh.sub, 'bold')) + 24;
+      c.rect(centerX - w / 2, y - 5, w, 39, COLORS.ink, 0.5 * alpha);
+      c.text(sh.title, centerX, y, { font: 'display', outline: true, align: 'center', color: drop > 0 ? COLORS.white : COLORS.bad, alpha });
+      c.text(sh.sub, centerX, y + 21, { font: 'bold', outline: true, align: 'center', color: sh.color, alpha });
     }
     const b = this.banner;
     if (b) {

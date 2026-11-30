@@ -128,6 +128,42 @@ export class Audio {
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.2, 0.15, 'square'), i * 90));
   }
 
+  /** Rock that has lost its support groans before it goes. `size` 0..1. */
+  rumble(size: number): void {
+    this.burst(90 + size * 30, 0.7, 0.25, 0.45, 0.35 + size * 0.45, 'lowpass');
+    this.tone(55, 42, 0.6, 0.12 + size * 0.2, 'triangle');
+  }
+
+  /** A mass of rock comes down. `size` 0 = a few tiles, 1 = a huge cave-in. */
+  crash(size: number): void {
+    this.burst(160 + size * 80, 0.5, 0.004, 0.45 + size * 0.7, 0.6 + size * 0.4, 'lowpass');
+    this.burst(1400, 0.7, 0.002, 0.2 + size * 0.2, 0.25 + size * 0.2);
+    this.tone(95 - size * 25, 26, 0.4 + size * 0.5, 0.5 + size * 0.45);
+    // loose stones still trickling after the big hit
+    for (let i = 1; i <= 2 + Math.round(size * 4); i++) {
+      setTimeout(() => this.burst(700 + Math.random() * 900, 2, 0.002, 0.06, 0.16), 120 + i * 70 + Math.random() * 60);
+    }
+  }
+
+  /** A single piece lands (small falls, rubble settling). */
+  thud(): void {
+    this.burst(240, 1.2, 0.002, 0.09, 0.3, 'lowpass');
+  }
+
+  /** One more cave-in inside the chain window: a tone that climbs with every link. */
+  chain(link: number): void {
+    const f = 392 * Math.pow(2, Math.min(link, 12) / 6);
+    this.tone(f, f, 0.18, 0.2, 'square');
+    setTimeout(() => this.tone(f * 1.5, f * 1.5, 0.22, 0.16, 'square'), 80);
+  }
+
+  /** The seismograph tips over: the whole mine starts to shake. */
+  quake(): void {
+    this.burst(70, 0.6, 0.4, 2.2, 1, 'lowpass');
+    this.tone(48, 30, 2.4, 0.5, 'sawtooth');
+    [330, 311, 294, 277].forEach((f, i) => setTimeout(() => this.tone(f, f * 0.97, 0.28, 0.14, 'square'), i * 160));
+  }
+
   /** A large explosion (effects lab now, dynamite later). */
   boom(): void {
     this.burst(220, 0.5, 0.005, 0.7, 1, 'lowpass');

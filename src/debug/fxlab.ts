@@ -118,6 +118,35 @@ export function mountFxLab(root: HTMLElement): void {
     setTimeout(() => game.audio.deny(), 500);
   });
 
+  // cave-ins: the lab's gallery leaves the rock above it standing on the strips along both walls
+  const gravity = section('Cave-ins');
+  const cutPillar = (cols: number[]): void => {
+    for (const c of cols) for (let r = top + 3; r < top + 6; r++) world.damage(c, r, Infinity);
+  };
+  button(gravity, 'Drop the left roof (3 rows)', () => cutPillar([0, 1, 2]));
+  button(gravity, 'Drop the right roof', () => cutPillar([world.cols - 1, world.cols - 2, world.cols - 3]));
+  button(gravity, 'Drop both: a chain', () => {
+    cutPillar([0, 1, 2]);
+    setTimeout(() => cutPillar([world.cols - 1, world.cols - 2, world.cols - 3]), 900);
+  });
+  button(gravity, 'Crumble (a few tiles)', () => {
+    // cut a small ledge loose just above the gallery
+    const c = mid - 7;
+    for (let r = top; r < top + 3; r++) world.damage(c - 1, r, Infinity);
+    for (let k = 0; k < 3; k++) world.damage(c + k, top - 1, Infinity);
+    for (let r = top; r < top + 3; r++) world.damage(c + 2, r, Infinity);
+  });
+  button(gravity, 'Quake', () => game.sim.startQuake());
+  button(gravity, 'Fill the seismograph to 95 %', () => {
+    game.sim.seismo = 0.95;
+  });
+  button(gravity, 'Rumble, crash, chain sounds', () => {
+    game.audio.rumble(0.7);
+    setTimeout(() => game.audio.crash(0.8), 600);
+    setTimeout(() => game.audio.chain(2), 1500);
+  });
+  button(gravity, 'New cave (rebuild)', () => window.location.reload());
+
   const quality = section('Quality');
   for (const q of QUALITY_ORDER) button(quality, q, () => game.setQuality(q));
   button(quality, 'auto', () => game.setQuality('auto'));
@@ -133,6 +162,6 @@ export function mountFxLab(root: HTMLElement): void {
   setInterval(() => {
     info.textContent =
       `${game.frameMs.toFixed(1)} ms per frame - quality ${game.frame.quality.name} - ` +
-      `light ${game.settings.banded ? 'banded' : 'smooth'} - glow ${game.settings.softGlow ? 'soft' : 'pixel grid'} - F3 overlay, F4 render targets`;
+      `light ${game.settings.banded ? 'banded' : 'smooth'} - glow ${game.settings.softGlow ? 'soft' : 'pixel grid'} - hold Shift over the cave for the stress view - F3 overlay, F4 render targets`;
   }, 400);
 }

@@ -117,6 +117,106 @@ export function upgradeCost(base: number, level: number): number {
   return Math.ceil(base * Math.pow(UPGRADE_COST_GROWTH, level));
 }
 
+// --------------------------------------------------------------- cave-ins
+
+/** Seconds an unsupported mass trembles before it lets go. */
+export const TREMBLE_SECONDS = 0.5;
+/** Rubble has this share of the HP of the rock it came from. */
+export const RUBBLE_HP = 0.3;
+/** Even the gentlest fall shatters this share of the rock outright. */
+export const SHATTER_MIN = 0.1;
+/** A cave-in smaller than this is a crumble: no magnitude, no chain, no seismograph. */
+export const CAVE_IN_MIN_TILES = 6;
+/** How often a freshly fallen tile may slide sideways before it stays put. */
+export const RUBBLE_SLIDES = 2;
+/** Share of an impact that passes through each rubble tile on its way to the rock below. */
+export const IMPACT_THROUGH_RUBBLE = 0.5;
+/** Rubble that drops again hits with this share of a rock's energy. */
+export const LOOSE_IMPACT = 0.5;
+
+/**
+ * Impact energy per row fallen. A falling tile shatters with probability
+ * energy / its HP, and deals its energy as damage to what it lands on. It
+ * tracks Pick Power level for level, so the line has to be kept up with depth.
+ */
+export function collapsePower(level: number): number {
+  return 0.8 * pickPower(level);
+}
+
+export const LOOSE_GROUND_MAX_LEVEL = 30;
+
+/** Factor on rubble HP from the Loose Ground line. */
+export function looseGround(level: number): number {
+  return Math.pow(0.95, Math.min(LOOSE_GROUND_MAX_LEVEL, level));
+}
+
+/** Extra value of ore that a cave-in shatters or knocks loose, as a fraction. */
+export function gravityDividend(level: number): number {
+  return 0.25 + 0.05 * level;
+}
+
+export const AFTERSHOCK_MAX_LEVEL = 31;
+
+/** Radius in tiles around an impact that takes damage too. 0 = only the tile that was hit. */
+export function aftershockRadius(level: number): number {
+  return level <= 0 ? 0 : Math.min(4, 0.9 + 0.1 * level);
+}
+
+export const CHAIN_MAX_SECONDS = 10;
+export const LONG_ECHO_MAX_LEVEL = 32;
+
+/** Seconds after a cave-in in which the next one continues the chain. */
+export function chainWindow(level: number): number {
+  return Math.min(CHAIN_MAX_SECONDS, 2 + 0.25 * level);
+}
+
+/** Loot multiplier per link of a chain. */
+export const CHAIN_MULT = 1.2;
+
+export const STRESS_SENSE_MAX_LEVEL = 12;
+
+/** Radius in tiles around the pointer in which keystones show without the stress view. */
+export function stressSense(level: number): number {
+  return level <= 0 ? 0 : 3 + 2 * Math.min(STRESS_SENSE_MAX_LEVEL, level);
+}
+
+/**
+ * A cave-in pays at once for the rock it brings down: this much cash per
+ * point of HP that fell (times the Gravity Dividend, the chain and a quake).
+ * It is what makes dropping rock better than digging it, also where there is
+ * no ore in it.
+ */
+export const CAVE_IN_BOUNTY = 0.035;
+
+/** Richter-style rating of a cave-in from the total HP of the rock that fell. */
+export function magnitude(mass: number): number {
+  return mass <= 0 ? 0 : Math.log10(mass) + 1;
+}
+
+/** Tiles that have to come down to fill the seismograph. */
+export const QUAKE_TILES = 1200;
+/** Each link of a chain adds this share to the seismograph charge. */
+export const QUAKE_CHAIN_BONUS = 0.25;
+export const QUAKE_SECONDS = 10;
+/** Ore is worth this much more during a quake. */
+export const QUAKE_VALUE = 2;
+/** During a quake, this many exposed tiles crack by themselves every QUAKE_CRACK_TICKS. */
+export const QUAKE_CRACKS = 3;
+export const QUAKE_CRACK_TICKS = 8;
+/** Share of a tile's HP one quake crack takes. */
+export const QUAKE_CRACK_DAMAGE = 0.34;
+
+// ------------------------------------------------------------------ seams
+
+/** Depth of the first soft seam: the tutorial cave-in. */
+export const FIRST_SEAM_ROW = 8;
+/** Rows from one seam to the next: at least, and how many more at random. */
+export const SEAM_GAP_MIN = 9;
+export const SEAM_GAP_SPREAD = 8;
+/** Ore is this much more likely (noise threshold drop) in the rows right above a seam. */
+export const SEAM_VEIN_ROWS = 5;
+export const SEAM_VEIN_BONUS = 0.03;
+
 /** A depth flag stands every this many meters. */
 export const FLAG_EVERY_M = 25;
 

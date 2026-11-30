@@ -119,7 +119,7 @@ describe('atlas', () => {
   });
 
   it('contains what the game asks for by name', () => {
-    for (const name of ['white', 'sky', 'sun', 'headframe', 'cursor_arrow', 'select', 'hills_far', 'hills_mid', 'hills_near', 'cage', 'cage_back', 'cage_front', 'cage_front_squash', 'rope', 'flag', 'pick_0', 'pick_9', 'pick_swoosh', 'gem_1_0', 'gem_4_1']) {
+    for (const name of ['white', 'sky', 'sun', 'headframe', 'cursor_arrow', 'select', 'hills_far', 'hills_mid', 'hills_near', 'cage', 'cage_back', 'cage_front', 'cage_front_squash', 'rope', 'flag', 'hole_soil', 'hole_rock', 'block_soil', 'block_rock', 'streak', 'keystone', 'point_left', 'point_right', 'point_down', 'icon_collapse', 'icon_rubble', 'icon_dividend', 'icon_aftershock', 'icon_echo', 'icon_stress', 'icon_journal', 'icon_quake', 'pick_0', 'pick_9', 'pick_swoosh', 'gem_1_0', 'gem_4_1']) {
       expect(atlas.rects.has(name), name).toBe(true);
     }
     for (let s = 0; s < 4; s++) for (let v = 0; v < 2; v++) expect(atlas.rects.has(`crack_${s}_${v}`)).toBe(true);

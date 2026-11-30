@@ -9,7 +9,7 @@
 import { bayer, cell, clamp01, fbm, rnd, smoothstep, vnoise, worley } from './noise';
 import { RAMPS, type Color, type Ramp } from './ramps';
 
-export const Mat = { Soil: 0, Rock: 1, Rubble: 2 } as const;
+export const Mat = { Soil: 0, Rock: 1, Rubble: 2, SoilRubble: 3, Sand: 4, Shale: 5 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
 /** Output of the last material call (module-level to avoid allocation). */
@@ -127,15 +127,74 @@ export function rubble(wx: number, wy: number, seed: number, from: MatId): void 
   sample.emissive = 0;
 }
 
+/** Sand seam: fine, pale, in thin wavy layers. Soft to the eye as well as to the pick. */
+export function sand(wx: number, wy: number, seed: number): void {
+  const wave = (vnoise(wx / 21, 3, seed + 71) - 0.5) * 5 + (vnoise(wx / 6, 9, seed + 72) - 0.5) * 1.6;
+  const layer = (wy + wave) / 3.2;
+  const band = layer - Math.floor(layer); // 0..1 across one thin layer
+  const tone = fbm(wx / 40, wy / 12, seed + 73, 2);
+  let s = 0.5 + (tone - 0.5) * 0.4 + (rnd(Math.floor(layer), 0, seed + 74) - 0.5) * 0.3;
+  let h = 0.42 + band * 0.12;
+  if (band < 0.2) {
+    s -= 0.2; // the shadow line between two layers
+    h -= 0.12;
+  }
+  const grain = rnd(wx, wy, seed + 75);
+  if (grain < 0.05) s -= 0.12;
+  else if (grain > 0.96) s += 0.14;
+  sample.color = pick(RAMPS.sand, clamp01(s), wx, wy, 0.25);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/** Shale seam: dark, flat plates stacked like pages, split by short vertical breaks. */
+export function shale(wx: number, wy: number, seed: number): void {
+  const tilt = (vnoise(wx / 48, 5, seed + 81) - 0.5) * 4;
+  const layer = (wy + tilt) / 2.6;
+  const li = Math.floor(layer);
+  const band = layer - li;
+  // each plate is broken into pieces of its own length
+  const len = 7 + (rnd(li, 1, seed + 82) * 9);
+  const piece = (wx + rnd(li, 2, seed + 83) * 40) / len;
+  const cut = piece - Math.floor(piece);
+  let s = 0.45 + (rnd(li, Math.floor(piece), seed + 84) - 0.5) * 0.5;
+  let h = 0.4 + (1 - band) * 0.2;
+  if (band < 0.3 || cut < 0.1) {
+    s = 0.1; // the gap between plates
+    h = 0.08;
+  } else if (band < 0.55) {
+    s += 0.14; // the lit top edge of a plate
+  }
+  sample.color = pick(RAMPS.shale, clamp01(s), wx, wy, 0.15);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
 /** Evaluates a material by id into `sample`. */
 export function material(id: MatId, wx: number, wy: number, seed: number, wall: boolean): void {
   if (id === Mat.Rock) rock(wx, wy, seed, wall);
   else if (id === Mat.Rubble) rubble(wx, wy, seed, Mat.Rock);
+  else if (id === Mat.SoilRubble) rubble(wx, wy, seed, Mat.Soil);
+  else if (id === Mat.Sand) sand(wx, wy, seed);
+  else if (id === Mat.Shale) shale(wx, wy, seed);
   else soil(wx, wy, seed, wall);
+}
+
+/** The ramp a material is painted from (outlines, chips, dust). */
+export function matRamp(id: MatId): Ramp {
+  if (id === Mat.Rock || id === Mat.Rubble) return RAMPS.rock;
+  if (id === Mat.Sand) return RAMPS.sand;
+  if (id === Mat.Shale) return RAMPS.shale;
+  return RAMPS.soil;
+}
+
+/** True for the materials that are stone rather than earth (sound, dust and sparks differ). */
+export function isStone(id: MatId): boolean {
+  return id === Mat.Rock || id === Mat.Rubble || id === Mat.Shale;
 }
 
 /** Three representative colors of a material, for chips and dust. */
 export function chipColors(id: MatId): readonly Color[] {
-  const ramp = id === Mat.Rock ? RAMPS.rock : RAMPS.soil;
+  const ramp = matRamp(id);
   return [ramp[2], ramp[4], ramp[5]];
 }

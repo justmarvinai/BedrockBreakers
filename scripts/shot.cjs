@@ -18,6 +18,7 @@
  *   --dig <rows>      dig a ragged pit this many rows deep (uses window.__bb)
  *   --mouse <x,y>     move the pointer to art-pixel coordinates
  *   --tile <c,r>      move the pointer onto a world cell
+ *   --hold <code>     keep a key down during the capture, e.g. ShiftLeft (stress view)
  *   --wait <ms>       extra wait before the capture (default 300)
  *
  * Playwright is resolved from the global install (NODE_PATH); it is not a
@@ -104,6 +105,7 @@ async function main() {
       const box = await page.locator('canvas.screen').boundingBox();
       await page.mouse.move(box.x + ((target[0] + 0.5) / view.w) * box.width, box.y + ((target[1] + 0.5) / view.h) * box.height);
     }
+    if (args.hold) await page.keyboard.down(args.hold);
     await page.waitForTimeout(args.wait);
     fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });
     await page.screenshot({ path: args.out, fullPage: Boolean(args.full) });

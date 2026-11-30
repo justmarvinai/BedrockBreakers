@@ -151,7 +151,7 @@ function materialLayers(draw: (wx: number, wy: number) => void, w = 112, h = 64)
 }
 
 /** A hand-made cave, so the baker's edges, outlines and contact shadows can be judged. */
-function sceneSource(top: number, ground: MatId): BakeSource {
+function sceneSource(top: number, ground: MatId, caveIn = false): BakeSource {
   const open = (c: number, r: number): boolean => {
     const y = r - top;
     if (y < 0) return true;
@@ -160,20 +160,28 @@ function sceneSource(top: number, ground: MatId): BakeSource {
     const tunnel = y >= 4 && y <= 5 && c >= 8 && c <= 12;
     return a || b || tunnel;
   };
+  // "after a cave-in": the cavities are half full of rubble, heaped toward the middle
+  const pile = (c: number, r: number): boolean => caveIn && open(c, r) && r - top >= 5 - Math.round(1.6 * Math.cos((c - 10) * 0.45));
+  const stone = ground === Mat.Rock;
   return {
     seed: 4242,
-    solid: (c, r) => r >= 0 && !open(c, r),
-    ground: (c, r) => (ground === Mat.Soil && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground),
+    solid: (c, r) => r >= 0 && (!open(c, r) || pile(c, r)),
+    ground: (c, r) => {
+      if (pile(c, r)) return stone ? Mat.Rubble : Mat.SoilRubble;
+      // a soft seam runs through the scene
+      if (r - top === 7) return stone ? Mat.Shale : Mat.Sand;
+      return !stone && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground;
+    },
     wall: () => ground,
-    // one of the biome's two ores on a scattering of tiles
-    ore: (c, r) => ((c * 5 + r * 11) % 9 === 0 ? ORES[(ground === Mat.Soil ? 1 : 3) + ((c + r) % 2)] : null),
+    // one of the biome's two ores on a scattering of tiles (rubble keeps its ore)
+    ore: (c, r) => (r - top !== 7 && (c * 5 + r * 11) % 9 === 0 ? ORES[(stone ? 3 : 1) + ((c + r) % 2)] : null),
   };
 }
 
-function sceneLayers(top: number, ground: MatId): Layers {
+function sceneLayers(top: number, ground: MatId, caveIn = false): Layers {
   const w = 20 * 16;
   const h = 9 * 16;
-  const out = new TerrainBaker(sceneSource(top, ground)).bake(0, (top - 1) * 16, w, h);
+  const out = new TerrainBaker(sceneSource(top, ground, caveIn)).bake(0, (top - 1) * 16, w, h);
   return { w, h, color: out.color.slice(), aux: out.aux.slice() };
 }
 
@@ -285,6 +293,11 @@ export function mountGallery(root: HTMLElement): void {
     const row2 = el('div', 'row');
     row2.append(view(scene, 'normal', 2, `${name}: normal map`), view(scene, 'occluder', 2, `${name}: occluder`));
     root.append(row2);
+    // the same place after a cave-in: rubble with its ore, lying against the soft seam
+    const after = sceneLayers(top, ground, true);
+    const row3 = el('div', 'row');
+    row3.append(view(after, 'color', 2, `${name} after a cave-in: color`, true), view(after, 'lit', 2, 'lit', true));
+    root.append(row3);
   }
 
   // ---- materials
@@ -296,6 +309,8 @@ export function mountGallery(root: HTMLElement): void {
     ['rock back wall', (x, y) => material(Mat.Rock, x, y, 7, true)],
     ['rubble (rock)', (x, y) => rubble(x, y, 7, Mat.Rock)],
     ['rubble (soil)', (x, y) => rubble(x, y, 7, Mat.Soil)],
+    ['sand seam', (x, y) => material(Mat.Sand, x, y, 7, false)],
+    ['shale seam', (x, y) => material(Mat.Shale, x, y, 7, false)],
   ];
   for (const [name, draw] of mats) {
     const l = materialLayers(draw);
@@ -327,6 +342,12 @@ export function mountGallery(root: HTMLElement): void {
     for (let v = 0; v < GEM_VARIANTS; v++) gems.append(view(sub(atlas, `gem_${ore.id}_${v}`), 'color', 6, `${ore.key} ${v}`, true));
   }
   root.append(gems);
+  // cave-in pieces: wall covers, stand-in blocks, speed streaks, markers
+  const pieces = el('div', 'row');
+  for (const name of ['hole_soil', 'hole_rock', 'block_soil', 'block_rock', 'streak', 'keystone', 'point_left', 'point_right', 'point_down']) {
+    pieces.append(view(sub(atlas, name), 'color', 4, name, true));
+  }
+  root.append(pieces);
   const cracks = el('div', 'row');
   for (let stage = 0; stage < 4; stage++) for (let v = 0; v < 2; v++) cracks.append(view(sub(atlas, `crack_${stage}_${v}`), 'color', 4, `crack ${stage + 1}.${v}`, true));
   root.append(cracks);

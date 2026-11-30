@@ -1,4 +1,4 @@
-import { chipColors, Mat, type MatId } from '../art/materials';
+import { chipColors, isStone, Mat, type MatId } from '../art/materials';
 import { RAMPS } from '../art/ramps';
 import { TICK_DT } from '../config';
 import { DustField } from '../render/dust';
@@ -56,6 +56,11 @@ export class Fx {
     this.dust = new DustField(frame);
   }
 
+  /** How hard the ground is shaking right now, 0..1 (drives the seismograph needle). */
+  get tremor(): number {
+    return this.trauma;
+  }
+
   private light(x: number, y: number, radius: number, r: number, g: number, b: number, intensity: number, life: number): void {
     this.flashes.push({ x, y, radius, r, g, b, intensity, age: 0, life });
   }
@@ -108,10 +113,10 @@ export class Fx {
         rand(0.6, 1.5), Math.random() < 0.35 ? 2 : 1, colors[Math.floor(Math.random() * colors.length)],
       );
     }
-    this.sparks(x, y, mat === Mat.Rock ? 10 : 4, 150, 40);
+    this.sparks(x, y, isStone(mat) ? 10 : 4, 150, 40);
     this.puff(x, y, mat, 1);
     this.light(x, y, 58, 1, 0.86, 0.6, 0.7, 0.14);
-    this.trauma = Math.min(1, this.trauma + (mat === Mat.Rock ? 0.14 : 0.1));
+    this.trauma = Math.min(1, this.trauma + (isStone(mat) ? 0.14 : 0.1));
   }
 
   /** A big blast (effects lab now; dynamite and cave-in impacts later). */
@@ -177,6 +182,75 @@ export class Fx {
     this.light(x, y - 8, 80, 1, 0.8, 0.35, 1.6, 0.3);
   }
 
+  /** A tile is smashed by falling rock: it flies apart, without the sparks and flash of a pick hit. */
+  shatter(x: number, y: number, mat: MatId): void {
+    const colors = chipColors(mat);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(30, 140);
+      this.chips.spawn(
+        x + rand(-6, 6), y + rand(-6, 6), Math.cos(a) * v, Math.sin(a) * v - 60,
+        rand(0.5, 1.3), Math.random() < 0.35 ? 2 : 1, colors[Math.floor(Math.random() * colors.length)],
+      );
+    }
+    if (isStone(mat)) this.sparks(x, y, 3, 120, 30);
+  }
+
+  /** Dust and grit trickling from rock that is about to fall. */
+  trickle(x: number, y: number, mat: MatId): void {
+    const [r, g, b] = dustColor(mat);
+    for (let i = 0; i < 3; i++) {
+      this.particles.spawn(x + rand(-7, 7), y, rand(-6, 6), rand(10, 50), rand(0.35, 0.8), 260, 1, r, g, b, 0.5, 1.2, 0);
+    }
+    if (Math.random() < 0.4) {
+      const colors = chipColors(mat);
+      this.chips.spawn(x + rand(-6, 6), y, rand(-20, 20), rand(0, 40), rand(0.5, 0.9), 1, colors[Math.floor(Math.random() * colors.length)]);
+    }
+  }
+
+  /**
+   * Falling rock comes down in one column. `weight` 0..1 scales everything
+   * with how much landed and how hard; `shattered` pieces fly apart as chips.
+   */
+  slam(x: number, y: number, mat: MatId, weight: number, shattered: number): void {
+    const colors = chipColors(mat);
+    const chips = Math.min(14, 3 + Math.round(weight * 5) + shattered * 3);
+    for (let i = 0; i < chips; i++) {
+      const a = -Math.PI * rand(0.08, 0.92);
+      const v = rand(50, 150 + weight * 110);
+      this.chips.spawn(
+        x + rand(-7, 7), y - rand(1, 10), Math.cos(a) * v, Math.sin(a) * v,
+        rand(0.5, 1.3), Math.random() < 0.3 + weight * 0.3 ? 2 : 1, colors[Math.floor(Math.random() * colors.length)],
+      );
+    }
+    if (this.frame.quality.dustField && this.dust.enabled) {
+      // a curtain that rolls outward along the floor
+      this.dust.splat(x, y - 6, 16 + weight * 18, 0.16 + weight * 0.22, 40 + weight * 70, 0, -10);
+    } else {
+      this.puff(x, y - 6, mat, 0.8 + weight * 1.2);
+    }
+    if (isStone(mat) && weight > 0.3) this.sparks(x, y - 2, 3 + Math.round(weight * 5), 140, 50);
+    this.trauma = Math.min(1, this.trauma + 0.02 + weight * 0.05);
+  }
+
+  /** A cave-in lets go or hits the ground: shake, and for big ones a shock ring and a flash. `size` 0..1. */
+  quakeHit(x: number, y: number, size: number, ring: boolean): void {
+    this.trauma = Math.min(1, this.trauma + 0.12 + size * 0.6);
+    if (!ring) return;
+    this.rings.push({ x, y, age: 0, life: 0.45 + size * 0.25, reach: 70 + size * 170, strength: 3 + size * 6 });
+    // rock does not light up when it lands: the picture jolts instead
+    if (size > 0.5) {
+      this.flash = Math.max(this.flash, (size - 0.4) * 0.3 * this.flashScale);
+      this.chroma = Math.max(this.chroma, size * 2.2 * this.flashScale);
+    }
+  }
+
+  /** While a quake lasts: embers and grit everywhere, and the ground never quite stops moving. */
+  quaking(x: number, y: number): void {
+    this.particles.spawn(x, y, rand(-20, 20), rand(-60, -10), rand(0.8, 1.8), -20, 1, 1, 0.5, 0.2, rand(1.2, 2.2), 1.4, 0.8);
+    this.trauma = Math.max(this.trauma, 0.3);
+  }
+
   shake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
   }
@@ -224,5 +298,6 @@ export class Fx {
 
 /** Dust tint (linear color) for a material. */
 export function dustColor(mat: MatId): readonly [number, number, number] {
-  return mat === Mat.Rock ? [0.5, 0.54, 0.64] : [0.6, 0.47, 0.36];
+  if (mat === Mat.Sand) return [0.74, 0.64, 0.46];
+  return isStone(mat) ? [0.5, 0.54, 0.64] : [0.6, 0.47, 0.36];
 }

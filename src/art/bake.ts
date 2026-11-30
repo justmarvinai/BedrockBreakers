@@ -14,7 +14,7 @@
  * tested and can run anywhere.
  */
 import { TILE, WORLD_COLS } from '../config';
-import { Mat, material, pick, sample, type MatId } from './materials';
+import { Mat, matRamp, material, pick, sample, type MatId } from './materials';
 import { ihash, rnd, smoothstep, vnoise } from './noise';
 import { oreAt, orePix, type OreLook } from './ore';
 import { RAMPS, blue, green, red } from './ramps';
@@ -199,8 +199,7 @@ function pixel(src: BakeSource, wx: number, wy: number): void {
 
     if (edge < 2.2 && !sky) {
       // outline in the material's own darkest shades
-      const ramp = id === Mat.Rock ? RAMPS.rock : RAMPS.soil;
-      color = ramp[edge < 1.6 ? 0 : 1];
+      color = matRamp(id)[edge < 1.6 ? 0 : 1];
       h *= 0.3;
     } else if (edge < 3.4 && !sky) {
       h *= 0.8;

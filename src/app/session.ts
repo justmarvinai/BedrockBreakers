@@ -1,4 +1,4 @@
-import { Mat } from '../art/materials';
+import { isStone } from '../art/materials';
 import { ihash } from '../art/noise';
 import { oreAt } from '../art/ore';
 import { BIOME_LOOKS, COLORS } from '../art/ramps';
@@ -11,7 +11,7 @@ import { createTexture, updateTexture } from '../engine/gl/target';
 import type { Input } from '../engine/input';
 import type { LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
-import { FLAG_EVERY_M, flagReward } from '../game/balance';
+import { CAVE_IN_MIN_TILES, FLAG_EVERY_M, flagReward } from '../game/balance';
 import { biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
 import type { DigTarget } from '../game/digging';
 import { formatCash } from '../game/format';
@@ -20,8 +20,8 @@ import { LightGrid } from '../game/lightGrid';
 import { oreDef } from '../game/ores';
 import { clearSave, serialize, writeSave } from '../game/save';
 import type { UpgradeId } from '../game/shop';
-import { Sim } from '../game/sim';
-import { tileDef } from '../game/tiles';
+import { Sim, type SimEvent } from '../game/sim';
+import { RIGID, tileDef } from '../game/tiles';
 import type { World } from '../game/world';
 import type { KeyValueStore } from '../platform/storage';
 import { Frame, type Environment, type GridInfo, type Light } from '../render/frame';
@@ -30,10 +30,12 @@ import { UICanvas } from '../ui/canvas';
 import { Floaters } from '../ui/floaters';
 import { Interface } from '../ui/interface';
 import { t } from '../ui/strings';
+import { Tutorial } from '../ui/tutorial';
 import { computeLayout, inside, type Layout } from '../ui/layout';
 import { Assets } from '../view/assets';
 import { Backdrop } from '../view/backdrop';
 import { Camera } from '../view/camera';
+import { DebrisView } from '../view/debris';
 import { EntityView } from '../view/entities';
 import { dustColor, Fx } from '../view/fx';
 import { TerrainView } from '../view/terrain';
@@ -70,6 +72,8 @@ export class Session {
   private readonly canvas: UICanvas;
   private readonly backdrop: Backdrop;
   private readonly entities: EntityView;
+  private debris: DebrisView;
+  readonly tutorial = new Tutorial();
   layout: Layout;
   private gridTex: WebGLTexture;
   private gridDirty = true;
@@ -91,6 +95,19 @@ export class Session {
   cashPulse = 0;
   /** Tick of the last save, for the "saved" note. */
   savedAtTick = 0;
+  /** The seismograph needle: recent ground shake, -1..1, a ring with the newest at traceHead - 1. */
+  readonly trace = new Float32Array(48);
+  traceHead = 0;
+  /** Shift is held: every tile is tinted by what it holds up. */
+  stressView = false;
+  /** The player has tried the stress view (its hint can go). */
+  usedStress = false;
+  /** A cave-in is in the air: its crash plays when the first rock lands. */
+  private falling: { size: number; big: boolean } | null = null;
+  /** Cells that were broken directly this tick (redrawn at once, not deferred). */
+  private readonly byHand: number[] = [];
+  private lastThud = 0;
+  private lastRumble = 0;
 
   /** Smoothed time between rendered frames, in milliseconds. */
   frameMs = 16.7;
@@ -111,6 +128,7 @@ export class Session {
     this.canvas = new UICanvas(this.frame, this.assets);
     this.backdrop = new Backdrop(this.assets);
     this.entities = new EntityView(this.assets);
+    this.debris = new DebrisView(this.assets, sim.world.cols, sim.world.rows);
     this.fx = new Fx(this.frame);
     this.layout = computeLayout(display.w, display.h);
     this.sim = sim;
@@ -236,6 +254,8 @@ export class Session {
     this.camera = new Camera(this.world);
     this.terrain.reset();
     this.terrain = new TerrainView(this.device.gl, this.world);
+    this.debris = new DebrisView(this.assets, this.world.cols, this.world.rows);
+    this.falling = null;
     this.syncColumns();
     this.grid = new LightGrid(this.world);
     this.gridDirty = true;
@@ -244,6 +264,8 @@ export class Session {
 
   /** Rebuilds everything derived from the tiles (after debug edits). */
   refresh(): void {
+    this.world.changes.length = 0;
+    this.world.changesLost = false;
     this.terrain.reset();
     this.gridDirty = true;
     this.sim.lift.park(this.world);
@@ -278,6 +300,8 @@ export class Session {
     const inPlay = input.inside && inside(this.layout.play, input.x, input.y);
 
     this.keys();
+    this.stressView = inPlay && (input.keyDown('ShiftLeft') || input.keyDown('ShiftRight'));
+    if (this.stressView) this.usedStress = true;
     this.buyQueue.length = 0;
     this.ui.build(this);
     this.camera.update(this.display.h, inPlay ? input.wheel : 0);
@@ -290,6 +314,8 @@ export class Session {
       buy: this.buyQueue,
     });
     this.react();
+    this.tutorial.update(sim);
+    if (this.stressView || sim.stressRange > 0) sim.collapse.support.stress();
 
     const gap = sim.cash - this.cashShown;
     this.cashShown = Math.abs(gap) < 0.5 ? sim.cash : this.cashShown + gap * 0.14;
@@ -316,26 +342,43 @@ export class Session {
   /** Turns what the simulation reported this tick into effects, sound and interface feedback. */
   private react(): void {
     const { sim, fx, audio } = this;
+    const cols = sim.world.cols;
     const lift = sim.lift;
     let hardest = -1;
     let broke = false;
+    // a cave-in can destroy hundreds of tiles in one tick: only the first few get the full show
+    let shown = 0;
+    let slams = 0;
+    let impacts = 0;
+    let impactX = 0;
+    let impactY = 0;
+    this.byHand.length = 0;
     for (const e of sim.events) {
       switch (e.type) {
         case 'hit':
           fx.hit(e.x, e.y, e.mat);
-          hardest = Math.max(hardest, e.mat === Mat.Rock ? 1 : 0.15);
+          hardest = Math.max(hardest, isStone(e.mat) ? 1 : 0.15);
           break;
-        case 'break':
-          broke = true;
-          hardest = Math.max(hardest, e.mat === Mat.Rock ? 1 : 0.15);
-          this.terrain.dirtyTile(e.col, e.row);
-          this.gridDirty = true;
-          fx.breakTile(e.x, e.y, e.mat);
-          if (e.ore) {
+        case 'break': {
+          const hard = isStone(e.mat) ? 1 : 0.15;
+          if (e.by === 'pick') {
+            broke = true;
+            hardest = Math.max(hardest, hard);
+            this.byHand.push(e.row * cols + e.col);
+            fx.breakTile(e.x, e.y, e.mat);
+          } else {
+            if (e.by === 'quake') this.byHand.push(e.row * cols + e.col);
+            if (e.by === 'quake') fx.breakTile(e.x, e.y, e.mat);
+            else if (shown < 12) fx.shatter(e.x, e.y, e.mat);
+            if (shown === 0 && e.by === 'quake') audio.crumble(hard);
+            shown++;
+          }
+          if (e.ore && shown < 24) {
             const ore = oreDef(e.ore);
             fx.oreBurst(e.x, e.y, ore.light, ore.rare ? 1 : 0.3);
           }
           break;
+        }
         case 'gem':
           this.entities.loaded(e.ore);
           fx.catch(lift.centerX, lift.y - 9, oreDef(e.ore).light);
@@ -376,14 +419,97 @@ export class Session {
           fx.coins(10, (e.depth / METERS_PER_TILE) * TILE - 8, e.reward);
           this.cashPulse = 1;
           break;
+        case 'tremble': {
+          const size = Math.min(1, Math.log10(e.tiles + 1) / 3);
+          // a quake or a chain sets off many small ones: do not groan for each
+          if (e.tiles >= 3 && this.ticks - this.lastRumble > 18) {
+            this.lastRumble = this.ticks;
+            audio.rumble(size);
+          }
+          fx.shake(0.03 + size * 0.12);
+          break;
+        }
+        case 'cavein':
+          this.caveIn(e);
+          break;
+        case 'impact':
+          impacts++;
+          impactX += e.x;
+          impactY += e.y;
+          if (slams++ < 14) fx.slam(e.x, e.y, e.mat, Math.min(1, Math.log10(1 + e.count) / 1.4 + e.energy / 400), e.shattered);
+          break;
+        case 'quake':
+          if (e.on) {
+            audio.quake();
+            fx.shake(1);
+            this.floaters.showBanner(t('quake.title'), t('quake.sub'));
+          }
+          break;
       }
     }
     if (hardest >= 0) audio.dig(hardest);
     if (broke) audio.crumble(hardest);
+    if (impacts > 0) this.crashed(impactX / impacts, impactY / impacts);
     if (sim.sinceSwing === 0) this.camera.resetLook();
     for (let i = 0; i < sim.gems.count; i++) {
       if (sim.gems.state[i] === GemState.Flying) fx.trail(sim.gems.x[i], sim.gems.y[i] - 4, oreDef(sim.gems.ore[i]).light);
     }
+    this.redraw();
+    this.debris.track(sim.collapse, this.terrain);
+  }
+
+  /** Rock let go. The noise and the ring come when it lands (see crashed). */
+  private caveIn(e: Extract<SimEvent, { type: 'cavein' }>): void {
+    const size = Math.min(1, Math.log10(e.tiles) / 3);
+    this.falling = { size, big: e.big };
+    this.fx.quakeHit(e.x, e.y, size * 0.4, false);
+    if (!e.big) return;
+    const cash = formatCash(e.bounty + 1e-6);
+    const sub = e.chain > 0 ? t('cavein.chain', e.chain + 1, cash, e.tiles) : t('cavein.tiles', cash, e.tiles);
+    this.cashPulse = 1;
+    this.floaters.shout(t('cavein.magnitude', e.magnitude.toFixed(1)), sub, e.chain > 0 ? COLORS.gold : COLORS.cream);
+    if (e.chain > 0) this.audio.chain(e.chain);
+  }
+
+  /** Falling rock hit the ground this tick, around (x, y). */
+  private crashed(x: number, y: number): void {
+    const f = this.falling;
+    this.falling = null;
+    if (f?.big) {
+      this.audio.crash(f.size);
+      this.fx.quakeHit(x, y, f.size, true);
+      // the biggest ones stop the world for a few frames
+      if (f.size > 0.6) this.loop?.hitStop(0.02 + f.size * 0.05);
+    } else if (this.ticks - this.lastThud > 5) {
+      this.lastThud = this.ticks;
+      this.audio.thud();
+    }
+  }
+
+  /**
+   * Passes changed cells on to the terrain. What the player broke directly
+   * is redrawn at once. Everything a cave-in moves is only marked: those
+   * rows are redrawn a little later, bottom-up, because the falling pieces
+   * are drawn from the old picture until then (see view/debris.ts).
+   */
+  private redraw(): void {
+    const w = this.world;
+    if (w.changesLost) {
+      w.changesLost = false;
+      w.changes.length = 0;
+      this.terrain.reset();
+      this.gridDirty = true;
+      return;
+    }
+    if (w.changes.length === 0) return;
+    this.gridDirty = true;
+    for (const i of w.changes) {
+      const col = i % w.cols;
+      const row = (i - col) / w.cols;
+      if (this.byHand.includes(i)) this.terrain.dirtyTile(col, row);
+      else this.terrain.markStale(row);
+    }
+    w.changes.length = 0;
   }
 
   /** Small things that are always going on: motes in the air and glints on ore. */
@@ -396,6 +522,27 @@ export class Session {
       const col = Math.floor(x / TILE);
       const row = Math.floor(y / TILE);
       if (row >= 0 && col >= 0 && col < world.cols && world.isOpen(col, row)) this.fx.motes(x, y);
+    }
+    const sim = this.sim;
+    // grit trickles from the underside of rock that is about to fall
+    if (sim.collapse.unstableCount > 0) {
+      for (let k = 0; k < 6; k++) {
+        const col = Math.floor(Math.random() * world.cols);
+        const row = Math.floor((this.camera.y + Math.random() * this.display.h) / TILE);
+        if (row < 0 || row >= world.rows - 1) continue;
+        if (sim.collapse.unstable[row * world.cols + col] === 0 || !world.isOpen(col, row + 1)) continue;
+        this.fx.trickle(col * TILE + TILE / 2, (row + 1) * TILE, tileDef(world.tileAt(col, row)).material);
+      }
+    }
+    if (sim.quaking && this.ticks % 2 === 0) {
+      this.fx.quaking(play.x + Math.random() * play.w + this.camX, Math.random() * this.display.h + this.camera.y);
+    }
+    // the seismograph needle: swings with whatever shakes the screen
+    if (this.ticks % 2 === 0) {
+      const swing = Math.min(1, this.fx.tremor * 1.6 + (sim.quaking ? 0.55 : 0) + (sim.collapse.unstableCount > 0 ? 0.18 : 0));
+      const sign = (this.ticks >> 1) % 2 === 0 ? 1 : -1;
+      this.trace[this.traceHead] = sign * swing * (0.55 + Math.random() * 0.45) + (Math.random() - 0.5) * 0.06;
+      this.traceHead = (this.traceHead + 1) % this.trace.length;
     }
     for (let k = 0; k < 2; k++) {
       const col = Math.floor(Math.random() * world.cols);
@@ -441,8 +588,12 @@ export class Session {
 
     const row0 = Math.floor(camY / TILE) - 1;
     const row1 = Math.floor((camY + display.h) / TILE) + 1;
-    this.terrain.prepare(row0, row1, 1);
-    if (this.gridDirty) {
+    // a few rows above the view stay baked: rock that falls into view is drawn from them
+    this.terrain.prepare(row0 - 3, row1, 1, this.debris.locked);
+    // While rock is in the air the light map waits: the cells the rock left
+    // already count as open, and lighting them now would make the falling
+    // mass flare up as if it were lit from inside.
+    if (this.gridDirty && sim.collapse.bodies.count === 0) {
       this.grid.compute();
       updateTexture(gl, this.gridTex, 'rg8', 0, 0, this.grid.w, this.grid.h, this.grid.data);
       this.gridDirty = false;
@@ -452,6 +603,7 @@ export class Session {
     frame.beginWorld(camX, camY, fx.shakeX, fx.shakeY);
     this.backdrop.draw(frame, camY, surfaceCamY, this.seconds, this.layout.play.x + this.layout.play.w * 0.8);
     this.terrain.draw(frame);
+    this.debris.draw(frame, sim, this.terrain, alpha);
     frame.useTextures(assets.color, assets.aux, assets.w, assets.h);
     this.drawWorldSprites(alpha, liftY);
     frame.endWorld();
@@ -483,9 +635,15 @@ export class Session {
     frame.beginEffects();
     frame.external(() => fx.dust.draw(grid, env, dustColor(this.biome.wall), frame.banded));
     frame.external(() => fx.particles.draw(frame));
+    this.drawGroundMarks();
     this.drawSelection();
     frame.endEffects();
-    frame.finish({ flash: fx.flash, chroma: fx.chroma, vignette: 0.5, grade: look.grade });
+    // a quake tints the picture and pulls the vignette in, in a slow pulse
+    const throb = sim.quaking ? 0.5 + Math.sin(this.seconds * 9) * 0.5 : 0;
+    const grade = sim.quaking
+      ? ([look.grade[0] * (1.05 + throb * 0.07), look.grade[1] * (0.98 - throb * 0.03), look.grade[2] * (0.94 - throb * 0.04)] as const)
+      : look.grade;
+    frame.finish({ flash: fx.flash, chroma: fx.chroma + (sim.quaking ? 0.6 : 0), vignette: sim.quaking ? 0.72 : 0.5, grade });
 
     // ---- interface
     frame.beginUI();
@@ -493,6 +651,7 @@ export class Session {
     this.drawFlags(camY);
     this.ui.draw(this.canvas, input.x, input.y, display.w, display.h);
     this.drawLiftArrow(liftY - camY);
+    this.drawGuides(camX, camY, inPlay);
     this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2));
     if (this.showOverlay) this.drawOverlay();
     if (input.inside) {
@@ -593,12 +752,117 @@ export class Session {
   }
 
   /** Brackets on what the next hit will damage. Drawn over the lit scene so they always read. */
+  /** One flat rectangle in the effects pass (alpha-blended, atlas bound). */
+  private mark(x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number): void {
+    const s = this.assets.rect('white');
+    const f = this.frame;
+    f.batch.quad(x - f.originX, y - f.originY, w, h, s.x + 1, s.y + 1, s.x + 2, s.y + 2, r, g, b, a, 0, 0, 0, 0);
+  }
+
+  /**
+   * Everything that is painted onto the rock to explain it: the blur above
+   * falling columns, the outline of what the next hit would bring down, the
+   * stress view, and keystone markers. Drawn over the lit scene so it reads
+   * in any light.
+   */
+  private drawGroundMarks(): void {
+    const { frame, assets, sim } = this;
+    const w = sim.world;
+    const cols = w.cols;
+    const collapse = sim.collapse;
+    const support = collapse.support;
+    frame.effectSprites('alpha');
+    frame.useTextures(assets.color, null, assets.w, assets.h);
+
+    const dust = dustColor(this.biome.wall);
+    if (collapse.bodies.count > 0) this.debris.streaks(frame, dust[0] + 0.3, dust[1] + 0.3, dust[2] + 0.3);
+
+    const row0 = Math.max(0, Math.floor(frame.originY / TILE));
+    const row1 = Math.min(w.rows - 1, Math.floor((frame.originY + frame.th) / TILE));
+    const pulse = 0.5 + Math.sin(this.seconds * 7) * 0.5;
+    const key = assets.rect('keystone');
+    const hover = this.hover;
+
+    // ---- stress view: what hangs on a single tile, and which tiles those are
+    const stress = this.stressView;
+    const sense = !stress && sim.stressRange > 0 && hover !== null;
+    if (stress || sense) {
+      const reach2 = sim.stressRange * sim.stressRange;
+      for (let row = row0; row <= row1; row++) {
+        for (let col = 0; col < cols; col++) {
+          const i = row * cols + col;
+          if (!RIGID[w.tiles[i]]) continue;
+          const x = col * TILE;
+          const y = row * TILE;
+          const keystone = support.load[i] > 0 && w.isExposed(col, row);
+          if (stress) {
+            if (collapse.unstable[i] > 0) this.mark(x, y, TILE, TILE, 1, 1, 1, 0.3);
+            else if (keystone) this.mark(x, y, TILE, TILE, 1, 0.25, 0.2, 0.3 + pulse * 0.25);
+            else if (support.risk[i]) this.mark(x, y, TILE, TILE, 1, 0.82, 0.3, 0.2);
+            else this.mark(x, y, TILE, TILE, 0.35, 0.6, 1, 0.07);
+          }
+          if (!keystone || support.load[i] < CAVE_IN_MIN_TILES) continue;
+          if (sense) {
+            const dc = col - hover.col;
+            const dr = row - hover.row;
+            if (dc * dc + dr * dr > reach2) continue;
+          }
+          frame.batch.quad(x + 3 - frame.originX, y + 3 - frame.originY, key.w, key.h, key.x, key.y, key.x + key.w, key.y + key.h, 1, 1, 1, 0.75 + pulse * 0.25, 0, 0.4, 0, 0);
+        }
+      }
+    }
+
+    // ---- what the next hit would bring down: a tint and an outline around the whole mass
+    if (sim.preview.tiles > 0 && hover) {
+      const mask = support.fallMask;
+      const a = 0.1 + pulse * 0.07;
+      for (let row = row0; row <= row1; row++) {
+        for (let col = 0; col < cols; col++) {
+          const i = row * cols + col;
+          if (!mask[i]) continue;
+          const x = col * TILE;
+          const y = row * TILE;
+          this.mark(x, y, TILE, TILE, 1, 0.7, 0.2, a);
+          if (row === 0 || !mask[i - cols]) this.mark(x, y, TILE, 1, 1, 0.86, 0.4, 0.95);
+          if (row === w.rows - 1 || !mask[i + cols]) this.mark(x, y + TILE - 1, TILE, 1, 1, 0.86, 0.4, 0.95);
+          if (col === 0 || !mask[i - 1]) this.mark(x, y, 1, TILE, 1, 0.86, 0.4, 0.95);
+          if (col === cols - 1 || !mask[i + 1]) this.mark(x + TILE - 1, y, 1, TILE, 1, 0.86, 0.4, 0.95);
+        }
+      }
+      if (sim.preview.tiles >= CAVE_IN_MIN_TILES) {
+        const bob = Math.round(pulse * 2);
+        frame.batch.quad(
+          hover.col * TILE + 3 - frame.originX, hover.row * TILE + 2 - bob - frame.originY, key.w, key.h,
+          key.x, key.y, key.x + key.w, key.y + key.h,
+          1, 1, 1, 1,
+          0, 0.6, 0, 0,
+        );
+      }
+    }
+  }
+
+  /** Interface-layer guidance that follows the world: tutorial arrows and the size of the fall under the pointer. */
+  private drawGuides(camX: number, camY: number, inPlay: boolean): void {
+    const c = this.canvas;
+    const sim = this.sim;
+    const bob = Math.round(Math.sin(this.seconds * 6) * 2);
+    for (const p of this.tutorial.pointers(sim)) {
+      const x = p.col * TILE - camX;
+      const y = p.row * TILE - camY;
+      if (p.sprite === 'point_down') c.sprite(p.sprite, x + 10, y - 14 + bob);
+      else c.sprite(p.sprite, x + 2 + (p.sprite === 'point_left' ? -bob : bob), y + 2);
+    }
+    if (inPlay && sim.preview.tiles >= 2) {
+      const text = t('cavein.preview', sim.preview.tiles);
+      const big = sim.preview.tiles >= CAVE_IN_MIN_TILES;
+      c.text(text, this.input.x + 12, this.input.y + 8, { outline: true, font: big ? 'bold' : 'body', color: big ? COLORS.gold : COLORS.dim });
+    }
+  }
+
   private drawSelection(): void {
     const hover = this.hover;
     if (!hover || this.targets.length === 0) return;
     const { frame, assets } = this;
-    frame.effectSprites('alpha');
-    frame.useTextures(assets.color, null, assets.w, assets.h);
     const pulse = 0.75 + Math.sin(this.seconds * 6) * 0.2;
     for (const t of this.targets) {
       const center = t.col === hover.col && t.row === hover.row;
@@ -619,6 +883,7 @@ export class Session {
       `quality ${this.frame.quality.name}${this.settings.quality === 'auto' ? ' (auto)' : ''}`,
       `draw calls ${this.frame.batch.calls}  quads ${this.frame.batch.drawn}`,
       `chips ${this.fx.chips.count}  gems ${this.sim.gems.count}  strips baked ${this.terrain.stripsBaked}`,
+      `falling ${this.sim.collapse.bodies.count}  trembling ${this.sim.collapse.unstableCount}  drawn by hand ${this.debris.count}`,
       `tiles ${this.world.tilesBroken}  lift ${this.sim.lift.phase} ${this.sim.lift.load}/${this.sim.capacity}`,
       `showing: ${Frame.DEBUG_VIEWS[this.frame.debugView]} (F4)`,
       this.device.caps.renderer.slice(0, 44),

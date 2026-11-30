@@ -7,7 +7,8 @@
  * without errors, the view fills the window at whole-number scales for
  * several resolutions, pointer positions land on the right tiles, clicking
  * and holding dig, the camera follows, ore becomes gems that ride the lift
- * and sell, the shop sells upgrades, the game saves and loads, interface
+ * and sell, the shop sells upgrades, a block of rock that is cut loose comes
+ * down as a cave-in and leaves rubble, the game saves and loads, interface
  * controls work, the renderer survives a lost GPU context, and the debug
  * pages render.
  *
@@ -55,6 +56,14 @@ async function main() {
           levels: { ...game.sim.levels },
           gems: game.sim.gems.count,
           lift: { load: game.sim.lift.load, phase: game.sim.lift.phase, y: game.sim.lift.y },
+          stats: { ...game.sim.stats },
+          preview: game.sim.preview.tiles,
+          falling: game.sim.collapse.bodies.count,
+          trembling: game.sim.collapse.unstableCount,
+          rubble: game.sim.world.tiles.reduce((n, t) => n + (t >= 20 && t < 30 ? 1 : 0), 0),
+          stressView: game.stressView,
+          tutorial: game.tutorial.step,
+          seismo: game.sim.seismo,
           saved: game.store !== null,
           hover: game.hover,
           chips: game.fx.chips.count,
@@ -192,6 +201,62 @@ async function main() {
     await click();
     assert.equal((await state()).levels.pickPower, levelBefore, 'nothing is sold without the cash');
     assert.equal(s.saved, false, 'a seeded run is not saved');
+
+    // ---- cave-in. The dug column 10 separates the ground left of it from the
+    // rest; the soft seam at 8 m is the cut. Dig along it toward the wall with
+    // real hits: the last tile is the keystone, and the block above comes down.
+    step = 'cave-in';
+    await page.evaluate(() => {
+      window.__bb.game.sim.cheatPower = 64;
+    });
+    s = await state();
+    assert.equal(s.stats.caveIns, 0);
+    assert.equal(s.rubble, 0, 'no rubble before the first cave-in');
+    [x, y] = await cell(9, 8);
+    await moveTo(x, y); // the button has to go down over the ground, not over the shop
+    await page.waitForTimeout(120);
+    await page.mouse.down();
+    for (let col = 9; col >= 1; col--) {
+      [x, y] = await cell(col, 8);
+      await moveTo(x, y);
+      await page.waitForTimeout(300);
+    }
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.__bb.game.world.isOpen(1, 8)), true, 'the seam is cut up to the last tile');
+    assert.equal((await state()).stats.caveIns, 0, 'one tile still holds the block');
+    [x, y] = await cell(0, 8);
+    await moveTo(x, y);
+    await page.waitForTimeout(250);
+    s = await state();
+    assert.equal(s.preview, 80, 'hovering the keystone shows what will fall: 10 columns x 8 rows');
+    assert.equal(s.tutorial, 3, 'the tutorial names the keystone');
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(150);
+    assert.equal((await state()).stressView, true, 'Shift shows the stress view');
+    await page.keyboard.up('ShiftLeft');
+    await click();
+    await page.waitForFunction(() => window.__bb.game.sim.collapse.bodies.count > 0, null, { timeout: 5000 });
+    await page.waitForFunction(() => !window.__bb.game.sim.collapse.busy, null, { timeout: 20000 });
+    await page.waitForTimeout(600);
+    s = await state();
+    assert.equal(s.stats.caveIns, 1, 'the block came down');
+    assert.equal(s.stats.biggestTiles, 80);
+    assert.ok(s.rubble >= 30, `it left rubble (${s.rubble} tiles)`);
+    assert.ok(s.rubble + s.stats.shattered >= 80, 'every tile of it is rubble or was shattered');
+    assert.ok(s.seismo > 0, 'the seismograph registered it');
+    assert.equal(s.tutorial, 4, 'the tutorial explains what happened');
+    assert.equal(s.glError, '', 'a cave-in renders without WebGL errors');
+    // the Gravity page of the shop is open now
+    await press('page:gravity');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 1000;
+    });
+    await press('shop:collapsePower');
+    assert.equal((await state()).levels.collapsePower, 1, 'Collapse Power can be bought');
+    await press('page:mine');
+    await press('tab:journal');
+    assert.equal((await state()).tab, 'journal', 'the Journal tab opens');
+    await press('tab:shop');
 
     // ---- interface
     step = 'interface';
