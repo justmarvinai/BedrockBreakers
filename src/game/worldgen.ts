@@ -77,9 +77,10 @@ function ground(seed: number, col: number, row: number): TileId {
  * Ore sits in blobby veins (smooth noise above a threshold): a common and a
  * rare ore per biome, a little richer in the lower half and in the rows
  * right above a soft seam (the rock a seam cut brings down), and only inside
- * the kind of ground that hosts it.
+ * the kind of ground that hosts it. `rich` lowers the thresholds further
+ * (Rich Veins): the same veins, grown larger.
  */
-export function generateTile(seed: number, col: number, row: number): TileId {
+export function generateTile(seed: number, col: number, row: number, rich = 0): TileId {
   if (row === 0) return Tile.Grass;
   const biome = biomeIndexForRow(row);
   const seamRows = seams(seed);
@@ -101,13 +102,13 @@ export function generateTile(seed: number, col: number, row: number): TileId {
   const rareTile = ORE_TILE[rare];
   if (
     tileDef(rareTile).material === host &&
-    valueNoise(seed + 301 + biome * 7, col, row, 2.3) > ORE_RARE_AT - richer - overSeam * 0.5
+    valueNoise(seed + 301 + biome * 7, col, row, 2.3) > ORE_RARE_AT - richer - (overSeam + rich) * 0.5
   ) {
     return rareTile;
   }
   const commonTile = ORE_TILE[common];
   if (tileDef(commonTile).material === host) {
-    if (valueNoise(seed + 201 + biome * 7, col, row, 3.1) > ORE_COMMON_AT - richer - overSeam) return commonTile;
+    if (valueNoise(seed + 201 + biome * 7, col, row, 3.1) > ORE_COMMON_AT - richer - overSeam - rich) return commonTile;
     // a sure handful of coal right under the grass, so the first minute pays
     if (row >= 1 && row <= 4 && hash2(seed + 9, col, row) % 8 === 0) return commonTile;
   }

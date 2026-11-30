@@ -8,6 +8,8 @@ import { Chips, GpuParticles, type Solidity } from '../render/particles';
 interface Flash {
   x: number;
   y: number;
+  /** Pixels per second it drifts up (a blast's light rises with its smoke, so shadows move). */
+  rise: number;
   radius: number;
   r: number;
   g: number;
@@ -61,8 +63,8 @@ export class Fx {
     return this.trauma;
   }
 
-  private light(x: number, y: number, radius: number, r: number, g: number, b: number, intensity: number, life: number): void {
-    this.flashes.push({ x, y, radius, r, g, b, intensity, age: 0, life });
+  private light(x: number, y: number, radius: number, r: number, g: number, b: number, intensity: number, life: number, rise = 0): void {
+    this.flashes.push({ x, y, rise, radius, r, g, b, intensity, age: 0, life });
   }
 
   private sparks(x: number, y: number, count: number, speed: number, up = 0): void {
@@ -251,6 +253,114 @@ export class Fx {
     this.trauma = Math.max(this.trauma, 0.3);
   }
 
+  /** A critical hit: a radial flash, a ring of sparks, a small shock ring. */
+  crit(x: number, y: number, big: boolean): void {
+    this.light(x, y, big ? 96 : 66, 1, 0.92, 0.62, big ? 2.4 : 1.6, 0.12);
+    const n = big ? 18 : 12;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + Math.random() * 0.2;
+      const v = big ? 230 : 170;
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rand(0.16, 0.28), 60, 1, 1, 0.9, 0.55, rand(2.4, 3.4), 3.5, 0.3);
+    }
+    this.rings.push({ x, y, age: 0, life: 0.25, reach: big ? 44 : 30, strength: big ? 3 : 2 });
+    this.trauma = Math.min(1, this.trauma + (big ? 0.18 : 0.1));
+  }
+
+  /** Spark Strike: a spark streaks from one tile to another. */
+  sparkJump(x: number, y: number, tx: number, ty: number): void {
+    const n = 9;
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      this.particles.spawn(x + (tx - x) * k, y + (ty - y) * k, rand(-12, 12), rand(-12, 12), 0.1 + k * 0.16, 0, 1, 1, 0.86, 0.42, 2.6, 1, 0.2);
+    }
+    this.light(tx, ty, 42, 1, 0.85, 0.5, 0.9, 0.1);
+  }
+
+  /** A tile splinters: shards fly out in all directions. */
+  splinter(x: number, y: number, mat: MatId): void {
+    const colors = chipColors(mat);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const v = rand(100, 180);
+      this.chips.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.3, 0.6), 1, colors[i % colors.length]);
+    }
+    this.sparks(x, y, 5, 130, 20);
+  }
+
+  /** A lucky find: a golden burst over the ore. */
+  lucky(x: number, y: number): void {
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(30, 120);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 60, rand(0.4, 0.9), 120, 1, 1, 0.86, 0.35, rand(2.2, 3.4), 2, 0.7);
+    }
+    this.light(x, y, 64, 1, 0.85, 0.35, 1.5, 0.28);
+  }
+
+  /** The drill bit grinding: grit and a little dust, sparks when it runs hot. */
+  grind(x: number, y: number, mat: MatId, hot: boolean): void {
+    const colors = chipColors(mat);
+    this.chips.spawn(x + rand(-7, 7), y, rand(-80, 80), rand(-130, -40), rand(0.3, 0.6), 1, colors[Math.floor(Math.random() * colors.length)]);
+    if (hot) this.sparks(x + rand(-6, 6), y, 3, 170, 50);
+    if (Math.random() < 0.25) this.puff(x, y, mat, 0.22);
+  }
+
+  /** A mole's claws at work. */
+  scrape(x: number, y: number, mat: MatId): void {
+    const colors = chipColors(mat);
+    for (let i = 0; i < 2; i++) {
+      this.chips.spawn(x + rand(-3, 3), y + rand(-3, 3), rand(-50, 50), rand(-80, -20), rand(0.3, 0.5), 1, colors[i % colors.length]);
+    }
+  }
+
+  /** A mole's charge pops: a small, bright crack. */
+  pop(x: number, y: number): void {
+    this.light(x, y, 56, 1, 0.8, 0.45, 1.5, 0.12);
+    this.sparks(x, y, 10, 160, 30);
+    this.puff(x, y, Mat.Rock, 0.5);
+    this.trauma = Math.min(1, this.trauma + 0.12);
+  }
+
+  /** A burning fuse spits sparks. */
+  fuse(x: number, y: number): void {
+    this.particles.spawn(x + rand(-1, 1), y, rand(-30, 30), rand(-80, -20), rand(0.12, 0.28), 220, 1, 1, rand(0.6, 0.9), 0.3, rand(1.6, 2.6), 2, 0.8);
+  }
+
+  /**
+   * Dynamite: everything of a big blast, scaled to its radius, plus a smoke
+   * column and a light that rises with it, so the shadows move.
+   */
+  dynamite(x: number, y: number, radiusTiles: number, second: boolean): void {
+    const scale = Math.min(1.6, radiusTiles / 2.6) * (second ? 0.7 : 1);
+    this.blast(x, y, scale);
+    this.light(x, y - 4, 120 * scale + 40, 1, 0.72, 0.4, 1.6, 0.9, 46);
+    for (let i = 0; i < 14 * scale; i++) {
+      const g = rand(0.16, 0.26);
+      this.particles.spawn(x + rand(-8, 8), y + rand(-6, 4), rand(-14, 14), rand(-50, -20), rand(1.2, 2.4), -24, 2, g, g * 0.95, g * 0.9, 0.55, 0.8, 0, 3.2);
+    }
+  }
+
+  /** Ground that keeps burning after a blast. */
+  embers(x: number, y: number): void {
+    this.particles.spawn(x + rand(-6, 6), y + rand(-4, 4), rand(-8, 8), rand(-50, -20), rand(0.4, 0.9), -40, 1, 1, rand(0.4, 0.6), 0.15, rand(1.6, 2.6), 1, 0.8);
+  }
+
+  /** Deep Magnet: a crackle of magnetism from the cage to the rubble it pulls apart. */
+  magnetBeam(x0: number, y0: number, x1: number, y1: number): void {
+    const n = 12;
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      this.particles.spawn(x0 + (x1 - x0) * k + rand(-3, 3), y0 + (y1 - y0) * k + rand(-3, 3), 0, 0, 0.12 + k * 0.2, 0, 1, 0.45, 0.9, 1, 2, 1, 0.5);
+    }
+    this.light(x1, y1, 40, 0.45, 0.9, 1, 1, 0.2);
+  }
+
+  /** The rig thumps down a row. */
+  drillStep(x: number, y: number): void {
+    this.puff(x, y, Mat.Rock, 0.35);
+    this.trauma = Math.min(1, this.trauma + 0.03);
+  }
+
   shake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
   }
@@ -273,6 +383,7 @@ export class Fx {
     this.chroma = Math.max(0, this.chroma - 9 * TICK_DT);
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       this.flashes[i].age += TICK_DT;
+      this.flashes[i].y -= this.flashes[i].rise * TICK_DT;
       if (this.flashes[i].age >= this.flashes[i].life) this.flashes.splice(i, 1);
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {

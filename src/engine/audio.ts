@@ -29,6 +29,16 @@ export class Audio {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
 
+  /**
+   * Silences everything while the page is hidden. The game stops updating
+   * then, and a running sound (the drill) would otherwise keep going.
+   */
+  pause(hidden: boolean): void {
+    if (!this.ctx) return;
+    if (hidden) void this.ctx.suspend();
+    else void this.ctx.resume();
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.master) this.master.gain.value = muted ? 0 : this.volume;
@@ -162,6 +172,133 @@ export class Audio {
     this.burst(70, 0.6, 0.4, 2.2, 1, 'lowpass');
     this.tone(48, 30, 2.4, 0.5, 'sawtooth');
     [330, 311, 294, 277].forEach((f, i) => setTimeout(() => this.tone(f, f * 0.97, 0.28, 0.14, 'square'), i * 160));
+  }
+
+  /** A critical hit: a bright metallic ping. */
+  crit(big: boolean): void {
+    this.burst(4200, 2, 0.001, 0.05, 0.35);
+    this.tone(big ? 2093 : 1760, big ? 1568 : 1318, 0.14, 0.18, 'triangle');
+  }
+
+  /** A lucky find: a quick sparkle up the scale. */
+  lucky(): void {
+    [1568, 1976, 2349].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.12, 0.1, 'triangle'), i * 50));
+  }
+
+  /** A splinter or a spark: a short, high crack. */
+  splinter(): void {
+    this.burst(2600, 3, 0.001, 0.04, 0.25);
+  }
+
+  /** A shop milestone: a fanfare. */
+  milestone(): void {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.18, 0.13, 'square'), i * 70));
+    setTimeout(() => {
+      this.tone(1047, 1047, 0.5, 0.1, 'triangle');
+      this.tone(1319, 1319, 0.5, 0.08, 'triangle');
+    }, 380);
+  }
+
+  /** A new shop line opens. */
+  chime(): void {
+    this.tone(880, 880, 0.22, 0.09, 'sine');
+    setTimeout(() => this.tone(1320, 1320, 0.3, 0.08, 'sine'), 90);
+  }
+
+  /** A dynamite charge is ready. */
+  ding(): void {
+    this.tone(1320, 1320, 0.25, 0.11, 'triangle');
+  }
+
+  /** Something is thrown. */
+  whoosh(): void {
+    this.burst(700, 0.7, 0.02, 0.18, 0.22);
+  }
+
+  /** A burning fuse. */
+  hiss(seconds: number): void {
+    this.burst(5200, 0.8, 0.02, seconds, 0.1, 'highpass');
+  }
+
+  /** A mole's charge pops. */
+  pop(): void {
+    this.burst(1300, 1, 0.001, 0.12, 0.6, 'lowpass');
+    this.tone(220, 60, 0.16, 0.45);
+  }
+
+  /** A mole sets a charge: two little ticks. */
+  tick(): void {
+    this.tone(1250, 1250, 0.03, 0.07, 'square');
+    setTimeout(() => this.tone(1250, 1250, 0.03, 0.07, 'square'), 90);
+  }
+
+  /** Claws on rock, very quiet. */
+  scratch(): void {
+    this.burst(1900 + Math.random() * 600, 2.5, 0.002, 0.04, 0.07);
+  }
+
+  /** A mole is knocked over. */
+  boing(): void {
+    this.tone(420, 900, 0.22, 0.12, 'sine');
+  }
+
+  /** Deep Magnet pulls rubble apart. */
+  zap(): void {
+    this.tone(700, 1800, 0.1, 0.07, 'sawtooth');
+  }
+
+  /** Overdrive starts (on) or ends. */
+  overdrive(on: boolean): void {
+    if (on) {
+      this.tone(110, 520, 0.6, 0.3, 'sawtooth');
+      this.burst(900, 0.8, 0.05, 0.4, 0.3);
+    } else {
+      this.tone(420, 90, 0.5, 0.18, 'sawtooth');
+    }
+  }
+
+  private drillNodes: { gain: GainNode; osc: OscillatorNode; noise: GainNode } | null = null;
+  private drillLevel = 0;
+
+  /**
+   * The drill's grind, a sound that keeps running: `level` 0 is silent, 1 is
+   * Overdrive. Changes are smoothed, so calling it every tick is fine.
+   */
+  drill(level: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noise) return;
+    if (Math.abs(level - this.drillLevel) < 0.01) return;
+    this.drillLevel = level;
+    if (!this.drillNodes) {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 52;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 340;
+      osc.connect(low).connect(gain);
+      osc.start();
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 1100;
+      band.Q.value = 1.4;
+      const noise = ctx.createGain();
+      noise.gain.value = 0.5;
+      src.connect(band).connect(noise).connect(gain);
+      src.start();
+      this.drillNodes = { gain, osc, noise };
+    }
+    const t = ctx.currentTime;
+    const n = this.drillNodes;
+    n.gain.gain.setTargetAtTime(level * 0.16, t, 0.08);
+    n.osc.frequency.setTargetAtTime(level > 0.75 ? 96 : 52, t, 0.15);
+    n.noise.gain.setTargetAtTime(level > 0.75 ? 0.9 : 0.5, t, 0.15);
   }
 
   /** A large explosion (effects lab now, dynamite later). */

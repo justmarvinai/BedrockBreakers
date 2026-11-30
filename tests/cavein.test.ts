@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_HZ, TILE } from '../src/config';
-import { CAVE_IN_BOUNTY, CAVE_IN_MIN_TILES, FIRST_SEAM_ROW, QUAKE_SECONDS, TREMBLE_SECONDS, chainWindow, magnitude } from '../src/game/balance';
+import {
+  CAVE_IN_BOUNTY,
+  CAVE_IN_MIN_TILES,
+  CHAIN_MAX_LINKS,
+  FALL_ROWS_MAX,
+  FIRST_SEAM_ROW,
+  QUAKE_SECONDS,
+  TREMBLE_SECONDS,
+  chainBonus,
+  chainWindow,
+  magnitude,
+} from '../src/game/balance';
 import { parseSave, restore, serialize } from '../src/game/save';
 import { Sim, type SimEvent, type SimInput } from '../src/game/sim';
 import { Support } from '../src/game/support';
@@ -276,6 +287,23 @@ describe('cave-in', () => {
     sim.collapse.opened(0, 20);
     const third = run(sim, TREMBLE + 2).find((e) => e.type === 'cavein');
     expect(third).toMatchObject({ chain: 0 });
+  });
+
+  it('caps the chain bonus, and the height a fall counts for its impact', () => {
+    expect(chainBonus(0)).toBe(1);
+    expect(chainBonus(2)).toBeCloseTo(1.44, 9);
+    expect(chainBonus(40), 'a long chain pays like the last counted link').toBe(chainBonus(CHAIN_MAX_LINKS));
+    // the left block drops down a hole 50 rows deep: it lands as if from FALL_ROWS_MAX rows
+    const sim = new Sim(1, mine(12, 80));
+    sim.levels.collapsePower = 10;
+    sim.recompute();
+    for (let r = CUT + 1; r < CUT + 51; r++) for (let c = 0; c <= 10; c++) sim.world.damage(c, r, Infinity);
+    cut(sim.world, CUT);
+    sim.collapse.opened(0, CUT);
+    const impacts = settle(sim).filter((e) => e.type === 'impact');
+    expect(impacts.length).toBeGreaterThan(0);
+    const hardest = Math.max(...impacts.map((e) => (e.type === 'impact' ? e.energy : 0)));
+    expect(hardest).toBeCloseTo(sim.collapsePower * FALL_ROWS_MAX, 3);
   });
 
   it('does not count a crumble of a few tiles as a cave-in', () => {

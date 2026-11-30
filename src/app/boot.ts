@@ -4,6 +4,7 @@ import { Input } from '../engine/input';
 import { runLoop, type LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
 import { readSave, restore, type SavedSettings } from '../game/save';
+import { isUpgradeId } from '../game/shop';
 import { Sim } from '../game/sim';
 import { browserStore } from '../platform/storage';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
@@ -80,10 +81,15 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   const persist = (options.persist ?? true) && !seeded && !params.has('fresh');
   const store = persist ? browserStore() : null;
   const saved = store ? readSave(store) : null;
-  const sim = (saved && restore(saved)) ?? new Sim(seeded ? Number(params.get('seed')) : randomSeed());
+  const restored = saved ? restore(saved) : null;
+  const sim = restored ?? new Sim(seeded ? Number(params.get('seed')) : randomSeed());
 
   let game = new Session(display, device, input, sim);
   game.store = store;
+  if (saved && restored) {
+    game.seen.clear();
+    for (const id of saved.seen) if (isUpgradeId(id)) game.seen.add(id);
+  }
   if (saved?.settings) applySettings(game, saved.settings);
   applyParams(game, params);
 
@@ -105,7 +111,9 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
     game.save();
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveNow();
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden) saveNow();
+    game.audio.pause(hidden);
   });
   window.addEventListener('pagehide', saveNow);
 
@@ -115,6 +123,8 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   device.onRestore = () => {
     const old = game;
     game = new Session(display, device, input, old.sim);
+    game.seen.clear();
+    for (const id of old.seen) game.seen.add(id);
     game.loop = loop;
     game.store = old.store;
     game.debug = old.debug;

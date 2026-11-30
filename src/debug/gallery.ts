@@ -12,7 +12,7 @@ import { TerrainBaker, type BakeSource } from '../art/bake';
 import { FONTS, buildFonts, glyphName, resolveChar, type FontName } from '../art/font';
 import { Mat, material, rubble, sample, type MatId } from '../art/materials';
 import { RAMPS, blue, green, red, type Color } from '../art/ramps';
-import { GEM_VARIANTS, PICK_ANGLES, buildSprites } from '../art/sprites';
+import { BIT_FRAMES, CAGE_TIERS, GEM_VARIANTS, PICK_ANGLES, buildSprites } from '../art/sprites';
 import { ICON_NAMES, buildUiKit } from '../art/uikit';
 import { ORES } from '../game/ores';
 
@@ -342,6 +342,21 @@ export function mountGallery(root: HTMLElement): void {
     for (let v = 0; v < GEM_VARIANTS; v++) gems.append(view(sub(atlas, `gem_${ore.id}_${v}`), 'color', 6, `${ore.key} ${v}`, true));
   }
   root.append(gems);
+  // machines: the drill rig and its bits, the moles, dynamite, the bigger cages, scorch
+  const machines = el('div', 'row');
+  machines.append(view(sub(atlas, 'rig'), 'color', 4, 'rig', true), view(sub(atlas, 'rig'), 'lit', 4, 'lit', true));
+  for (let f = 0; f < BIT_FRAMES; f++) machines.append(view(sub(atlas, `bit_${f}`), 'color', 4, `bit ${f}`, true));
+  machines.append(view(sub(atlas, 'bit_twin_0'), 'color', 4, 'twin bit', true), view(sub(atlas, 'bit_side_0'), 'color', 4, 'side bit', true));
+  root.append(machines);
+  const moles = el('div', 'row');
+  for (const name of [...atlas.rects.keys()].filter((n) => n.startsWith('mole_'))) moles.append(view(sub(atlas, name), 'color', 5, name.slice(5), true));
+  moles.append(view(sub(atlas, 'mole_walk_0'), 'lit', 5, 'walk, lit', true));
+  root.append(moles);
+  const kit = el('div', 'row');
+  for (const name of ['dynamite', 'mole_charge', 'scorch_0', 'scorch_1']) kit.append(view(sub(atlas, name), 'color', 4, name, true));
+  for (let tier = 1; tier < CAGE_TIERS; tier++) kit.append(view(sub(atlas, `cage_front_t${tier}`), 'color', 3, `cage tier ${tier}`, true));
+  root.append(kit);
+
   // cave-in pieces: wall covers, stand-in blocks, speed streaks, markers
   const pieces = el('div', 'row');
   for (const name of ['hole_soil', 'hole_rock', 'block_soil', 'block_rock', 'streak', 'keystone', 'point_left', 'point_right', 'point_down']) {

@@ -68,6 +68,7 @@ async function main() {
           hover: game.hover,
           chips: game.fx.chips.count,
           tab: game.ui.tab,
+          aim: game.aim,
           settings: { ...game.settings },
           quality: game.frame.quality.name,
           view: [display.w, display.h, display.scale],
@@ -183,8 +184,6 @@ async function main() {
     assert.equal(s.levels.pickPower, 1, 'a click on the price buys one level');
     assert.equal(Math.round(s.cash), 90, 'and costs its price');
     assert.ok(s.power > 1, 'pick power went up');
-    assert.ok(await page.evaluate(() => window.__bb.game.ui.rects.has('shop:winch')), 'the first sale unlocked the lift upgrades');
-    assert.ok(!(await page.evaluate(() => window.__bb.game.ui.rects.has('shop:valueStone'))), 'Stone ore is still locked');
     await page.evaluate(() => {
       window.__bb.game.sim.cash = 10000;
     });
@@ -201,6 +200,26 @@ async function main() {
     await click();
     assert.equal((await state()).levels.pickPower, levelBefore, 'nothing is sold without the cash');
     assert.equal(s.saved, false, 'a seeded run is not saved');
+    // the shop's groups: the first sale opened the lift and the ore values; Stone ore waits for 100 m
+    const has = (id) => page.evaluate((id) => window.__bb.game.ui.rects.has(id), id);
+    await press('group:lift');
+    assert.ok(await has('shop:winch'), 'the first sale unlocked the lift upgrades');
+    await press('group:geology');
+    assert.ok(await has('shop:valueTopsoil'), 'and Topsoil ore value');
+    assert.ok(!(await has('shop:valueStone')), 'Stone ore is still locked');
+    // bulk buying: x10 buys ten levels with one click (on the Winch: Pick Power 25 would add Spark Strike)
+    await press('group:lift');
+    await press('bulk:1');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 1e6;
+    });
+    await press('shop:winch');
+    assert.equal((await state()).levels.winch, 10, 'x10 buys ten levels at once');
+    await press('bulk:0');
+    await press('group:pick');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 0;
+    });
 
     // ---- cave-in. The dug column 10 separates the ground left of it from the
     // rest; the soft seam at 8 m is the cut. Dig along it toward the wall with
@@ -246,16 +265,55 @@ async function main() {
     assert.ok(s.seismo > 0, 'the seismograph registered it');
     assert.equal(s.tutorial, 4, 'the tutorial explains what happened');
     assert.equal(s.glError, '', 'a cave-in renders without WebGL errors');
-    // the Gravity page of the shop is open now
-    await press('page:gravity');
+    // the Gravity group of the shop is open now
+    await press('group:gravity');
     await page.evaluate(() => {
       window.__bb.game.sim.cash = 1000;
     });
     await press('shop:collapsePower');
     assert.equal((await state()).levels.collapsePower, 1, 'Collapse Power can be bought');
-    await press('page:mine');
+    await press('group:pick');
     await press('tab:journal');
     assert.equal((await state()).tab, 'journal', 'the Journal tab opens');
+    await press('tab:shop');
+
+    // ---- machines: the drill rig bores the lift shaft, a mole comes out,
+    // Overdrive is key 2, dynamite is key 1 or the button on the ability bar
+    step = 'machines';
+    await page.evaluate(() => {
+      const sim = window.__bb.game.sim;
+      Object.assign(sim.levels, { drillPower: 5, headcount: 1, powder: 1 });
+      sim.recompute();
+      sim.explosives.charges = 1;
+    });
+    await page.waitForFunction(() => window.__bb.game.sim.crew.moles.length === 1, null, { timeout: 5000 });
+    const rigRow = await page.evaluate(() => window.__bb.game.sim.drill.row);
+    await page.waitForFunction((r) => window.__bb.game.sim.drill.row > r, rigRow, { timeout: 20000 });
+    await key('Digit2');
+    assert.ok(await page.evaluate(() => window.__bb.game.sim.drill.overdriving), 'key 2 starts an Overdrive');
+    [x, y] = await cell(18, 5);
+    await moveTo(x, y);
+    await page.waitForTimeout(150);
+    await key('Digit1');
+    await page.waitForFunction(() => window.__bb.game.sim.stats.blasts === 1, null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.__bb.game.sim.explosives.charges), 0, 'the throw used the charge');
+    assert.equal((await state()).glError, '', 'a dynamite blast renders without WebGL errors');
+    await page.evaluate(() => {
+      window.__bb.game.sim.explosives.charges = 1;
+    });
+    await press('ability:dynamite');
+    assert.equal((await state()).aim, 'dynamite', 'the dynamite button starts aiming');
+    // the bar lies over the ground: pressing it must not swing the pick
+    assert.ok((await page.evaluate(() => window.__bb.game.sim.sinceSwing)) > 0.25, 'the button press did not dig');
+    [x, y] = await cell(18, 5);
+    await moveTo(x, y);
+    await page.waitForTimeout(120);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.up({ button: 'right' });
+    await page.waitForTimeout(150);
+    assert.equal((await state()).aim, null, 'a right-click cancels aiming');
+    await press('tab:crew');
+    assert.equal((await state()).tab, 'crew', 'the Crew tab opens');
     await press('tab:shop');
 
     // ---- interface
@@ -274,9 +332,8 @@ async function main() {
     await press('quality:1');
     await key('KeyM');
     assert.equal((await state()).settings.muted, true, 'M mutes');
-    const brokenBefore = (await state()).broken;
-    await click(); // clicking on the dock must not dig
-    assert.equal((await state()).broken, brokenBefore, 'clicks on the interface do not reach the ground');
+    await click(); // clicking on the dock must not dig (the machines break tiles meanwhile, so ask the pick)
+    assert.ok((await page.evaluate(() => window.__bb.game.sim.sinceSwing)) > 0.15, 'clicks on the interface do not reach the ground');
 
     // ---- any window size: whole-number scale, canvas fills the window
     step = 'resize';
@@ -312,7 +369,8 @@ async function main() {
     await page.waitForTimeout(900);
     s = await state();
     assert.equal(s.lost, false, 'the context came back');
-    assert.equal(s.depth, depthBefore, 'the world survived');
+    // (the drill rig keeps boring meanwhile, so the shaft may be a little deeper)
+    assert.ok(s.depth >= depthBefore && s.depth <= depthBefore + 3, `the world survived (${depthBefore} -> ${s.depth} m)`);
     assert.equal(s.levels.pickPower, levelBefore, 'and so did the upgrades');
     assert.equal(s.glError, '', 'rendering resumed without errors');
 
@@ -391,6 +449,11 @@ async function main() {
       await page.locator('.lab button', { hasText: 'Blast' }).first().click();
       await page.waitForTimeout(400);
       assert.equal((await state()).glError, '', 'a blast renders without WebGL errors');
+      await page.locator('.lab button', { hasText: 'Hire two moles' }).click();
+      await page.locator('.lab button', { hasText: 'Overdrive' }).click();
+      await page.locator('.lab button', { hasText: 'Dynamite at the pointer' }).click();
+      await page.waitForTimeout(1800);
+      assert.equal((await state()).glError, '', 'machines and dynamite render without WebGL errors');
     }
 
     assert.deepEqual(errors, [], 'no console or page errors');

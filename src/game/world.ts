@@ -1,4 +1,4 @@
-import { WORLD_COLS, WORLD_ROWS } from '../config';
+import { BIOME_ROWS, WORLD_COLS, WORLD_ROWS } from '../config';
 import { tileHp } from './balance';
 import { LOOSE, Tile, tileDef, type TileId } from './tiles';
 import { generateTile } from './worldgen';
@@ -37,6 +37,8 @@ export class World {
   changesLost = false;
   /** Factor on the HP of loose tiles (the Loose Ground upgrade). */
   looseScale = 1;
+  /** Biomes (bit per index) whose untouched ground has been regrown with Rich Veins. */
+  richMask = 0;
 
   constructor(
     readonly seed: number,
@@ -159,6 +161,31 @@ export class World {
       this.hp[i] = (this.hp[i] / tileHp(hp * old, row)) * tileHp(hp * scale, row);
     }
     this.looseScale = scale;
+  }
+
+  /**
+   * Rich Veins for a biome: its ground below the dig front, still exactly as
+   * generated, is generated again with larger veins. Deterministic, so a
+   * loaded game regrows the same ground. Rows the player has already seen
+   * (down to one below the dig front) keep what they had.
+   */
+  enrich(biome: number, bonus: number): void {
+    if (this.richMask & (1 << biome)) return;
+    this.richMask |= 1 << biome;
+    const first = Math.max(this.deepestDug + 2, biome * BIOME_ROWS);
+    const last = Math.min(this.rows - 1, (biome + 1) * BIOME_ROWS - 1);
+    for (let r = first; r <= last; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const i = r * this.cols + c;
+        const plain = generateTile(this.seed, c, r);
+        if (this.tiles[i] !== plain || this.hp[i] !== this.hpOf(plain, r)) continue;
+        const rich = generateTile(this.seed, c, r, bonus);
+        if (rich === plain) continue;
+        this.tiles[i] = rich;
+        this.hp[i] = this.hpOf(rich, r);
+      }
+    }
+    this.version++;
   }
 
   /**

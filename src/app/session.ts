@@ -11,16 +11,17 @@ import { createTexture, updateTexture } from '../engine/gl/target';
 import type { Input } from '../engine/input';
 import type { LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
-import { CAVE_IN_MIN_TILES, FLAG_EVERY_M, flagReward } from '../game/balance';
+import { CAVE_IN_MIN_TILES, DYNAMITE_FUSE, FLAG_EVERY_M, flagReward, lanternRadius } from '../game/balance';
 import { biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
 import type { DigTarget } from '../game/digging';
-import { formatCash } from '../game/format';
+import { formatCash, formatNumber } from '../game/format';
 import { GemState } from '../game/gems';
+import { MoleAct } from '../game/moles';
 import { LightGrid } from '../game/lightGrid';
 import { oreDef } from '../game/ores';
 import { clearSave, serialize, writeSave } from '../game/save';
-import type { UpgradeId } from '../game/shop';
-import { Sim, type SimEvent } from '../game/sim';
+import { UPGRADES, upgradeDef, type UpgradeId } from '../game/shop';
+import { Sim, type BuyOrder, type SimEvent } from '../game/sim';
 import { RIGID, tileDef } from '../game/tiles';
 import type { World } from '../game/world';
 import type { KeyValueStore } from '../platform/storage';
@@ -29,7 +30,7 @@ import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { UICanvas } from '../ui/canvas';
 import { Floaters } from '../ui/floaters';
 import { Interface } from '../ui/interface';
-import { t } from '../ui/strings';
+import { extraName, extraText, t, upgradeName } from '../ui/strings';
 import { Tutorial } from '../ui/tutorial';
 import { computeLayout, inside, type Layout } from '../ui/layout';
 import { Assets } from '../view/assets';
@@ -38,9 +39,17 @@ import { Camera } from '../view/camera';
 import { DebrisView } from '../view/debris';
 import { EntityView } from '../view/entities';
 import { dustColor, Fx } from '../view/fx';
+import { MachineView } from '../view/machines';
 import { TerrainView } from '../view/terrain';
 
 const AUTOSAVE_TICKS = 10 * TICK_HZ;
+/**
+ * Tiles broken by the pick, a machine or a spark that are redrawn at once in
+ * one tick. Re-baking is slow, so the rest wait a few frames as stale rows.
+ */
+const IMMEDIATE_REDRAWS = 6;
+/** What a break of each cause looks like: redrawn at once, or left to the deferred re-bake with the cave-ins. */
+const DEFERRED = new Set(['shatter', 'impact', 'blast']);
 
 export interface Settings {
   quality: QualityName | 'auto';
@@ -72,6 +81,7 @@ export class Session {
   private readonly canvas: UICanvas;
   private readonly backdrop: Backdrop;
   private readonly entities: EntityView;
+  private readonly machines: MachineView;
   private debris: DebrisView;
   readonly tutorial = new Tutorial();
   layout: Layout;
@@ -88,7 +98,20 @@ export class Session {
 
   ticks = 0;
   /** Upgrade lines the interface asked for this tick. */
-  readonly buyQueue: UpgradeId[] = [];
+  readonly buyQueue: BuyOrder[] = [];
+  /** Shop lines the player has seen: the others carry a NEW mark. Saved with the game. */
+  readonly seen = new Set<UpgradeId>();
+  /** Aiming a throw: the next click on the shaft throws dynamite there. */
+  aim: 'dynamite' | null = null;
+  /** The press that threw is still held: it must not start digging. */
+  private holdOff = false;
+  /** The interface or a key asked for an Overdrive this tick. */
+  private overdriveQueued = false;
+  /** Visible keystones this frame (cells), so their numbers can be written on the interface layer. */
+  private readonly keystones: number[] = [];
+  private lastCrit = 0;
+  private lastScratch = 0;
+  private lastStep = 0;
   /** Cash as the HUD shows it: it rolls up to the real amount. */
   cashShown = 0;
   /** 1 right after money came in, fading to 0. */
@@ -128,6 +151,7 @@ export class Session {
     this.canvas = new UICanvas(this.frame, this.assets);
     this.backdrop = new Backdrop(this.assets);
     this.entities = new EntityView(this.assets);
+    this.machines = new MachineView(this.assets);
     this.debris = new DebrisView(this.assets, sim.world.cols, sim.world.rows);
     this.fx = new Fx(this.frame);
     this.layout = computeLayout(display.w, display.h);
@@ -139,6 +163,13 @@ export class Session {
     this.gridTex = createTexture(device.gl, 'rg8', this.grid.w, this.grid.h, true);
     this.resize();
     display.onResize = () => this.resize();
+    this.seeOpenLines();
+  }
+
+  /** Counts every line that is open now as seen (a new game: the first lines carry no NEW mark). */
+  seeOpenLines(): void {
+    this.seen.clear();
+    for (const u of UPGRADES) if (this.sim.unlocked(u.id)) this.seen.add(u.id);
   }
 
   get world(): World {
@@ -251,6 +282,9 @@ export class Session {
     this.sim = new Sim(seed);
     this.cashShown = 0;
     this.entities.emptied();
+    this.machines.clear();
+    this.aim = null;
+    this.seeOpenLines();
     this.camera = new Camera(this.world);
     this.terrain.reset();
     this.terrain = new TerrainView(this.device.gl, this.world);
@@ -269,6 +303,7 @@ export class Session {
     this.terrain.reset();
     this.gridDirty = true;
     this.sim.lift.park(this.world);
+    this.sim.drill.park(this.world, this.sim.lift);
     this.entities.emptied();
     this.camera.snap(this.display.h);
   }
@@ -279,7 +314,7 @@ export class Session {
   save(): boolean {
     if (!this.store) return false;
     this.savedAtTick = this.ticks;
-    return writeSave(this.store, serialize(this.sim, { ...this.settings }, Date.now()));
+    return writeSave(this.store, serialize(this.sim, { ...this.settings }, Date.now(), [...this.seen]));
   }
 
   /** Erases the saved game and starts over. */
@@ -297,25 +332,34 @@ export class Session {
     this.seconds += TICK_DT;
     const input = this.input;
     if (input.gesture) this.audio.unlock();
-    const inPlay = input.inside && inside(this.layout.play, input.x, input.y);
 
     this.keys();
+    this.buyQueue.length = 0;
+    this.overdriveQueued = false;
+    this.ui.build(this);
+    // the ability bar lies on the play area: the pointer over it is not over the ground
+    const inPlay = input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
+    const pointer = inPlay ? { x: input.x + this.camX, y: input.y + this.camera.y } : null;
+    const throwAt = this.abilityKeys(pointer);
     this.stressView = inPlay && (input.keyDown('ShiftLeft') || input.keyDown('ShiftRight'));
     if (this.stressView) this.usedStress = true;
-    this.buyQueue.length = 0;
-    this.ui.build(this);
     this.camera.update(this.display.h, inPlay ? input.wheel : 0);
 
+    // a press that threw dynamite does not dig, even while it is held
+    if (this.holdOff && !input.down) this.holdOff = false;
+    const digs = !this.holdOff && this.aim === null;
     const sim = this.sim;
     sim.step({
-      pointer: inPlay ? { x: input.x + this.camX, y: input.y + this.camera.y } : null,
-      pressed: input.pressed,
-      down: input.down,
+      pointer,
+      pressed: digs && input.pressed,
+      down: digs && input.down,
       buy: this.buyQueue,
+      throwAt,
+      overdrive: this.overdriveQueued,
     });
     this.react();
     this.tutorial.update(sim);
-    if (this.stressView || sim.stressRange > 0) sim.collapse.support.stress();
+    if (this.stressView || sim.stressRange > 0 || sim.extras.has('fallNumbers')) sim.collapse.support.stress();
 
     const gap = sim.cash - this.cashShown;
     this.cashShown = Math.abs(gap) < 0.5 ? sim.cash : this.cashShown + gap * 0.14;
@@ -323,8 +367,59 @@ export class Session {
 
     this.floaters.update();
     this.fx.update(this.world);
+    this.machines.update();
     this.ambient();
+    this.machineFx();
     if (this.ticks - this.savedAtTick >= AUTOSAVE_TICKS) this.save();
+  }
+
+  /**
+   * Dynamite and Overdrive from the keyboard, and the aimed throw. Key 1
+   * throws straight at the pointer when it is over the shaft; anywhere else
+   * it starts aiming, like the button. Returns where to throw this tick.
+   */
+  private abilityKeys(pointer: { x: number; y: number } | null): { x: number; y: number } | null {
+    const input = this.input;
+    const sim = this.sim;
+    if (this.aim && !sim.hasDynamite) this.aim = null;
+    if (input.keyPressed('Digit2') || input.keyPressed('Numpad2')) this.requestOverdrive();
+    if (input.keyPressed('Digit1') || input.keyPressed('Numpad1')) {
+      if (!sim.hasDynamite) return null;
+      if (!pointer) {
+        this.toggleAim();
+        return null;
+      }
+      this.aim = null;
+      if (sim.explosives.ready) return pointer;
+      this.audio.deny();
+      return null;
+    }
+    if (!this.aim) return null;
+    if (input.rightPressed || input.keyPressed('Escape')) {
+      this.aim = null;
+      return null;
+    }
+    if (input.pressed && pointer) {
+      this.aim = null;
+      this.holdOff = true;
+      return pointer;
+    }
+    return null;
+  }
+
+  /** Starts or stops aiming a throw (the dynamite button, or key 1 away from the shaft). */
+  toggleAim(): void {
+    if (this.aim) this.aim = null;
+    else if (this.sim.hasDynamite && this.sim.explosives.ready) this.aim = 'dynamite';
+    else this.audio.deny();
+  }
+
+  /** Asks for an Overdrive (the button or key 2). */
+  requestOverdrive(): void {
+    const d = this.sim.drill;
+    if (!d.installed) return;
+    if (d.cooldown === 0) this.overdriveQueued = true;
+    else this.audio.deny();
   }
 
   private keys(): void {
@@ -339,6 +434,11 @@ export class Session {
     if (input.keyPressed('Equal')) sim.cash += Math.max(100, sim.cash);
   }
 
+  /** Is world y within the view, give or take a margin? Sounds far off screen are not played. */
+  private inView(y: number, margin = 48): boolean {
+    return y > this.camera.y - margin && y < this.camera.y + this.display.h + margin;
+  }
+
   /** Turns what the simulation reported this tick into effects, sound and interface feedback. */
   private react(): void {
     const { sim, fx, audio } = this;
@@ -346,12 +446,16 @@ export class Session {
     const lift = sim.lift;
     let hardest = -1;
     let broke = false;
+    // machines and sparks break tiles too; their crumble is quieter and only heard nearby
+    let worked = -1;
+    let cracked = false;
     // a cave-in can destroy hundreds of tiles in one tick: only the first few get the full show
     let shown = 0;
     let slams = 0;
     let impacts = 0;
     let impactX = 0;
     let impactY = 0;
+    const opened: UpgradeId[] = [];
     this.byHand.length = 0;
     for (const e of sim.events) {
       switch (e.type) {
@@ -366,11 +470,19 @@ export class Session {
             hardest = Math.max(hardest, hard);
             this.byHand.push(e.row * cols + e.col);
             fx.breakTile(e.x, e.y, e.mat);
+          } else if (e.by === 'quake') {
+            this.byHand.push(e.row * cols + e.col);
+            fx.breakTile(e.x, e.y, e.mat);
+            if (shown === 0) audio.crumble(hard);
+            shown++;
+          } else if (DEFERRED.has(e.by)) {
+            if (shown < 12) fx.shatter(e.x, e.y, e.mat);
+            shown++;
           } else {
-            if (e.by === 'quake') this.byHand.push(e.row * cols + e.col);
-            if (e.by === 'quake') fx.breakTile(e.x, e.y, e.mat);
-            else if (shown < 12) fx.shatter(e.x, e.y, e.mat);
-            if (shown === 0 && e.by === 'quake') audio.crumble(hard);
+            // drill, moles, splinters, sparks, burning ground, the magnet
+            if (this.byHand.length < IMMEDIATE_REDRAWS) this.byHand.push(e.row * cols + e.col);
+            if (shown < 12) fx.breakTile(e.x, e.y, e.mat);
+            if (this.inView(e.y)) worked = Math.max(worked, hard);
             shown++;
           }
           if (e.ore && shown < 24) {
@@ -379,6 +491,31 @@ export class Session {
           }
           break;
         }
+        case 'crit': {
+          fx.crit(e.x, e.y, e.double);
+          audio.crit(e.double);
+          const text = t(e.double ? 'crit.double' : 'crit.text', formatNumber(Math.round(e.damage)));
+          this.floaters.add(text, e.x, e.y - 10, e.double ? COLORS.white : COLORS.gold, true, e.double);
+          // a short freeze sells the hit; not on every one, or fast picks would stutter
+          if (e.double || this.ticks - this.lastCrit > 30) {
+            this.lastCrit = this.ticks;
+            this.loop?.hitStop(e.double ? 0.06 : 0.03);
+          }
+          break;
+        }
+        case 'spark':
+          fx.sparkJump(e.x, e.y, e.toX, e.toY);
+          cracked = true;
+          break;
+        case 'splinter':
+          fx.splinter(e.x, e.y, e.mat);
+          cracked = true;
+          break;
+        case 'lucky':
+          fx.lucky(e.x, e.y);
+          audio.lucky();
+          this.floaters.add(t('lucky.text', e.mult), e.x, e.y - 12, COLORS.gold, true);
+          break;
         case 'gem':
           this.entities.loaded(e.ore);
           fx.catch(lift.centerX, lift.y - 9, oreDef(e.ore).light);
@@ -394,21 +531,32 @@ export class Session {
         case 'sale': {
           this.entities.emptied();
           const text = t('hud.gain', formatCash(e.amount));
-          fx.coins(lift.centerX, -14, e.amount);
+          fx.coins(lift.centerX, e.y - 14, e.amount);
           audio.sale();
-          if (-70 - this.camera.y > 30) {
-            this.floaters.add(text, lift.centerX, -40, COLORS.gold, true, true);
+          if (e.y - 70 - this.camera.y > 30 && this.inView(e.y, 0)) {
+            this.floaters.add(text, lift.centerX, e.y - 40, COLORS.gold, true, true);
+            if (e.bonus) this.floaters.add(t('sale.bonus'), lift.centerX, e.y - 62, COLORS.good, true);
           } else {
-            // the surface is out of view: show the number under the cash counter instead
+            // where it sold is out of view: show the number under the cash counter instead
             const { play } = this.layout;
             this.floaters.add(text, play.x + Math.floor(play.w / 2), 50, COLORS.gold, false);
+            if (e.bonus) this.floaters.add(t('sale.bonus'), play.x + Math.floor(play.w / 2), 64, COLORS.good, false);
           }
+          if (e.bonus) audio.lucky();
           this.cashPulse = 1;
           break;
         }
         case 'buy':
           audio.buy();
           this.ui.pulse(e.id);
+          break;
+        case 'milestone':
+          audio.milestone();
+          this.ui.pulse(e.id);
+          this.floaters.showBanner(extraName(e.extra), extraText(e.extra));
+          break;
+        case 'unlock':
+          opened.push(e.id);
           break;
         case 'denied':
           audio.deny();
@@ -445,17 +593,137 @@ export class Session {
             this.floaters.showBanner(t('quake.title'), t('quake.sub'));
           }
           break;
+        case 'drillDown': {
+          const x = lift.col0 * TILE + TILE;
+          const y = (e.row + 1) * TILE;
+          fx.drillStep(x, y);
+          if (this.ticks - this.lastStep > 20 && this.inView(y)) {
+            this.lastStep = this.ticks;
+            audio.thud();
+          }
+          break;
+        }
+        case 'overdrive':
+          audio.overdrive(e.on);
+          if (e.on) {
+            const y = sim.drill.y;
+            this.floaters.add(t('overdrive.on'), lift.col0 * TILE + TILE, y - 6, COLORS.gold, true, true);
+            fx.shake(0.25);
+          }
+          break;
+        case 'throw':
+          audio.whoosh();
+          audio.hiss(DYNAMITE_FUSE);
+          break;
+        case 'blast':
+          fx.dynamite(e.x, e.y, e.radius, e.second);
+          if (!e.second) this.machines.scorch(e.x, e.y);
+          audio.boom();
+          if (!e.second) this.loop?.hitStop(0.05);
+          break;
+        case 'chargeReady': {
+          audio.ding();
+          const r = this.ui.rects.get('ability:dynamite');
+          if (r) this.floaters.add(t('charge.ready'), r.x + Math.floor(r.w / 2), r.y - 6, COLORS.gold, false);
+          break;
+        }
+        case 'magnetPull':
+          fx.magnetBeam(lift.centerX, lift.y - 10, e.x, e.y);
+          if (this.inView(e.y)) audio.zap();
+          break;
+        case 'molePlant':
+          if (this.inView(e.y)) audio.tick();
+          break;
+        case 'molePop':
+          fx.pop(e.x, e.y);
+          audio.pop();
+          break;
+        case 'moleDaze':
+          if (this.inView(e.y)) audio.boing();
+          break;
+        case 'moleDeliver':
+          if (this.inView(e.y)) audio.pickup(0);
+          break;
       }
     }
     if (hardest >= 0) audio.dig(hardest);
     if (broke) audio.crumble(hardest);
+    else if (worked >= 0) audio.crumble(worked * 0.5);
+    if (cracked) audio.splinter();
     if (impacts > 0) this.crashed(impactX / impacts, impactY / impacts);
+    if (opened.length > 0) this.opened(opened);
     if (sim.sinceSwing === 0) this.camera.resetLook();
     for (let i = 0; i < sim.gems.count; i++) {
       if (sim.gems.state[i] === GemState.Flying) fx.trail(sim.gems.x[i], sim.gems.y[i] - 4, oreDef(sim.gems.ore[i]).light);
     }
     this.redraw();
     this.debris.track(sim.collapse, this.terrain);
+  }
+
+  /** New shop lines opened this tick: one toast for all of them. */
+  private opened(ids: UpgradeId[]): void {
+    const first = ids[0];
+    const name = upgradeName(first);
+    const text = ids.length === 1 ? t('unlock.toast', name) : t('unlock.toast.more', name, ids.length - 1);
+    this.ui.toast(text, upgradeDef(first).icon);
+    this.audio.chime();
+  }
+
+  /**
+   * Effects that run as long as a machine works: grit from the bit, chips
+   * from moles' claws, sparks from burning fuses, embers on burning ground.
+   * Also keeps the drill's own sound going.
+   */
+  private machineFx(): void {
+    const { sim, fx } = this;
+    const world = sim.world;
+    const d = sim.drill;
+    const col0 = sim.lift.col0;
+    let drone = 0;
+    if (d.installed && d.working) {
+      const row = d.row + 1;
+      const y = row * TILE;
+      if (this.ticks % (d.overdriving ? 1 : 3) === 0) {
+        const [c0, c1] = d.span(col0);
+        const col = c0 + Math.floor(Math.random() * (c1 - c0 + 1));
+        const mat = world.isSolid(col, row) ? tileDef(world.tileAt(col, row)).material : tileDef(world.tileAt(col0, row)).material;
+        fx.grind(col * TILE + TILE / 2, y, mat, d.overdriving);
+      }
+      // the drone fades with the distance from the middle of the view
+      const mid = this.camera.y + this.display.h / 2;
+      const near = Math.max(0, 1 - Math.abs(y - mid) / (this.display.h * 1.2));
+      drone = (d.overdriving ? 1 : 0.5) * near;
+    }
+    this.audio.drill(drone);
+
+    for (const m of sim.crew.moles) {
+      if (m.act !== MoleAct.Dig || m.target < 0 || this.ticks % 6 !== m.index % 6) continue;
+      const col = m.target % world.cols;
+      const row = (m.target - col) / world.cols;
+      if (!world.isSolid(col, row)) continue;
+      // chips fly from the face of the tile the mole is working on
+      const x = m.x + 8 + Math.sign(col * TILE + 8 - (m.x + 8)) * 6;
+      const y = m.y + 8 + Math.sign(row * TILE + 8 - (m.y + 8)) * 6;
+      fx.scrape(x, y, tileDef(world.tileAt(col, row)).material);
+      if (this.ticks - this.lastScratch > 9 && this.inView(y, 0)) {
+        this.lastScratch = this.ticks;
+        this.audio.scratch();
+      }
+    }
+    for (const st of sim.explosives.sticks) fx.fuse(st.x + 2, st.y - 6);
+    for (const c of sim.crew.charges) {
+      if (!c.armed || this.ticks % 2 !== 0) continue;
+      const col = c.cell % world.cols;
+      const row = (c.cell - col) / world.cols;
+      fx.fuse(col * TILE + 12, row * TILE + 5);
+    }
+    const burning = sim.explosives.burning;
+    for (let k = 0; k < burning.length && k < 24; k++) {
+      if ((this.ticks + k) % 5 !== 0) continue;
+      const col = burning[k].cell % world.cols;
+      const row = (burning[k].cell - col) / world.cols;
+      fx.embers(col * TILE + TILE / 2, row * TILE + TILE / 2);
+    }
   }
 
   /** Rock let go. The noise and the ring come when it lands (see crashed). */
@@ -465,10 +733,12 @@ export class Session {
     this.fx.quakeHit(e.x, e.y, size * 0.4, false);
     if (!e.big) return;
     const cash = formatCash(e.bounty + 1e-6);
-    const sub = e.chain > 0 ? t('cavein.chain', e.chain + 1, cash, e.tiles) : t('cavein.tiles', cash, e.tiles);
+    let sub = e.chain > 0 ? t('cavein.chain', e.chain + 1, cash, e.tiles) : t('cavein.tiles', cash, e.tiles);
+    if (e.jackpot) sub = t('cavein.jackpot', cash, e.tiles);
     this.cashPulse = 1;
-    this.floaters.shout(t('cavein.magnitude', e.magnitude.toFixed(1)), sub, e.chain > 0 ? COLORS.gold : COLORS.cream);
+    this.floaters.shout(t('cavein.magnitude', e.magnitude.toFixed(1)), sub, e.jackpot || e.chain > 0 ? COLORS.gold : COLORS.cream);
     if (e.chain > 0) this.audio.chain(e.chain);
+    if (e.jackpot) this.audio.lucky();
   }
 
   /** Falling rock hit the ground this tick, around (x, y). */
@@ -613,10 +883,16 @@ export class Session {
     const inPlay = input.inside && inside(this.layout.play, input.x, input.y);
     if (inPlay) {
       const flicker = 1 + Math.sin(this.seconds * 13) * 0.025 + Math.sin(this.seconds * 31) * 0.015;
-      lights.push({ x: input.x + camX, y: input.y + camY, radius: 132, r: 1.0, g: 0.82, b: 0.56, intensity: 0.95 * flicker, height: 30, shadow: true });
+      const radius = lanternRadius(sim.levels.lanternOil);
+      lights.push({ x: input.x + camX, y: input.y + camY, radius, r: 1.0, g: 0.82, b: 0.56, intensity: 0.95 * flicker, height: 30, shadow: true });
+      // Bright Lantern: a second, wide and soft light around the first
+      if (sim.extras.has('brightLantern')) {
+        lights.push({ x: input.x + camX, y: input.y + camY, radius: radius * 1.8, r: 1.0, g: 0.86, b: 0.66, intensity: 0.3 * flicker, height: 60, shadow: false });
+      }
     }
     // the lamp in the lift cage: the second light that is always there, and it travels
     this.entities.light(frame, sim, alpha, liftY, lights);
+    this.machines.light(frame, sim, alpha, lights);
     // the work lamp on the headframe
     lights.push({ x: SHAFT_W / 2 - 17, y: -44, radius: 64, r: 1, g: 0.8, b: 0.5, intensity: 0.5, height: 24, shadow: false });
     fx.emit(lights);
@@ -633,10 +909,15 @@ export class Session {
     // ---- effects on top of the lit scene
     fx.dust.step(frameSeconds, this.seconds);
     frame.beginEffects();
+    frame.effectSprites('alpha');
+    frame.useTextures(assets.color, null, assets.w, assets.h);
+    this.machines.drawScorch(frame);
     frame.external(() => fx.dust.draw(grid, env, dustColor(this.biome.wall), frame.banded));
     frame.external(() => fx.particles.draw(frame));
-    this.drawGroundMarks();
-    this.drawSelection();
+    const pointer = inPlay ? { x: input.x + camX, y: input.y + camY } : null;
+    this.drawGroundMarks(pointer);
+    if (this.aim) this.drawBlastArea(pointer);
+    else this.drawSelection();
     frame.endEffects();
     // a quake tints the picture and pulls the vignette in, in a slow pulse
     const throb = sim.quaking ? 0.5 + Math.sin(this.seconds * 9) * 0.5 : 0;
@@ -655,7 +936,8 @@ export class Session {
     this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2));
     if (this.showOverlay) this.drawOverlay();
     if (input.inside) {
-      if (inPlay) this.drawPick(input.x, input.y);
+      if (inPlay && this.aim) this.drawStick(input.x, input.y);
+      else if (inPlay) this.drawPick(input.x, input.y);
       else this.canvas.sprite('cursor_arrow', input.x, input.y);
     }
     frame.endUI();
@@ -668,6 +950,7 @@ export class Session {
     const ox = frame.originX;
     const oy = frame.originY;
 
+    this.machines.draw(frame, this.sim, alpha, this.entities.ropeTop);
     this.entities.drawLift(frame, this.sim, liftY);
 
     const r0 = Math.max(0, Math.floor(oy / TILE));
@@ -715,7 +998,8 @@ export class Session {
     const lift = this.sim.lift;
     const x = lift.centerX - this.camX;
     const bob = Math.round(Math.sin(this.seconds * 5));
-    const y = up ? 62 + bob : this.display.h - 12 - bob;
+    // pointing down, it sits above the ability bar
+    const y = up ? 62 + bob : this.display.h - 12 - this.ui.barRoom - bob;
     c.sprite(up ? 'arrow_up' : 'arrow_down', x - 5, y);
     c.text(t('hud.load', lift.load, this.sim.capacity), x, up ? y + 11 : y - 11, { outline: true, align: 'center', color: COLORS.gold });
   }
@@ -765,7 +1049,7 @@ export class Session {
    * stress view, and keystone markers. Drawn over the lit scene so it reads
    * in any light.
    */
-  private drawGroundMarks(): void {
+  private drawGroundMarks(pointer: { x: number; y: number } | null): void {
     const { frame, assets, sim } = this;
     const w = sim.world;
     const cols = w.cols;
@@ -781,7 +1065,9 @@ export class Session {
     const row1 = Math.min(w.rows - 1, Math.floor((frame.originY + frame.th) / TILE));
     const pulse = 0.5 + Math.sin(this.seconds * 7) * 0.5;
     const key = assets.rect('keystone');
-    const hover = this.hover;
+    const hover = pointer ? this.hover : null;
+    const numbers = sim.extras.has('fallNumbers');
+    this.keystones.length = 0;
 
     // ---- stress view: what hangs on a single tile, and which tiles those are
     const stress = this.stressView;
@@ -808,6 +1094,7 @@ export class Session {
             if (dc * dc + dr * dr > reach2) continue;
           }
           frame.batch.quad(x + 3 - frame.originX, y + 3 - frame.originY, key.w, key.h, key.x, key.y, key.x + key.w, key.y + key.h, 1, 1, 1, 0.75 + pulse * 0.25, 0, 0.4, 0, 0);
+          if (numbers) this.keystones.push(i);
         }
       }
     }
@@ -852,7 +1139,15 @@ export class Session {
       if (p.sprite === 'point_down') c.sprite(p.sprite, x + 10, y - 14 + bob);
       else c.sprite(p.sprite, x + 2 + (p.sprite === 'point_left' ? -bob : bob), y + 2);
     }
-    if (inPlay && sim.preview.tiles >= 2) {
+    // Fall Numbers: what each marked keystone holds up
+    const load = sim.collapse.support.load;
+    const cols = sim.world.cols;
+    for (const i of this.keystones) {
+      const col = i % cols;
+      const row = (i - col) / cols;
+      c.text(String(load[i]), col * TILE + 8 - camX, row * TILE - 2 - camY, { font: 'bold', outline: true, align: 'center', color: COLORS.gold });
+    }
+    if (inPlay && sim.preview.tiles >= 2 && !this.aim) {
       const text = t('cavein.preview', sim.preview.tiles);
       const big = sim.preview.tiles >= CAVE_IN_MIN_TILES;
       c.text(text, this.input.x + 12, this.input.y + 8, { outline: true, font: big ? 'bold' : 'body', color: big ? COLORS.gold : COLORS.dim });
@@ -872,6 +1167,48 @@ export class Session {
     }
   }
 
+  /**
+   * While aiming: the ground the blast would reach, warmer toward the
+   * middle. A stick thrown into open air drops first, so the area is shown
+   * where it will come to rest.
+   */
+  private drawBlastArea(pointer: { x: number; y: number } | null): void {
+    if (!pointer) return;
+    const w = this.sim.world;
+    const x = pointer.x;
+    let y = pointer.y;
+    const col = Math.floor(x / TILE);
+    let row = Math.floor(y / TILE);
+    if (!w.isSolid(col, row) || y < 0) {
+      while (row + 1 < w.rows && !w.isSolid(col, row + 1)) row++;
+      y = (row + 1) * TILE - 3;
+    }
+    const radius = this.sim.blast.radius;
+    const reach = Math.ceil(radius);
+    const c0 = Math.floor(x / TILE);
+    const r0 = Math.floor(y / TILE);
+    const pulse = 0.85 + Math.sin(this.seconds * 10) * 0.15;
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const c = c0 + dx;
+        const r = r0 + dy;
+        if (!w.isSolid(c, r)) continue;
+        const d = Math.hypot((c + 0.5) * TILE - x, (r + 0.5) * TILE - y) / TILE;
+        if (d > radius) continue;
+        this.mark(c * TILE, r * TILE, TILE, TILE, 1, 0.5, 0.18, (0.12 + 0.26 * (1 - d / radius)) * pulse);
+      }
+    }
+    // where it will lie: a small mark when that is not under the pointer
+    if (Math.abs(y - pointer.y) > TILE) this.mark(Math.round(x) - 2, Math.round(y) - 1, 5, 2, 1, 0.8, 0.4, 0.9);
+  }
+
+  /** The aiming cursor: a stick of dynamite with a sputtering fuse. */
+  private drawStick(x: number, y: number): void {
+    const bob = Math.round(Math.sin(this.seconds * 8));
+    this.canvas.sprite('dynamite', x - 3, y - 7 + bob);
+    if (Math.floor(this.seconds * 12) % 2 === 0) this.canvas.rect(x + 1, y - 9 + bob, 1, 1, COLORS.gold);
+  }
+
   /** F3: numbers for developers and for judging performance on real hardware. */
   private drawOverlay(): void {
     const c = this.canvas;
@@ -885,6 +1222,7 @@ export class Session {
       `chips ${this.fx.chips.count}  gems ${this.sim.gems.count}  strips baked ${this.terrain.stripsBaked}`,
       `falling ${this.sim.collapse.bodies.count}  trembling ${this.sim.collapse.unstableCount}  drawn by hand ${this.debris.count}`,
       `tiles ${this.world.tilesBroken}  lift ${this.sim.lift.phase} ${this.sim.lift.load}/${this.sim.capacity}`,
+      `drill row ${this.sim.drill.row}  moles ${this.sim.crew.moles.length}  sticks ${this.sim.explosives.sticks.length}  burning ${this.sim.explosives.burning.length}`,
       `showing: ${Frame.DEBUG_VIEWS[this.frame.debugView]} (F4)`,
       this.device.caps.renderer.slice(0, 44),
     ];

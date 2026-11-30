@@ -4,7 +4,8 @@ import type { World } from './world';
 
 export type LiftPhase = 'docked' | 'rising' | 'unloading' | 'descending';
 
-export type LiftEvent = { type: 'depart' } | { type: 'sale'; amount: number; gems: number } | { type: 'dock' };
+/** `y` of a sale: where the cage was when it sold (0 = at the surface). */
+export type LiftEvent = { type: 'depart' } | { type: 'sale'; amount: number; gems: number; y: number } | { type: 'dock' };
 
 /**
  * The lift cage. It hangs in the two center columns and can go down exactly
@@ -26,7 +27,14 @@ export class Lift {
   private timer = 0;
   /** Ticks of "squash" left after something landed in the cage or it stopped. */
   squash = 0;
-  private restRow = -1;
+  /** Pixels the cage parks above the floor of the shaft (the drill rig stands there). */
+  raise = 0;
+  /** How long a partly filled cage waits for more, and how long it takes to unload. */
+  waitSeconds = LIFT_IDLE_SECONDS;
+  unloadSeconds = LIFT_UNLOAD_SECONDS;
+  /** Express Sale: world y at which the cage sells on its way up (null = at the surface). */
+  expressY: number | null = null;
+  private restRowCache = -1;
 
   constructor(readonly cols: number) {}
 
@@ -40,18 +48,21 @@ export class Lift {
     return (this.col0 + 1) * TILE;
   }
 
-  /** Deepest row the cage can reach: both center cells open all the way down to it. */
-  private findRestRow(world: World): number {
-    let r = Math.max(-1, this.restRow);
+  /**
+   * Deepest row the cage can reach: both center cells open all the way down
+   * to it (-1 = not even the first row is open).
+   */
+  restRow(world: World): number {
+    let r = Math.max(-1, this.restRowCache);
     // the shaft above only ever gets more open, so the search can resume where it stopped
     while (r + 1 < world.rows && world.isOpen(this.col0, r + 1) && world.isOpen(this.col0 + 1, r + 1)) r++;
-    this.restRow = r;
+    this.restRowCache = r;
     return r;
   }
 
   /** World y of the cage floor when it is parked at the bottom. */
   restY(world: World): number {
-    return (this.findRestRow(world) + 1) * TILE;
+    return (this.restRow(world) + 1) * TILE - this.raise;
   }
 
   /** True while gems may fly in. */
@@ -80,6 +91,11 @@ export class Lift {
 
     switch (this.phase) {
       case 'docked': {
+        if (this.y > rest) {
+          // the drill rig was set down under the cage: it rides up onto it
+          this.y = Math.max(rest, this.y - step);
+          return null;
+        }
         if (this.y < rest) {
           // the shaft got deeper under us: follow it down
           this.y = Math.min(rest, this.y + step);
@@ -88,27 +104,30 @@ export class Lift {
         }
         this.idle += TICK_DT;
         const full = this.load >= capacity;
-        if (this.reserved === 0 && this.load > 0 && (full || this.idle >= LIFT_IDLE_SECONDS)) {
+        if (this.reserved === 0 && this.load > 0 && (full || this.idle >= this.waitSeconds)) {
           this.phase = 'rising';
           return { type: 'depart' };
         }
         return null;
       }
-      case 'rising':
-        this.y = Math.max(0, this.y - step);
-        if (this.y === 0) {
+      case 'rising': {
+        // with Express Sale the cage sells part-way up, if the shaft is deeper than that
+        const top = this.expressY !== null && rest > this.expressY + TILE ? this.expressY : 0;
+        this.y = Math.max(top, this.y - step);
+        if (this.y === top) {
           this.phase = 'unloading';
-          this.timer = LIFT_UNLOAD_SECONDS;
-          const sale: LiftEvent = { type: 'sale', amount: this.value, gems: this.load };
+          this.timer = this.unloadSeconds;
+          const sale: LiftEvent = { type: 'sale', amount: this.value, gems: this.load, y: top };
           this.load = 0;
           this.value = 0;
           this.squash = 7;
           return sale;
         }
         return null;
+      }
       case 'unloading':
         this.timer -= TICK_DT;
-        if (this.timer <= 0) this.phase = rest > 0 ? 'descending' : 'docked';
+        if (this.timer <= 0) this.phase = rest > this.y ? 'descending' : 'docked';
         return null;
       case 'descending':
         this.y = Math.min(rest, this.y + step);
@@ -125,7 +144,7 @@ export class Lift {
 
   /** Puts the cage at the bottom of the shaft at once (after loading a save). */
   park(world: World): void {
-    this.restRow = -1;
+    this.restRowCache = -1;
     this.y = this.prevY = this.restY(world);
     this.phase = 'docked';
     this.load = 0;

@@ -4,7 +4,7 @@ import type { World } from './world';
 export interface DigTarget {
   col: number;
   row: number;
-  /** Damage multiplier, 1 at the center falling to RADIUS_EDGE_FALLOFF at the rim. */
+  /** Damage multiplier, 1 at the center falling to `rim` (RADIUS_EDGE_FALLOFF by default) at the edge. */
   power: number;
 }
 
@@ -13,7 +13,7 @@ export interface DigTarget {
  * `radius` is in tiles: 0 = one tile, 1 = plus shape, 1.5 = 3x3, 2 = diamond...
  * Only tiles that touch open space can be dug, so a single hit never tunnels.
  */
-export function digTargets(world: World, col: number, row: number, radius: number): DigTarget[] {
+export function digTargets(world: World, col: number, row: number, radius: number, rim = RADIUS_EDGE_FALLOFF): DigTarget[] {
   const out: DigTarget[] = [];
   const reach = Math.floor(radius);
   const r2 = radius * radius + 1e-6;
@@ -25,7 +25,7 @@ export function digTargets(world: World, col: number, row: number, radius: numbe
       const r = row + dy;
       if (!world.isExposed(c, r)) continue;
       const t = radius > 0 ? Math.sqrt(d2) / radius : 0;
-      out.push({ col: c, row: r, power: 1 - (1 - RADIUS_EDGE_FALLOFF) * t });
+      out.push({ col: c, row: r, power: 1 - (1 - rim) * t });
     }
   }
   return out;

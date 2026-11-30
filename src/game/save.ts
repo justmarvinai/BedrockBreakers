@@ -34,7 +34,12 @@ export interface SavedSettings {
  * saves still load.
  *
  * Not stored: damage on tiles (they heal), and anything in motion. Gems, the
- * cage's load and ore in falling rock are paid out as cash.
+ * cage's load, ore in falling rock and the moles' sacks are paid out as cash.
+ * Moles start again at the bottom of the shaft; sticks of dynamite that were
+ * still burning are given back as charges.
+ *
+ * Added in milestone 4 without a version change (missing means "none"):
+ * `charges`, `freeThrow`, `trips`, `galleryRows` and `seen`.
  */
 export interface SaveData {
   v: number;
@@ -57,6 +62,15 @@ export interface SaveData {
   /** Seismograph charge, 0..1. */
   seismo: number;
   tutorial: number;
+  /** Dynamite charges in store, and whether the next throw is free. */
+  charges: number;
+  freeThrow: boolean;
+  /** Trips the cage has sold (Bonus Trip counts them). */
+  trips: number;
+  /** The deepest gallery the moles have finished on each side. */
+  galleryRows: [number, number];
+  /** Shop lines the player has seen (no "new" mark). Interface state that travels with the save. */
+  seen: string[];
   settings?: SavedSettings;
 }
 
@@ -73,6 +87,24 @@ function fromBase64(text: string): Uint8Array {
   return out;
 }
 
+/** The shop lines of version 0.4, which had no NEW marks: an old save counts them as seen. */
+const LINES_BEFORE_MARKS: readonly string[] = [
+  'pickPower',
+  'reach',
+  'swingSpeed',
+  'winch',
+  'cageSize',
+  'magnet',
+  'valueTopsoil',
+  'valueStone',
+  'collapsePower',
+  'looseGround',
+  'dividend',
+  'aftershock',
+  'longEcho',
+  'stressSense',
+];
+
 /** Cash value of the ore inside rock that is in the air right now. */
 function fallingValue(sim: Sim): number {
   const b = sim.collapse.bodies;
@@ -87,10 +119,13 @@ function fallingValue(sim: Sim): number {
   return sum;
 }
 
-export function serialize(sim: Sim, settings: SavedSettings | undefined, now: number): SaveData {
+export function serialize(sim: Sim, settings: SavedSettings | undefined, now: number, seen: readonly string[] = []): SaveData {
   const grid = sim.world.encodeGrid();
-  // whatever is lying around, riding the lift or in the air counts as sold
-  const pending = sim.lift.value + sim.gems.totalValue() + fallingValue(sim);
+  // whatever is lying around, riding the lift, in the air or in a mole's sack counts as sold
+  let sacks = 0;
+  for (const m of sim.crew.moles) for (const v of m.sackValue) sacks += v;
+  const pending = sim.lift.value + sim.gems.totalValue() + fallingValue(sim) + sacks;
+  const ex = sim.explosives;
   return {
     v: SAVE_VERSION,
     savedAt: now,
@@ -107,6 +142,11 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     stats: { ...sim.stats },
     seismo: sim.quaking ? 0 : sim.seismo,
     tutorial: sim.tutorial,
+    charges: Math.min(sim.blast.maxCharges, ex.charges + ex.sticks.length),
+    freeThrow: ex.freeThrow,
+    trips: sim.trips,
+    galleryRows: [sim.crew.cut[0], sim.crew.cut[1]],
+    seen: [...seen],
     settings,
   };
 }
@@ -163,6 +203,15 @@ export function parseSave(text: string | null): SaveData | null {
     stats,
     seismo: isNumber(d.seismo) ? Math.min(0.999, Math.max(0, d.seismo)) : 0,
     tutorial: isNumber(d.tutorial) ? Math.max(0, Math.floor(d.tutorial)) : 0,
+    charges: isNumber(d.charges) ? Math.max(0, Math.floor(d.charges)) : 0,
+    freeThrow: d.freeThrow === true,
+    trips: isNumber(d.trips) ? Math.max(0, Math.floor(d.trips)) : 0,
+    galleryRows:
+      Array.isArray(d.galleryRows) && d.galleryRows.length === 2 && d.galleryRows.every(isNumber)
+        ? [Math.floor(d.galleryRows[0]), Math.floor(d.galleryRows[1])]
+        : [-1, -1],
+    // a save from before the shop had NEW marks knew the lines it had then
+    seen: Array.isArray(d.seen) ? d.seen.filter((x): x is string => typeof x === 'string') : [...LINES_BEFORE_MARKS],
     settings: d.settings,
   };
 }
@@ -190,8 +239,16 @@ export function restore(data: SaveData): Sim | null {
   sim.nextFlag = data.nextFlag;
   sim.seismo = data.seismo;
   sim.tutorial = data.tutorial;
+  sim.trips = data.trips;
+  sim.crew.cut[0] = data.galleryRows[0];
+  sim.crew.cut[1] = data.galleryRows[1];
+  sim.crew.galleries = sim.stats.galleries;
   sim.recompute();
+  sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
+  sim.explosives.freeThrow = data.freeThrow;
   sim.lift.park(world);
+  sim.drill.park(world, sim.lift);
+  sim.acknowledgeUnlocks();
   return sim;
 }
 

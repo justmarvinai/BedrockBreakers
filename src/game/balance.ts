@@ -103,6 +103,207 @@ export const SWEEP_RADIUS = 15;
 /** At most this many gems exist; beyond it the oldest are collected automatically. */
 export const MAX_GEMS = 400;
 
+// ------------------------------------------------------- pick: crits & co.
+
+export const CRIT_MAX_LEVEL = 31;
+
+/** Chance that a hit is critical (Critical Eye). */
+export function critChance(level: number): number {
+  return level <= 0 ? 0 : Math.min(0.5, 0.05 + 0.015 * (level - 1));
+}
+
+/** Damage multiplier of a critical hit (Heavy Head). */
+export function critMultiplier(level: number): number {
+  return 3 + 0.25 * level;
+}
+
+export const SPLINTER_MAX_LEVEL = 40;
+
+/** Chance that a tile broken by the pick splinters into its neighbors. */
+export function splinterChance(level: number): number {
+  return level <= 0 ? 0 : Math.min(0.55, 0.06 + 0.0125 * (level - 1));
+}
+
+/** A splinter hits each solid neighbor for this share of the hit that broke the tile. */
+export const SPLINTER_DAMAGE = 0.4;
+/** Splinters of splinters stop after this many generations (Chain Splinter). */
+export const SPLINTER_GENERATIONS = 3;
+
+export const LUCK_MAX_LEVEL = 60;
+
+/** Chance that an ore tile drops twice its ore (Prospector's Luck). */
+export function luckChance(level: number): number {
+  return level <= 0 ? 0 : Math.min(0.6, 0.04 + 0.01 * (level - 1));
+}
+
+/** With Triple Find (Luck 50), this share of the lucky drops is triple instead of double. */
+export const TRIPLE_SHARE = 0.2;
+/** Spark Strike (Pick Power 25): every hit sparks over to one more exposed tile within this many tiles, for this share. */
+export const SPARK_REACH = 2.5;
+export const SPARK_DAMAGE = 0.25;
+/** Crackle (Critical Eye 25): a crit also hits the four neighbors for this share of its damage. */
+export const CRACKLE_DAMAGE = 0.25;
+/** Momentum (Swing Speed 25): holding the button ramps the rate up by this much over this many seconds. */
+export const MOMENTUM_BONUS = 0.5;
+export const MOMENTUM_SECONDS = 3;
+
+// ------------------------------------------------------------ lift extras
+
+/** Sale price factor (Market Contact). */
+export function marketMult(level: number): number {
+  return 1 + 0.1 * level;
+}
+
+export const QUICK_HANDS_MAX_LEVEL = 26;
+
+/** Factor on how long the cage waits for more gems and how long it unloads (Quick Hands). */
+export function quickHands(level: number): number {
+  return Math.pow(0.92, Math.min(QUICK_HANDS_MAX_LEVEL, level));
+}
+
+/** Express Sale (Winch 25): the cage sells as soon as it is this many meters from the surface on its way up. */
+export const EXPRESS_SALE_M = 50;
+/** Bonus Trip (Market Contact 50): every this many trips sells at double. */
+export const BONUS_TRIP_EVERY = 10;
+/** Deep Magnet (Magnet Coil 25): seconds between two rubble tiles the magnet pulls apart. */
+export const DEEP_MAGNET_SECONDS = 1.5;
+
+// ----------------------------------------------------------------- drills
+
+/**
+ * Damage per second the drill does to every tile under its bit. Level 0 = no
+ * rig yet. Four pick hits a second at one level lower: a new rig bores a row
+ * of soil in a few seconds, about a third of a busy pick.
+ */
+export function drillDps(level: number): number {
+  return level <= 0 ? 0 : 4 * pickPower(level - 1);
+}
+
+export const BIT_WIDTH_MAX_LEVEL = 2;
+
+/** Columns the bit drills: the two lift columns, then one more on each side. */
+export function bitWidth(level: number): number {
+  return 2 + Math.min(BIT_WIDTH_MAX_LEVEL, level);
+}
+
+export const OVERDRIVE_MAX_LEVEL = 30;
+
+/** Seconds an Overdrive lasts. */
+export function overdriveSeconds(level: number): number {
+  return 3 + 0.5 * Math.min(OVERDRIVE_MAX_LEVEL, level);
+}
+
+/** The drill works this much faster during an Overdrive. */
+export const OVERDRIVE_MULT = 5;
+/** Seconds from one Overdrive to the next. */
+export const OVERDRIVE_COOLDOWN = 45;
+/** Spark Bit (Drill Power 25): the row after the one being drilled takes this share of the damage too. */
+export const SPARK_BIT_SHARE = 0.25;
+
+// ------------------------------------------------------------------ moles
+
+export const HEADCOUNT_MAX_LEVEL = 8;
+
+/** Damage per second a mole's claws do. */
+export function moleDps(level: number): number {
+  return 2.5 * pickPower(level);
+}
+
+export const LEGS_MAX_LEVEL = 40;
+
+/** How fast a mole walks and climbs, in tiles per second. */
+export function moleSpeed(level: number): number {
+  return 2.5 + 0.15 * Math.min(LEGS_MAX_LEVEL, level);
+}
+
+export const SACKS_MAX_LEVEL = 20;
+export const NOSE_MAX_LEVEL = 30;
+
+/** Chance that a mole looking for work goes after ore instead of the next gallery (Nose). */
+export function noseChance(level: number): number {
+  return level <= 0 ? 0 : Math.min(0.9, 0.12 + 0.027 * (level - 1));
+}
+
+/** Rows of rock the moles leave between two galleries: at least, and at most before they cut a plain row. */
+export const GALLERY_MIN_BLOCK = 5;
+export const GALLERY_MAX_BLOCK = 18;
+/** Without a seam in reach, the next gallery goes this many rows below the last one. */
+export const GALLERY_PLAIN_GAP = 12;
+/** A mole's charge pops this long after the mole is out of the way, or at the latest after MOLE_CHARGE_MAX. */
+export const MOLE_CHARGE_FUSE = 0.8;
+export const MOLE_CHARGE_MAX = 10;
+/** Seconds a mole is dazed when rock lands on it. */
+export const MOLE_DAZE_SECONDS = 2;
+
+// -------------------------------------------------------------- dynamite
+
+/** Damage at the center of a blast. Level 0 = no dynamite yet. */
+export function blastDamage(level: number): number {
+  return level <= 0 ? 0 : 12 * pickPower(level - 1);
+}
+
+export const BLAST_RADIUS_MAX_LEVEL = 30;
+
+/** Blast radius in tiles. */
+export function blastRadius(level: number): number {
+  return Math.min(4.6, 1.6 + 0.1 * level);
+}
+
+export const FUSE_FACTORY_MAX_LEVEL = 30;
+
+/** Seconds to make one charge. */
+export function chargeSeconds(level: number): number {
+  return 40 * Math.pow(0.94, Math.min(FUSE_FACTORY_MAX_LEVEL, level));
+}
+
+export const STOCKPILE_MAX_LEVEL = 4;
+
+/** Charges that can be stored. */
+export function maxCharges(level: number): number {
+  return 1 + Math.min(STOCKPILE_MAX_LEVEL, level);
+}
+
+/** Damage factor against keystones (and slabs, later) (Shaped Charge). */
+export function shapedCharge(level: number): number {
+  return 1 + 0.5 * level;
+}
+
+/** Seconds from the throw to the blast. */
+export const DYNAMITE_FUSE = 1.2;
+/** The rim of a blast takes this share of the damage at its center. */
+export const BLAST_RIM = 0.5;
+/** Burning Ground (Powder 25): how long tiles burn, and the share of the blast's damage they take per second. */
+export const BURN_SECONDS = 4;
+export const BURN_SHARE = 0.15;
+/** Aftermath (Blast Radius 20): a second blast this much later, with this share of radius and damage. */
+export const AFTERMATH_DELAY = 0.4;
+export const AFTERMATH_SHARE = 0.6;
+
+// --------------------------------------------------------- gravity extras
+
+/** Splash (Collapse Power 25): an impact also hits the tiles beside the piece that landed, for this share. */
+export const SPLASH_SHARE = 0.5;
+/** Self-Sweep (Loose Ground 25): seconds between two rubble tiles that fall apart by themselves. */
+export const SELF_SWEEP_SECONDS = 2;
+/** Jackpot (Dividend 25): chance, and the factor on the bounty. */
+export const JACKPOT_CHANCE = 0.1;
+export const JACKPOT_MULT = 5;
+/** Crack Supports (Aftershock 25): keystones within this many tiles of an impact lose this share of their HP. */
+export const CRACK_SUPPORTS_REACH = 3;
+export const CRACK_SUPPORTS_SHARE = 0.25;
+
+// ------------------------------------------------------- geology and kit
+
+/** Rich Veins (an ore line at 25): ore noise threshold drop in that biome's untouched ground. */
+export const RICH_VEIN_BONUS = 0.04;
+
+export const LANTERN_MAX_LEVEL = 30;
+
+/** Radius of the lantern at the pointer, in art pixels (Lantern Oil). */
+export function lanternRadius(level: number): number {
+  return 132 + 6 * Math.min(LANTERN_MAX_LEVEL, level);
+}
+
 // ---------------------------------------------------------------- economy
 
 /** Value multiplier of a biome's ore-value line. */
@@ -133,6 +334,12 @@ export const RUBBLE_SLIDES = 2;
 export const IMPACT_THROUGH_RUBBLE = 0.5;
 /** Rubble that drops again hits with this share of a rock's energy. */
 export const LOOSE_IMPACT = 0.5;
+/**
+ * A fall counts at most this many rows for its impact energy. The drill
+ * bores shafts hundreds of rows deep; rock dropping all the way down would
+ * otherwise punch through biomes whose HP is a hundred times higher.
+ */
+export const FALL_ROWS_MAX = 16;
 
 /**
  * Impact energy per row fallen. A falling tile shatters with probability
@@ -172,6 +379,17 @@ export function chainWindow(level: number): number {
 
 /** Loot multiplier per link of a chain. */
 export const CHAIN_MULT = 1.2;
+/**
+ * Links that count for the chain's loot and seismograph bonus (x3.0 at
+ * most). A chain can run on far longer once machines and the gravity extras
+ * feed it; uncapped, 1.2 to the power of its length ran away within minutes.
+ */
+export const CHAIN_MAX_LINKS = 6;
+
+/** Loot multiplier of the link `chain` (0 = the first cave-in of a chain). */
+export function chainBonus(chain: number): number {
+  return Math.pow(CHAIN_MULT, Math.min(CHAIN_MAX_LINKS, chain));
+}
 
 export const STRESS_SENSE_MAX_LEVEL = 12;
 

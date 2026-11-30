@@ -32,6 +32,11 @@ export class EntityView {
     }
   }
 
+  /** World y where the rope leaves the sheave wheel (cables hang from there too). */
+  get ropeTop(): number {
+    return -this.headframe.h + 2 + 17;
+  }
+
   /** A gem of this ore landed in the cage. */
   loaded(ore: number): void {
     this.cargo.push(ore);
@@ -64,7 +69,8 @@ export class EntityView {
 
     const lift = sim.lift;
     const squash = lift.squash > 3 ? '_squash' : '';
-    const front = assets.rect(`cage_front${squash}`);
+    const tier = sim.cageTier > 0 ? `_t${sim.cageTier}` : '';
+    const front = assets.rect(`cage_front${tier}${squash}`);
     const cageX = lift.centerX - front.w / 2;
     const cageTop = liftY - front.h + 1;
 
@@ -88,8 +94,9 @@ export class EntityView {
     }
 
     // the cage is two layers, with the ore it carries between them
-    this.sprite(frame, assets.rect(`cage_back${squash}`), cageX, cageTop);
-    const shown = Math.min(lift.load, CARGO_SHOWN);
+    this.sprite(frame, assets.rect(`cage_back${tier}${squash}`), cageX, cageTop);
+    // a bigger cage shows more of its load
+    const shown = Math.min(lift.load, CARGO_SHOWN + sim.cageTier * 3);
     for (let k = 0; k < shown; k++) {
       const ore = this.cargo[this.cargo.length - shown + k] ?? Ore.Coal;
       this.sprite(frame, this.gemRect(ore, k), lift.centerX - 11 + ((k * 7) % 15), liftY - 11 - Math.floor(k / 3) * 3);

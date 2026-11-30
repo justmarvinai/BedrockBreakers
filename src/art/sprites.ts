@@ -310,34 +310,46 @@ function pickSwoosh(): Pix {
 /** The lift cage. `squash` = 1 draws it a little lower and wider, for landings. */
 type CageLayer = 'all' | 'back' | 'front';
 
+/** Cage sizes: the Cage Size milestones make it taller, then a double deck, then brass-trimmed. */
+export const CAGE_TIERS = 4;
+
 /**
  * The lift cage. It is drawn in two layers so the ore it carries can sit
  * between them: `back` is the mesh, `front` the frame, bars and lamp.
  */
-function cage(squash: number, layer: CageLayer): Pix {
+function cage(squash: number, layer: CageLayer, tier = 0): Pix {
   const w = 26 + squash * 2;
-  const h = 24 - squash * 2;
+  const h = 24 + tier * 4 - squash * 2;
   const steel = RAMPS.steel;
+  const brass = RAMPS.brass;
   const mesh = new Pix(w, h);
   for (let y = 3; y < h - 3; y++) {
     for (let x = 3; x < w - 3; x++) mesh.set(x, y, (x + y) % 4 === 0 || (x - y + 40) % 4 === 0 ? 0x1c1f2c : 0x10121b, 0.25);
   }
   const p = new Pix(w, h);
+  const trim = tier >= 3;
   // roof beam and the eye the rope hooks into
-  p.rect(0, 1, w, 3, steel[1], 0.85);
-  p.rect(0, 1, w, 1, steel[3], 0.95);
+  p.rect(0, 1, w, 3, trim ? brass[1] : steel[1], 0.85);
+  p.rect(0, 1, w, 1, trim ? brass[3] : steel[3], 0.95);
   p.rect(Math.floor(w / 2) - 2, 0, 4, 1, steel[2], 0.9);
   // corner posts
   for (const x of [0, w - 3]) {
     p.rect(x, 4, 3, h - 7, steel[1], 0.8);
-    p.rect(x, 4, 1, h - 7, steel[3], 0.9);
+    p.rect(x, 4, 1, h - 7, trim ? brass[2] : steel[3], 0.9);
   }
   // front bars
-  for (let i = 1; i <= 3; i++) p.rect(Math.round((w * i) / 4) - 1, 4, 1, h - 7, steel[2], 0.75);
+  const bars = tier >= 1 ? 4 : 3;
+  for (let i = 1; i <= bars; i++) p.rect(Math.round((w * i) / (bars + 1)) - 1, 4, 1, h - 7, steel[2], 0.75);
+  // a brace across the middle, and from the second size on a deck
+  if (tier >= 1) {
+    const my = Math.floor(h / 2);
+    p.rect(0, my, w, tier >= 2 ? 2 : 1, steel[1], 0.85);
+    if (tier >= 2) p.rect(0, my, w, 1, steel[2], 0.95);
+  }
   // floor with rivets
   p.rect(0, h - 3, w, 3, steel[1], 0.85);
   p.rect(0, h - 3, w, 1, steel[2], 0.95);
-  for (let x = 3; x < w - 2; x += 5) p.set(x, h - 1, steel[3], 1);
+  for (let x = 3; x < w - 2; x += 5) p.set(x, h - 1, trim ? brass[3] : steel[3], 1);
   // the lamp hanging under the roof
   const lx = Math.floor(w / 2) - 2;
   p.rect(lx, 4, 4, 3, 0xffd66b, 0.8, 1);
@@ -547,6 +559,243 @@ function pointer(dir: number): Pix {
   return p.padded(1).outline(OUTLINE);
 }
 
+// ---------------------------------------------------------------- machines
+
+/** Frames of the spinning bit. */
+export const BIT_FRAMES = 4;
+
+/** Diagonal hazard stripes, the industrial signature of the rig. */
+function hazard(p: Pix, x0: number, y0: number, w: number, h: number): void {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x0 + x, y0 + y, ((x + y) >> 1) % 2 === 0 ? 0xe8b130 : 0x241c18, 0.6);
+}
+
+/**
+ * The drill rig's housing, two tiles wide: cable eyes, a motor block with
+ * cooling fins, hazard stripes and a work lamp. The bit is a separate
+ * sprite, so it can spin and glow on its own.
+ */
+function rig(): Pix {
+  const w = 32;
+  const h = 14;
+  const p = new Pix(w, h);
+  const steel = RAMPS.steel;
+  // the main box
+  p.rect(1, 3, w - 2, h - 3, steel[2], 0.7);
+  p.rect(1, 3, w - 2, 1, steel[4], 0.85);
+  p.rect(1, 3, 1, h - 3, steel[3], 0.8);
+  p.rect(w - 2, 3, 1, h - 3, steel[1], 0.6);
+  // cable eyes on the roof
+  for (const x of [3, w - 6]) {
+    p.rect(x, 0, 3, 3, steel[3], 0.9);
+    p.set(x + 1, 1, steel[0], 0.4);
+  }
+  // motor block with cooling fins
+  p.rect(9, 1, 14, 7, steel[3], 0.85);
+  p.rect(9, 1, 14, 1, steel[5], 0.95);
+  for (let x = 10; x < 22; x += 2) p.rect(x, 3, 1, 4, steel[1], 0.6);
+  // hazard band along the bottom
+  hazard(p, 2, h - 4, w - 4, 3);
+  // rivets
+  for (const x of [3, 7, w - 8, w - 4]) p.set(x, 5, steel[5], 1);
+  // the work lamp, left
+  p.rect(3, 6, 4, 3, 0xffd66b, 0.8, 1);
+  p.rect(4, 7, 2, 1, 0xfff7d6, 0.8, 1);
+  return p.padded(1).outline(OUTLINE);
+}
+
+/** A cone-shaped auger bit pointing down; the flutes move one pixel per frame, which reads as spinning. */
+function bit(w: number, h: number, frame: number): Pix {
+  const p = new Pix(w + 2, h + 4);
+  const steel = RAMPS.steel;
+  // collar
+  p.rect(Math.floor(w / 2) - 3, 0, 8, 3, steel[1], 0.8);
+  p.rect(Math.floor(w / 2) - 3, 0, 8, 1, steel[3], 0.9);
+  for (let y = 0; y < h; y++) {
+    const half = (w / 2) * (1 - y / h);
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - w / 2;
+      if (Math.abs(dx) > half + 0.3) continue;
+      // flutes: diagonal bands that wrap around the cone
+      const band = (((x - y * 2 + frame * 2) % 6) + 6) % 6;
+      const lit = dx < -half * 0.3;
+      const c = band < 2 ? steel[1] : lit ? steel[5] : band < 4 ? steel[4] : steel[3];
+      p.set(x + 1, y + 3, c, 0.5 + (1 - Math.abs(dx) / Math.max(1, half)) * 0.4);
+    }
+  }
+  return p.outline(OUTLINE);
+}
+
+/** Second Bit: two smaller cones side by side. */
+function twinBit(frame: number): Pix {
+  const one = bit(12, 9, frame);
+  const p = new Pix(one.w * 2 - 2, one.h);
+  p.blit(one, 0, 0);
+  p.blit(bit(12, 9, (frame + 2) % BIT_FRAMES), one.w - 2, 0);
+  return p;
+}
+
+/** A side bit for a wider drill, on a strut. */
+function sideBit(frame: number): Pix {
+  const b = bit(10, 7, frame);
+  const p = new Pix(b.w, b.h + 2);
+  p.rect(0, 0, b.w, 2, RAMPS.steel[2], 0.8);
+  p.blit(b, 0, 2);
+  return p;
+}
+
+// ------------------------------------------------------------------ moles
+
+const MOLE = {
+  fur: [0x221719, 0x352425, 0x4b3330, 0x63463c],
+  pink: [0xa8606a, 0xd98a90, 0xf2b3b2],
+  helmet: [0x8a5a12, 0xd19a22, 0xf4c84a, 0xfff0a8],
+  sack: [0x4c3a22, 0x7a6038, 0xa88a52],
+};
+
+/**
+ * A mole facing right in a 16 x 16 box, feet on the bottom row: velvet
+ * body, pink snout and digging paws, and a miner's helmet with a lamp.
+ * `bob` lifts the body, `paw` moves the front paws (-1 up, 1 down, 2 far forward),
+ * `eye` 0 open / 1 shut, `step` alternates the feet.
+ */
+function moleBody(bob: number, paw: number, eye: number, step: number): Pix {
+  const p = new Pix(16, 16);
+  const f = MOLE.fur;
+  const y0 = 6 - bob;
+  // body: a soft oval, lit from the top
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 12; x++) {
+      const dx = (x + 0.5 - 6) / 6;
+      const dy = (y + 0.5 - 4) / 4;
+      if (dx * dx + dy * dy > 1) continue;
+      const shade = dy < -0.45 ? 3 : dy < 0.2 ? 2 : dy < 0.7 ? 1 : 0;
+      p.set(1 + x, y0 + y, f[shade], 0.5 + (1 - dx * dx - dy * dy) * 0.4);
+    }
+  }
+  // snout and nose
+  p.rect(12, y0 + 3, 2, 2, f[2], 0.6);
+  p.rect(14, y0 + 3, 1, 2, MOLE.pink[1], 0.7);
+  p.set(14, y0 + 3, MOLE.pink[2], 0.75);
+  // eye under the brim
+  p.set(11, y0 + 2, eye ? f[1] : 0x0b0c14, 0.6);
+  if (!eye) p.set(11, y0 + 1, f[3], 0.6);
+  // helmet dome, brim and lamp
+  const h = MOLE.helmet;
+  for (let x = 6; x <= 11; x++) {
+    const top = x === 6 || x === 11 ? y0 - 1 : y0 - 2;
+    for (let y = top; y <= y0; y++) p.set(x, y, y === top ? h[3] : x < 8 ? h[2] : h[1], 0.8);
+  }
+  p.rect(5, y0 + 1, 8, 1, h[0], 0.7);
+  p.rect(11, y0 - 1, 2, 2, 0xffd66b, 0.8, 1);
+  p.set(12, y0 - 1, 0xfff7d6, 0.8, 1);
+  // front paws
+  const px = paw === 2 ? 13 : 11;
+  const py = y0 + 5 + (paw === -1 ? -2 : paw === 1 ? 1 : 0);
+  p.rect(px, py, 3, 2, MOLE.pink[0], 0.6);
+  p.rect(px + 1, py, 2, 1, MOLE.pink[1], 0.7);
+  p.set(px + 3, py + 1, MOLE.pink[2], 0.7);
+  // feet and tail
+  p.rect(step ? 3 : 4, 14, 2, 1, f[0], 0.4);
+  p.rect(step ? 8 : 7, 14, 2, 1, f[0], 0.4);
+  p.set(0, y0 + 5, MOLE.pink[0], 0.5);
+  return p.outline(OUTLINE);
+}
+
+/** The same mole turned to face up, for climbing a wall on its right. */
+function climbing(src: Pix): Pix {
+  const p = new Pix(16, 16);
+  // a quarter turn: right becomes up, the feet go against the wall on the right
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      if (!src.has(x, y)) continue;
+      const i = y * 16 + x;
+      p.set(y, 15 - x, src.get(x, y), src.height[i], src.emissive[i] / 255);
+    }
+  }
+  return p;
+}
+
+function moleStars(src: Pix, phase: number): Pix {
+  const p = new Pix(16, 16).blit(src, 0, 0);
+  for (let k = 0; k < 3; k++) {
+    const a = phase * 1.2 + (k * Math.PI * 2) / 3;
+    const x = Math.round(8 + Math.cos(a) * 5);
+    const y = Math.round(2 + Math.sin(a) * 1.5);
+    p.set(x, y, 0xfff0a8, 0.9, 1);
+  }
+  return p;
+}
+
+function molePlant(): Pix {
+  const p = moleBody(0, 2, 0, 0);
+  // a little red charge held out in front
+  p.rect(14, 8, 2, 4, 0xc8322e, 0.7);
+  p.set(15, 7, 0xffd66b, 0.8, 1);
+  return p;
+}
+
+/** The animation frames of a mole, by name. */
+const MOLE_FRAMES: readonly [string, () => Pix][] = [
+  ['idle_0', () => moleBody(0, 0, 0, 0)],
+  ['idle_1', () => moleBody(0, 0, 1, 0)],
+  ['walk_0', () => moleBody(1, 0, 0, 0)],
+  ['walk_1', () => moleBody(0, 1, 0, 1)],
+  ['dig_0', () => moleBody(0, -1, 0, 0)],
+  ['dig_1', () => moleBody(1, 2, 0, 1)],
+  ['climb_0', () => climbing(moleBody(1, 0, 0, 0))],
+  ['climb_1', () => climbing(moleBody(0, 1, 0, 1))],
+  ['fall', () => moleBody(2, -1, 1, 1)],
+  ['plant', molePlant],
+  ['daze_0', () => moleStars(moleBody(0, 1, 1, 0), 0)],
+  ['daze_1', () => moleStars(moleBody(0, 1, 1, 0), 1)],
+];
+
+/** The sack a mole carries on its back. */
+function moleSack(): Pix {
+  const p = new Pix(16, 16);
+  const s = MOLE.sack;
+  p.disc(4, 7, 3, s[1], 0.6);
+  p.disc(3.5, 6.5, 1.5, s[2], 0.65);
+  p.rect(3, 3, 2, 2, s[0], 0.5);
+  p.set(5, 8, s[0], 0.5);
+  return p.outline(OUTLINE);
+}
+
+// --------------------------------------------------------------- dynamite
+
+/** A stick of dynamite: red paper, a tan band, a short fuse. */
+function dynamite(w: number, h: number): Pix {
+  const p = new Pix(w, h + 2);
+  p.rect(0, 2, w, h, 0xa8281f, 0.6);
+  p.rect(0, 2, 1, h, 0xe0483c, 0.7);
+  p.rect(0, 2 + Math.floor(h / 2) - 1, w, 2, 0xc9a66b, 0.65);
+  p.rect(0, 2, w, 1, 0x6e1a16, 0.5);
+  p.rect(Math.floor(w / 2), 0, 1, 2, 0x3a3030, 0.5);
+  return p.outline(OUTLINE);
+}
+
+export const SCORCH_VARIANTS = 2;
+
+/** Soot left by a blast: a ragged dark blot in hard pixels, fading out at its edge. */
+function scorch(v: number): Pix {
+  const n = 40;
+  const p = new Pix(n, n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5 - n / 2) / (n / 2);
+      const dy = (y + 0.5 - n / 2) / (n / 2);
+      // ragged in blocks, never per pixel: scattered single pixels read as noise
+      const ragged = (rnd(Math.floor(x / 3), Math.floor(y / 3), 70 + v) - 0.5) * 0.32;
+      const finer = (rnd(Math.floor(x / 2), Math.floor(y / 2), 90 + v) - 0.5) * 0.14;
+      const d = Math.sqrt(dx * dx + dy * dy) + ragged + finer;
+      if (d > 1) continue;
+      // three bands of soot, darkest where the charge went off
+      p.set(x, y, d < 0.42 ? 0x0c0a0a : d < 0.72 ? 0x1d1714 : 0x302824, 0.2);
+    }
+  }
+  return p;
+}
+
 /**
  * Registers every world sprite. `ores` are the looks of the ores that exist
  * (index = ore id; entry 0 is "no ore" and is skipped).
@@ -565,10 +814,24 @@ export function buildSprites(atlas: AtlasBuilder, ores: readonly OreLook[]): voi
   PICK_ANGLES.forEach((deg, i) => atlas.add(`pick_${i}`, pickFrame(deg)));
   atlas.add('pick_swoosh', pickSwoosh());
   atlas.add('cage', cage(0, 'all'));
-  for (const [suffix, squash] of [['', 0], ['_squash', 1]] as const) {
-    atlas.add(`cage_back${suffix}`, cage(squash, 'back'));
-    atlas.add(`cage_front${suffix}`, cage(squash, 'front'));
+  for (let tier = 0; tier < CAGE_TIERS; tier++) {
+    const t = tier > 0 ? `_t${tier}` : '';
+    for (const [suffix, squash] of [['', 0], ['_squash', 1]] as const) {
+      atlas.add(`cage_back${t}${suffix}`, cage(squash, 'back', tier));
+      atlas.add(`cage_front${t}${suffix}`, cage(squash, 'front', tier));
+    }
   }
+  atlas.add('rig', rig());
+  for (let f = 0; f < BIT_FRAMES; f++) {
+    atlas.add(`bit_${f}`, bit(20, 10, f));
+    atlas.add(`bit_twin_${f}`, twinBit(f));
+    atlas.add(`bit_side_${f}`, sideBit(f));
+  }
+  for (const [name, frame] of MOLE_FRAMES) atlas.add(`mole_${name}`, frame());
+  atlas.add('mole_sack', moleSack());
+  atlas.add('dynamite', dynamite(4, 10));
+  atlas.add('mole_charge', dynamite(3, 6));
+  for (let v = 0; v < SCORCH_VARIANTS; v++) atlas.add(`scorch_${v}`, scorch(v));
   atlas.add('rope', rope());
   atlas.add('flag', flag());
   atlas.add('arrow_up', arrow(true));

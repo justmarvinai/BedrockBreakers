@@ -101,7 +101,7 @@ describe('balance curves', () => {
     for (const u of UPGRADES) {
       expect(costOf(u.id, 0)).toBe(u.baseCost);
       expect(costOf(u.id, 7)).toBe(Math.ceil(u.baseCost * Math.pow(1.15, 7)));
-      expect(u.stat(1)).toBeGreaterThan(u.stat(0));
+      expect(u.stat(1), `${u.id} changes with its level`).not.toBe(u.stat(0));
     }
     expect(upgradeCost(100, 1)).toBe(115);
   });

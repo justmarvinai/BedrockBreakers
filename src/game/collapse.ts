@@ -1,13 +1,15 @@
 import { TICK_DT, TILE } from '../config';
 import {
   CAVE_IN_MIN_TILES,
-  CHAIN_MULT,
+  FALL_ROWS_MAX,
   IMPACT_THROUGH_RUBBLE,
   LOOSE_IMPACT,
   RUBBLE_HP,
   RUBBLE_SLIDES,
   SHATTER_MIN,
+  SPLASH_SHARE,
   TREMBLE_SECONDS,
+  chainBonus,
   magnitude,
   tileHp,
 } from './balance';
@@ -54,6 +56,8 @@ export interface CollapseHost {
   readonly chainTicks: number;
   /** Value factor for ore that a cave-in frees (1 + Gravity Dividend). */
   readonly gravityBonus: number;
+  /** Splash: an impact also hits the tiles beside the piece that landed. */
+  readonly splash: boolean;
   /** Seeded random number in 0..1. */
   random(): number;
   /** Rock lost its support and started to tremble. (col, row): the middle of it. */
@@ -288,7 +292,7 @@ export class Collapse {
       this.chain = this.chainTimer > 0 ? this.chain + 1 : 0;
       this.chainTimer = this.host.chainTicks;
     }
-    const mult = this.host.gravityBonus * Math.pow(CHAIN_MULT, this.chain);
+    const mult = this.host.gravityBonus * chainBonus(this.chain);
     const event = this.nextEvent++;
     let tiles = 0;
     let mass = 0;
@@ -438,7 +442,7 @@ export class Collapse {
     const slack = this.slack[i];
     this.slack[i] = 0;
     w.setTile(col, row, Tile.Air);
-    this.spawn(col, row, tile, 0, dir === 0 ? slack : slack - 1, this.host.gravityBonus * Math.pow(CHAIN_MULT, this.chain), dir);
+    this.spawn(col, row, tile, 0, dir === 0 ? slack : slack - 1, this.host.gravityBonus * chainBonus(this.chain), dir);
     this.opened(col, row);
   }
 
@@ -506,18 +510,22 @@ export class Collapse {
       // ones above it fall further and shatter too, and whole columns would vanish.
       if (this.gapEvent[col] !== b.event[i]) {
         this.gapEvent[col] = b.event[i];
-        this.gapRows[col] = Math.max(1, fell);
+        this.gapRows[col] = Math.max(1, Math.min(FALL_ROWS_MAX, fell));
       }
       energy = power * this.gapRows[col];
       chance = Math.min(1, Math.max(SHATTER_MIN, energy / rockHp));
       // a long fall keeps the chain open until it is over
       if (this.chainTimer > 0) this.chainTimer = Math.max(this.chainTimer, this.host.chainTicks);
     } else {
-      energy = power * fell * LOOSE_IMPACT;
+      energy = power * Math.min(FALL_ROWS_MAX, fell) * LOOSE_IMPACT;
       chance = fell >= 2 ? Math.min(1, energy / rockHp) : 0;
     }
     const mult = b.mult[i];
     if (energy > 0 && row + 1 < w.rows) this.impact(col, row + 1, energy, mult);
+    if (energy > 0 && this.host.splash && row >= 0) {
+      this.strike(col - 1, row, energy * SPLASH_SHARE, mult);
+      this.strike(col + 1, row, energy * SPLASH_SHARE, mult);
+    }
 
     const shattered = row < 0 || this.host.random() < chance;
     if (this.hitCount[col] === 0) {

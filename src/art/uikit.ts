@@ -254,6 +254,215 @@ const ICONS: Record<string, (p: Pix) => void> = {
     const ys = [8, 8, 7, 9, 5, 12, 2, 13, 4, 11, 7, 9, 8, 8];
     for (let x = 0; x < ys.length - 1; x++) p.line(x + 1, ys[x], x + 2, ys[x + 1], 0xff6b5e, 1);
   },
+  // ---- pick lines
+  eye(p) {
+    // an eye with a star-shaped glint
+    p.disc(7.5, 8, 5.5, 0xf2eee2);
+    for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) if (p.has(x, y) && Math.abs(y - 8) > 4.2 - Math.abs(x - 7.5) * 0.35) p.clear(x, y);
+    p.disc(7.5, 8, 2.6, 0x6fe3ff);
+    p.disc(7.5, 8, 1.2, 0x0b0c14);
+    p.set(6, 7, 0xffffff);
+    p.rect(12, 1, 1, 5, 0xffd66b);
+    p.rect(10, 3, 5, 1, 0xffd66b);
+  },
+  hammer(p) {
+    // a heavy pick head
+    p.line(3, 13, 10, 6, wood[3], 2);
+    p.rect(6, 2, 9, 5, steel[3]);
+    p.rect(6, 2, 9, 1, steel[5]);
+    p.rect(6, 6, 9, 1, steel[1]);
+    p.rect(4, 3, 2, 3, steel[4]);
+  },
+  splinter(p) {
+    // a block bursting into shards
+    p.rect(5, 6, 6, 5, steel[3]);
+    p.rect(5, 6, 6, 1, steel[5]);
+    for (const [x0, y0, x1, y1] of [[4, 5, 1, 2], [11, 5, 14, 2], [4, 11, 1, 14], [11, 11, 14, 14]] as const) p.line(x0, y0, x1, y1, 0xffd66b, 1);
+    p.set(8, 3, 0xfff0a8);
+    p.set(8, 13, 0xfff0a8);
+  },
+  clover(p) {
+    const g = [0x2f7a3a, 0x4fa64a, 0x86c04c];
+    for (const [cx, cy] of [[5, 5], [10, 5], [5, 10], [10, 10]] as const) {
+      p.disc(cx, cy, 2.8, g[1]);
+      p.disc(cx - 0.7, cy - 0.7, 1.2, g[2]);
+    }
+    p.line(8, 9, 11, 15, g[0], 1);
+  },
+  market(p) {
+    // a stack of coins and a rising arrow
+    for (let i = 0; i < 3; i++) {
+      p.rect(2, 12 - i * 3, 8, 2, 0xc89a48);
+      p.rect(2, 12 - i * 3, 8, 1, 0xffd66b);
+    }
+    p.line(10, 9, 14, 3, 0x8be36b, 1);
+    p.rect(12, 2, 3, 1, 0x8be36b);
+    p.rect(14, 2, 1, 3, 0x8be36b);
+  },
+  hands(p) {
+    // a hand with motion lines
+    p.rect(6, 5, 6, 7, 0xe8b48a);
+    for (let i = 0; i < 4; i++) p.rect(6 + i * 1.5, 2, 1, 4, 0xe8b48a);
+    p.rect(11, 7, 3, 2, 0xe8b48a);
+    p.rect(6, 5, 6, 1, 0xf6d2b0);
+    for (const y of [4, 8, 12]) p.rect(1, y, 3, 1, 0x9aa3c0);
+  },
+  // ---- drills
+  bit(p) {
+    // a wide bit between two arrows
+    for (let y = 4; y < 12; y++) {
+      const half = Math.max(0, Math.round((12 - y) * 0.55));
+      for (let x = 8 - half; x <= 7 + half; x++) p.set(x, y, (x + y) % 3 === 0 ? steel[2] : steel[4]);
+    }
+    p.line(0, 3, 3, 3, 0xffd66b, 1);
+    p.line(12, 3, 15, 3, 0xffd66b, 1);
+    p.set(1, 2, 0xffd66b);
+    p.set(14, 2, 0xffd66b);
+  },
+  overdrive(p) {
+    // a drill bit with a lightning bolt
+    for (let y = 5; y <= 14; y++) {
+      const half = Math.max(0, Math.round((14 - y) * 0.42));
+      for (let x = 5 - half; x <= 5 + half; x++) p.set(x, y, (x + y) % 3 === 0 ? steel[2] : steel[5]);
+    }
+    p.rect(2, 2, 7, 3, 0xffa93a);
+    p.line(12, 1, 9, 7, 0xffd66b, 2);
+    p.line(9, 7, 13, 7, 0xffd66b, 1);
+    p.line(13, 7, 10, 14, 0xffd66b, 2);
+  },
+  // ---- crew
+  claws(p) {
+    for (let i = 0; i < 3; i++) {
+      p.line(3 + i * 4, 2, 6 + i * 4, 13, 0xd98a90, 2);
+      p.set(3 + i * 4, 2, 0xf2b3b2);
+    }
+  },
+  legs(p) {
+    // a running foot and dust puffs
+    p.rect(5, 4, 4, 7, 0x63463c);
+    p.rect(5, 10, 8, 3, 0x4b3330);
+    p.rect(11, 11, 3, 2, 0xd98a90);
+    for (const [x, y] of [[1, 12], [2, 9], [1, 6]] as const) p.rect(x, y, 2, 1, 0x9aa3c0);
+  },
+  sack(p) {
+    p.disc(8, 10, 5, 0x7a6038);
+    p.disc(7, 9, 2.4, 0xa88a52);
+    p.rect(6, 3, 4, 3, 0x4c3a22);
+    p.rect(5, 2, 6, 1, 0x7a6038);
+    p.set(10, 12, 0xffd66b);
+    p.set(11, 11, 0xffd66b);
+  },
+  nose(p) {
+    // a pink snout sniffing three scent lines
+    p.disc(5, 9, 3.6, 0x63463c);
+    p.disc(8.5, 9, 2.2, 0xd98a90);
+    p.set(9, 8, 0xf2b3b2);
+    for (let i = 0; i < 3; i++) p.line(11, 5 + i * 3, 14, 4 + i * 3, 0x6fe3ff, 1);
+  },
+  // ---- explosives
+  blast(p) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      p.line(8, 8, Math.round(7.5 + Math.cos(a) * 7), Math.round(7.5 + Math.sin(a) * 7), i % 2 ? 0xffa93a : 0xffd66b, 1);
+    }
+    p.disc(7.5, 7.5, 3.2, 0xfff0a8);
+    p.disc(7.5, 7.5, 1.6, 0xffffff);
+  },
+  fuse(p) {
+    // a coiled fuse with a spark
+    p.ring(7.5, 9, 3, 4.4, 0xc9b78a);
+    p.line(11, 8, 13, 4, 0xc9b78a, 1);
+    p.disc(13.5, 2.5, 1.5, 0xffd66b);
+    p.set(13, 2, 0xffffff);
+    p.set(15, 1, 0xffa93a);
+  },
+  crate(p) {
+    p.rect(2, 6, 12, 8, wood[3]);
+    p.rect(2, 6, 12, 1, wood[5]);
+    p.line(2, 13, 13, 6, wood[1], 1);
+    for (const x of [4, 7, 10]) {
+      p.rect(x, 2, 2, 5, 0xe0483c);
+      p.set(x, 2, 0xffa18f);
+    }
+  },
+  shaped(p) {
+    // a cone charge pointing down at a keystone mark
+    for (let y = 1; y < 8; y++) {
+      const half = 7 - y;
+      for (let x = 8 - half - 1; x <= 7 + half; x++) p.set(x, y, x < 7 ? 0xe0483c : 0xb5342f);
+    }
+    p.rect(3, 1, 10, 1, 0xffa18f);
+    for (let i = 0; i < 4; i++) {
+      p.set(7 - i, 11 - i + 1, 0xffd66b);
+      p.set(8 + i, 11 - i + 1, 0xffd66b);
+      p.set(7 - i, 12 + i, 0xffa93a);
+      p.set(8 + i, 12 + i, 0xffa93a);
+    }
+  },
+  // ---- biome kit and ledger
+  lantern(p) {
+    p.rect(6, 1, 4, 2, steel[3]);
+    p.rect(4, 3, 8, 10, steel[2]);
+    p.rect(5, 4, 6, 8, 0xffd66b);
+    p.rect(6, 5, 4, 5, 0xfff7d6);
+    p.rect(4, 13, 8, 2, steel[3]);
+  },
+  geode(p) {
+    p.disc(7.5, 8, 6.2, 0x56637e);
+    p.disc(7.5, 8.5, 4.2, 0x2a1d48);
+    for (const [x, y] of [[5, 7], [8, 6], [10, 9], [6, 10], [8, 11]] as const) p.rect(x, y, 2, 2, 0xb490ff);
+    p.set(8, 6, 0xffffff);
+  },
+  fossil(p) {
+    // a spiral shell
+    p.ring(8, 8, 4.5, 6.4, 0xd8c8a0);
+    p.ring(8.5, 8.5, 2, 3.4, 0xb8a47a);
+    p.disc(8.6, 8.6, 1, 0xd8c8a0);
+    p.line(8, 2, 8, 6, 0x8a7a58, 1);
+  },
+  heat(p) {
+    // a shield with a flame
+    for (let y = 2; y < 14; y++) {
+      const half = y < 9 ? 6 : 6 - (y - 8);
+      for (let x = 8 - half; x < 8 + half; x++) p.set(x, y, y < 4 ? steel[4] : steel[3]);
+    }
+    p.disc(8, 9, 2.6, 0xffa93a);
+    p.disc(8, 8, 1.4, 0xfff0a8);
+  },
+  notes(p) {
+    p.rect(3, 2, 9, 12, 0xf2eee2);
+    for (const y of [5, 8, 11]) p.rect(5, y, 5, 1, 0x9aa3c0);
+    p.line(11, 13, 15, 5, 0xffd66b, 1);
+    p.set(15, 4, 0xe0483c);
+  },
+  moon(p) {
+    p.disc(8, 8, 6, 0xfff0a8);
+    p.disc(11, 6, 5, 0, 0.5);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (p.has(x, y) && p.get(x, y) === 0) p.clear(x, y);
+    p.set(13, 12, 0xffffff);
+    p.set(12, 2, 0xffffff);
+  },
+  scroll(p) {
+    p.rect(3, 3, 10, 10, 0xe6cf9a);
+    p.rect(2, 2, 12, 2, 0xc9a66b);
+    p.rect(2, 12, 12, 2, 0xc9a66b);
+    for (const y of [6, 9]) p.rect(5, y, 6, 1, 0x8a6a3a);
+  },
+  star(p) {
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+      p.line(8, 8, Math.round(7.5 + Math.cos(a) * 7), Math.round(8 + Math.sin(a) * 7), 0xffd66b, 2);
+    }
+    p.disc(7.5, 8, 3, 0xffd66b);
+    p.disc(7, 7.5, 1.4, 0xfff0a8);
+  },
+  lock(p) {
+    p.ring(8, 6, 2.2, 3.6, steel[4]);
+    for (let y = 6; y < 16; y++) for (let x = 0; x < 16; x++) if (y < 8 && p.has(x, y) && y > 5) p.clear(x, y);
+    p.rect(3, 7, 10, 7, 0xc89a48);
+    p.rect(3, 7, 10, 1, 0xffd66b);
+    p.rect(7, 9, 2, 3, 0x3a2a1c);
+  },
   mute(p) {
     p.rect(2, 6, 3, 4, steel[3]);
     for (let i = 0; i < 4; i++) p.rect(5 + i, 5 - i, 1, 6 + i * 2, steel[2]);

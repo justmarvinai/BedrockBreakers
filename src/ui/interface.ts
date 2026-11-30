@@ -1,17 +1,32 @@
 import { COLORS, RAMPS, type Color } from '../art/ramps';
-import { BIOME_COUNT, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
+import { BIOME_COUNT, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
+import { OVERDRIVE_COOLDOWN } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
-import { UPGRADES, type UpgradeGroup, type UpgradeId } from '../game/shop';
+import { MoleAct, type Mole } from '../game/moles';
+import { GROUPS, UPGRADES, bulkCost, nextMilestone, offered, type UpgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import type { UICanvas } from './canvas';
 import type { Rect } from './layout';
-import { biomeName, t, unlockText, upgradeBlurb, upgradeEffect, upgradeName, type StringId } from './strings';
+import {
+  biomeName,
+  extraName,
+  extraText,
+  groupName,
+  moleName,
+  t,
+  unlockText,
+  upgradeBlurb,
+  upgradeEffect,
+  upgradeName,
+  type StringId,
+} from './strings';
 
 type Cmd = (c: UICanvas) => void;
 type ButtonStyle = 'normal' | 'on' | 'off';
+type Tab = 'shop' | 'crew' | 'journal' | 'display';
 
 const QUALITY_LABEL: Record<QualityName, StringId> = {
   low: 'display.quality.low',
@@ -23,27 +38,54 @@ const QUALITY_LABEL: Record<QualityName, StringId> = {
 const REPEAT_DELAY = 22;
 const REPEAT_EVERY = 5;
 const PULSE_TICKS = 14;
+/** What one click on a price buys: 1, 10 or 100 levels, or as many as the cash allows. */
+const BULK: readonly number[] = [1, 10, 100, Infinity];
+const BULK_LABEL: readonly StringId[] = ['shop.bulk.one', 'shop.bulk.ten', 'shop.bulk.hundred', 'shop.bulk.max'];
+/** Ticks a new line has to be on screen before it loses its NEW mark. */
+const SEEN_TICKS = 150;
+const TOAST_SECONDS = 3.2;
+const ABILITY_SIZE = 26;
+/** Room the ability bar takes at the bottom of the play area. */
+const BAR_ROOM = 36;
+const ROW_H = 30;
+const ROW_GAP = 3;
+/** Most lines one shop group has: the footer sits under that many rows, whatever the group. */
+const MOST_ROWS = 7;
+
+interface Toast {
+  text: string;
+  icon: string;
+  age: number;
+}
 
 /**
- * The interface: left rail (depth gauge), HUD over the shaft, right dock
- * with tabs, tooltips. Immediate mode: `build()` runs once per simulation
- * tick, handles clicks and records what to draw; `draw()` replays that list
- * every rendered frame.
+ * The interface: left rail (depth gauge, seismograph), HUD over the shaft,
+ * the ability bar, right dock with tabs, toasts and tooltips. Immediate
+ * mode: `build()` runs once per simulation tick, handles clicks and records
+ * what to draw; `draw()` replays that list every rendered frame.
  */
 export class Interface {
-  tab: 'shop' | 'display' | 'journal' = 'shop';
-  /** Which page of the shop is open. */
-  page: UpgradeGroup = 'mine';
-  /** Has the player looked at the Gravity page since it unlocked? (It gets a mark until then.) */
-  private gravitySeen = false;
+  tab: Tab = 'shop';
+  /** Which group of the shop is open. */
+  group: UpgradeGroup = 'pick';
+  /** Levels one click on a price buys (Infinity: as many as the cash allows). */
+  bulk = 1;
+  /** The pointer is over a part of the interface that lies on the play area: it must not dig there. */
+  blocksPointer = false;
   private cmds: Cmd[] = [];
   private pressedId = '';
   private heldTicks = 0;
   private tip = '';
   /** Shop rows that were just bought flash for a few ticks. */
   private readonly pulses = new Map<UpgradeId, number>();
+  /** Ticks each new line has been on screen. */
+  private readonly looking = new Map<UpgradeId, number>();
+  /** One short note at a time; a newer one replaces it. */
+  private toastNow: Toast | null = null;
   /** Ticks left in which a second click on "New game" really erases the save. */
   private resetArmed = 0;
+  /** Height the ability bar takes at the bottom of the play area (0 while there is none). */
+  barRoom = 0;
   /** Where every clickable thing was drawn this tick, by id (used by the smoke test). */
   readonly rects = new Map<string, Rect>();
   private input!: Input;
@@ -135,6 +177,31 @@ export class Interface {
     this.pulses.set(id, PULSE_TICKS);
   }
 
+  /** A short note under the cash counter (what just opened in the shop). */
+  toast(text: string, icon: string): void {
+    this.toastNow = { text, icon, age: 0 };
+  }
+
+  // ------------------------------------------------------------ the shop's bookkeeping
+
+  private isNew(id: UpgradeId): boolean {
+    return this.session.sim.unlocked(id) && !this.session.seen.has(id);
+  }
+
+  private linesOf(group: UpgradeGroup): UpgradeDef[] {
+    return UPGRADES.filter((u) => u.group === group && offered(u));
+  }
+
+  private groupOpen(group: UpgradeGroup): boolean {
+    const sim = this.session.sim;
+    return this.linesOf(group).some((u) => sim.unlocked(u.id));
+  }
+
+  /** Is anything in the shop new? (The Shop tab gets a mark.) */
+  private anyNew(): boolean {
+    return UPGRADES.some((u) => offered(u) && this.isNew(u.id));
+  }
+
   // ------------------------------------------------------------ build
 
   build(session: Session): void {
@@ -142,13 +209,19 @@ export class Interface {
     this.input = session.input;
     this.cmds = [];
     this.tip = '';
+    this.blocksPointer = false;
     this.rects.clear();
     for (const [id, left] of this.pulses) {
       if (left <= 1) this.pulses.delete(id);
       else this.pulses.set(id, left - 1);
     }
+    if (this.toastNow) {
+      this.toastNow.age += TICK_DT;
+      if (this.toastNow.age >= TOAST_SECONDS) this.toastNow = null;
+    }
     if (this.resetArmed > 0) this.resetArmed--;
     this.rail();
+    this.abilities();
     this.hud();
     this.dock();
     if (!this.input.down && !this.input.released) this.pressedId = '';
@@ -221,6 +294,90 @@ export class Interface {
     });
   }
 
+  /**
+   * The ability bar, bottom center of the play area: one button for each
+   * ability owned, with its hotkey, charges and cooldown.
+   */
+  private abilities(): void {
+    const s = this.session;
+    const sim = s.sim;
+    const { play } = s.layout;
+    const have: ('dynamite' | 'overdrive')[] = [];
+    if (sim.hasDynamite) have.push('dynamite');
+    if (sim.drill.installed) have.push('overdrive');
+    this.barRoom = have.length > 0 ? BAR_ROOM : 0;
+    const size = ABILITY_SIZE;
+    const gap = 6;
+    const total = have.length * size + (have.length - 1) * gap;
+    const x0 = play.x + Math.floor((play.w - total) / 2);
+    const y = play.h - size - 8;
+    have.forEach((kind, i) => {
+      const x = x0 + i * (size + gap);
+      this.rects.set(`ability:${kind}`, { x, y, w: size, h: size });
+      const hot = this.input.over(x, y, size, size);
+      if (hot) this.blocksPointer = true;
+      if (kind === 'dynamite') this.dynamiteButton(x, y, size, hot);
+      else this.overdriveButton(x, y, size, hot);
+    });
+  }
+
+  private dynamiteButton(x: number, y: number, size: number, hot: boolean): void {
+    const s = this.session;
+    const sim = s.sim;
+    const ex = sim.explosives;
+    const b = sim.blast;
+    const ready = ex.ready;
+    const aiming = s.aim === 'dynamite';
+    if (hot) {
+      this.tip = t('ability.dynamite.tip');
+      if (!ready) this.tip += ' ' + t('ability.dynamite.empty', Math.ceil(b.chargeTime - ex.timer));
+    }
+    if (hot && this.input.pressed) s.toggleAim();
+    // with the store empty, the dark part shrinks as the next charge is made
+    const left = ready ? 0 : 1 - ex.timer / b.chargeTime;
+    const charges = ex.charges;
+    const free = ex.freeThrow;
+    const blink = (s.ticks >> 3) % 2 === 0;
+    const sprite = aiming ? 'ui_btn_on' : !ready ? 'ui_btn_off' : hot ? 'ui_btn_hover' : 'ui_btn';
+    this.push((c) => {
+      c.rect(x + 2, y + 2, size, size, COLORS.ink, 0.4);
+      c.nine(sprite, x, y, size, size, 4);
+      c.sprite('icon_dynamite', x + 5, y + 5, ready ? COLORS.white : RAMPS.ui[6], ready ? 1 : 0.8);
+      if (left > 0) c.rect(x + 2, y + 2, size - 4, Math.round((size - 4) * left), COLORS.ink, 0.5);
+      c.text('1', x + 3, y + 2, { color: aiming ? COLORS.ink : COLORS.dim });
+      c.text(String(charges), x + size - 2, y + size - 9, { font: 'bold', align: 'right', outline: true, color: charges > 0 ? COLORS.cream : COLORS.bad });
+      if (free) c.text(t('ability.free'), x + Math.floor(size / 2), y - 10, { font: 'bold', outline: true, align: 'center', color: blink ? COLORS.gold : COLORS.amber });
+    });
+  }
+
+  private overdriveButton(x: number, y: number, size: number, hot: boolean): void {
+    const s = this.session;
+    const sim = s.sim;
+    const d = sim.drill;
+    const on = d.overdriving;
+    const ready = d.cooldown === 0;
+    if (hot) {
+      this.tip = t('ability.overdrive.tip', formatNumber(sim.overdriveSeconds));
+      if (!ready && !on) this.tip += ' ' + t('ability.overdrive.wait', Math.ceil(d.cooldown * TICK_DT));
+    }
+    if (hot && this.input.pressed) s.requestOverdrive();
+    const left = on || ready ? 0 : d.cooldown / Math.round(OVERDRIVE_COOLDOWN / TICK_DT);
+    const run = on ? d.overdrive / Math.max(1, Math.round(sim.overdriveSeconds / TICK_DT)) : 0;
+    const flick = (s.ticks >> 2) % 2 === 0;
+    const sprite = on ? 'ui_btn_on' : !ready ? 'ui_btn_off' : hot ? 'ui_btn_hover' : 'ui_btn';
+    this.push((c) => {
+      c.rect(x + 2, y + 2, size, size, COLORS.ink, 0.4);
+      c.nine(sprite, x, y, size, size, 4);
+      c.sprite('icon_overdrive', x + 5, y + 5 + (on && flick ? -1 : 0), ready || on ? COLORS.white : RAMPS.ui[6], ready || on ? 1 : 0.8, on ? 0.6 : 0);
+      if (left > 0) c.rect(x + 2, y + 2, size - 4, Math.round((size - 4) * left), COLORS.ink, 0.5);
+      c.text('2', x + 3, y + 2, { color: on ? COLORS.ink : COLORS.dim });
+      if (on) {
+        c.rect(x, y + size + 2, size, 3, COLORS.ink, 0.7);
+        c.rect(x + 1, y + size + 3, Math.round((size - 2) * run), 1, COLORS.gold);
+      }
+    });
+  }
+
   private hud(): void {
     const s = this.session;
     const sim = s.sim;
@@ -245,15 +402,20 @@ export class Interface {
     const chain = sim.collapse.chainTimer > 0 && sim.stats.caveIns > 0 ? t('chain.open', sim.collapse.chain + 2) : '';
     const prompt = s.tutorial.text;
     const promptStep = s.tutorial.step;
+    // the arrow to a cage below the view sits at the bottom too (see Session.drawLiftArrow)
+    const cageBelow = lift.y - s.camera.y - 26 >= s.display.h;
+    const bottom = play.h - this.barRoom - (cageBelow ? 26 : 0);
 
     // one hint at a time, for whatever the player has not found out yet
     let hint = '';
-    if (prompt) hint = '';
+    if (s.aim) hint = t('hint.aim');
+    else if (prompt) hint = '';
     else if (s.stressView) hint = t('stress.on');
     else if (sim.world.tilesBroken < 6) hint = t('hint.dig');
     else if (sim.earned === 0 && lift.load === 0 && this.strayGem()) hint = t('hint.sweep');
     else if (depth * TILE - lift.restY(sim.world) > 7 * TILE) hint = t('hint.shaft');
     else if (sim.stats.caveIns > 0 && !s.usedStress) hint = t('stress.hint');
+    const toast = this.toastNow ? { ...this.toastNow } : null;
 
     this.push((c) => {
       c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
@@ -275,6 +437,19 @@ export class Interface {
       c.text(state, right, 32, { outline: true, align: 'right', color: COLORS.dim });
       if (cheat !== 1) c.text(t('hud.debugPick', cheat), right, 44, { outline: true, align: 'right', color: COLORS.bad });
 
+      // what just opened in the shop: a plate that drops out from under the cash counter
+      if (toast) {
+        const drop = Math.max(0, 1 - toast.age / 0.12);
+        const fade = Math.max(0, Math.min(1, (TOAST_SECONDS - toast.age) / 0.4, toast.age / 0.12));
+        const tw = c.textWidth(toast.text) + 30;
+        const tx = cx - Math.floor(tw / 2);
+        const ty = 30 - Math.round(drop * 6);
+        c.rect(tx + 2, ty + 2, tw, 19, COLORS.ink, 0.35 * fade);
+        c.nine('ui_tip', tx, ty, tw, 19, 4, COLORS.white, fade);
+        c.sprite(`icon_${toast.icon}`, tx + 4, ty + 2, COLORS.white, fade);
+        c.text(toast.text, tx + 24, ty + 6, { color: COLORS.gold, alpha: fade });
+      }
+
       if (quake) {
         c.text(quake, cx, 32, { font: 'bold', outline: true, align: 'center', color: (s.ticks >> 3) % 2 === 0 ? COLORS.bad : COLORS.gold });
       }
@@ -284,20 +459,22 @@ export class Interface {
         c.rect(play.x + 8, 54, 62, 3, COLORS.ink, 0.8);
         c.rect(play.x + 9, 55, Math.round(60 * chainLeft), 1, COLORS.gold);
       }
-      if (hint) c.text(hint, cx, play.h - 22, { outline: true, align: 'center' });
+      let hintY = bottom - 22;
       if (prompt) {
         // the tutorial speaks from a plate, so it is not mistaken for a passing hint
         const lines = c.wrap(prompt, Math.min(310, play.w - 70));
-        const w = Math.max(...lines.map((l) => c.textWidth(l))) + 44;
-        const h = lines.length * 11 + 12;
-        const x = cx - Math.floor(w / 2);
-        const y = play.h - h - 10;
-        c.rect(x + 2, y + 2, w, h, COLORS.ink, 0.4);
-        c.nine('ui_tip', x, y, w, h, 4);
-        c.rect(x + 3, y + 3, 26, h - 6, COLORS.ink, 0.35);
-        c.text(t('tutorial.step', promptStep), x + 16, y + Math.floor(h / 2) - 3, { font: 'bold', align: 'center', color: COLORS.gold });
-        lines.forEach((line, i) => c.text(line, x + 36, y + 7 + i * 11));
+        const pw = Math.max(...lines.map((l) => c.textWidth(l))) + 44;
+        const ph = lines.length * 11 + 12;
+        const px = cx - Math.floor(pw / 2);
+        const py = bottom - ph - 10;
+        c.rect(px + 2, py + 2, pw, ph, COLORS.ink, 0.4);
+        c.nine('ui_tip', px, py, pw, ph, 4);
+        c.rect(px + 3, py + 3, 26, ph - 6, COLORS.ink, 0.35);
+        c.text(t('tutorial.step', promptStep), px + 16, py + Math.floor(ph / 2) - 3, { font: 'bold', align: 'center', color: COLORS.gold });
+        lines.forEach((line, i) => c.text(line, px + 36, py + 7 + i * 11));
+        hintY = py - 14;
       }
+      if (hint) c.text(hint, cx, hintY, { outline: true, align: 'center', color: s.aim ? COLORS.gold : COLORS.cream });
     });
   }
 
@@ -315,102 +492,111 @@ export class Interface {
     const w = dock.w;
     this.push((c) => c.nine('ui_panel', x, 0, w, dock.h, 6));
 
-    // tabs
-    const tabs: { id: 'shop' | 'display' | 'journal'; label: string; icon: string }[] = [
+    // tabs: three with names, and the settings behind a gear
+    const tabs: { id: Tab; label: string; icon: string }[] = [
       { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
+      { id: 'crew', label: t('tab.crew'), icon: 'icon_mole' },
       { id: 'journal', label: t('tab.journal'), icon: 'icon_journal' },
-      { id: 'display', label: t('tab.display'), icon: 'icon_gear' },
     ];
-    const tw = Math.floor((w - 14) / tabs.length);
-    // three labels with icons only fit a wide dock; a narrow one shows the label alone
-    const icons = tw >= 80;
-    tabs.forEach((tab, i) => {
-      const tx = x + 7 + i * tw;
-      const on = this.tab === tab.id;
-      this.rects.set(`tab:${tab.id}`, { x: tx, y: 6, w: tw - 2, h: 20 });
-      const hot = this.input.over(tx, 6, tw - 2, 20);
+    const gearW = 22;
+    const tw = Math.floor((w - 16 - gearW) / tabs.length);
+    // labels with icons only fit a wide dock; a narrow one shows the label alone
+    const icons = tw >= 72;
+    const fresh = this.tab !== 'shop' && this.anyNew();
+    const blink = (s.ticks >> 4) % 2 === 0;
+    const tab = (id: Tab, tx: number, width: number, draw: (c: UICanvas, on: boolean, hot: boolean) => void, tip = ''): void => {
+      const on = this.tab === id;
+      this.rects.set(`tab:${id}`, { x: tx, y: 6, w: width, h: 20 });
+      const hot = this.input.over(tx, 6, width, 20);
+      if (hot && tip) this.tip = tip;
       if (hot && this.input.pressed && !on) {
-        this.tab = tab.id;
+        this.tab = id;
         s.audio.click();
       }
       this.push((c) => {
-        c.nine(on ? 'ui_tab_on' : 'ui_tab', tx, 6, tw - 2, 20, 4);
+        c.nine(on ? 'ui_tab_on' : 'ui_tab', tx, 6, width, 20, 4);
+        draw(c, on, hot);
+      });
+    };
+    tabs.forEach((tb, i) => {
+      const tx = x + 7 + i * tw;
+      tab(tb.id, tx, tw - 2, (c, on, hot) => {
         const color = on ? COLORS.gold : hot ? COLORS.cream : COLORS.dim;
         if (icons) {
-          c.sprite(tab.icon, tx + 4, 8, on || hot ? COLORS.white : COLORS.muted);
-          c.text(tab.label, tx + 24, 13, { font: 'bold', color });
+          c.sprite(tb.icon, tx + 4, 8, on || hot ? COLORS.white : COLORS.muted);
+          c.text(tb.label, tx + 24, 13, { font: 'bold', color });
         } else {
-          c.text(tab.label, tx + Math.floor((tw - 2) / 2), 13, { font: 'bold', align: 'center', color });
+          c.text(tb.label, tx + Math.floor((tw - 2) / 2), 13, { font: 'bold', align: 'center', color });
         }
+        // something new waits in the shop
+        if (tb.id === 'shop' && fresh) c.rect(tx + tw - 8, 9, 4, 4, blink ? COLORS.gold : COLORS.amber);
       });
     });
+    const gx = x + w - 7 - gearW;
+    tab('display', gx, gearW, (c, on, hot) => c.sprite('icon_gear', gx + 3, 8, on || hot ? COLORS.white : COLORS.muted), t('tab.display.tip'));
 
     if (this.tab === 'shop') this.shopTab(x, 32, w);
+    else if (this.tab === 'crew') this.crewTab(x, 32, w);
     else if (this.tab === 'journal') this.journalTab(x, 32, w);
     else this.displayTab(x, 32, w);
   }
 
-  private shopTab(x: number, y: number, w: number): void {
+  private shopTab(x: number, top: number, w: number): void {
     const s = this.session;
     const sim = s.sim;
-    const rowH = 30;
+    // (draw commands run later: they must only capture values that do not change)
+    const y = top;
 
-    // two pages: the mine itself, and everything about cave-ins
-    const gravityOpen = sim.stats.caveIns > 0;
-    if (this.page === 'gravity') this.gravitySeen = true;
-    const half = Math.floor((w - 14) / 2);
-    const pages: UpgradeGroup[] = ['mine', 'gravity'];
-    pages.forEach((page, i) => {
-      const label = t(page === 'mine' ? 'shop.page.mine' : 'shop.page.gravity');
-      const tip = page === 'gravity' ? (gravityOpen ? t('shop.page.gravity.tip') : t('shop.tip.locked', t('unlock.caveIn'))) : '';
-      const bx = x + 6 + i * (half + 2);
-      if (this.button(`page:${page}`, bx, y, half, 13, label, this.page === page ? 'on' : 'normal', tip)) this.page = page;
-      // a mark on the Gravity page until it has been opened once
-      if (page === 'gravity' && gravityOpen && !this.gravitySeen) {
-        const blink = (s.ticks >> 4) % 2 === 0;
-        this.push((c) => c.rect(bx + half - 7, y + 3, 4, 4, blink ? COLORS.gold : COLORS.amber));
-      }
-    });
-    y += 17;
-
-    const lines = UPGRADES.filter((u) => u.group === this.page);
-    lines.forEach((u, i) => {
-      const ry = y + i * (rowH + 3);
-      const level = sim.levels[u.id];
-      const unlocked = sim.unlocked(u.id);
-      const maxed = sim.maxed(u.id);
-      const cost = sim.cost(u.id);
-      const hot = this.input.over(x + 6, ry, w - 12, rowH);
-      const pulse = (this.pulses.get(u.id) ?? 0) / PULSE_TICKS;
-      const name = upgradeName(u.id);
-      const sub = unlocked ? upgradeBlurb(u.id) : unlockText(u.unlock);
-      if (hot) {
-        if (!unlocked) this.tip = t('shop.tip.locked', unlockText(u.unlock));
-        else if (maxed) this.tip = t('shop.tip.maxed', name, upgradeEffect(u.id, level));
-        else this.tip = t('shop.tip.next', upgradeEffect(u.id, level), upgradeEffect(u.id, level + 1));
+    // the groups: an icon each, dimmed until something in them opens
+    const groups = GROUPS.filter((g) => this.linesOf(g.id).length > 0);
+    if (!this.groupOpen(this.group)) this.group = 'pick';
+    const gap = 2;
+    const bw = Math.min(24, Math.floor((w - 12 - gap * (groups.length - 1)) / groups.length));
+    const total = groups.length * bw + (groups.length - 1) * gap;
+    const gx = x + Math.floor((w - total) / 2);
+    const blink = (s.ticks >> 4) % 2 === 0;
+    groups.forEach((g, i) => {
+      const bx = gx + i * (bw + gap);
+      const lines = this.linesOf(g.id);
+      const open = lines.some((u) => sim.unlocked(u.id));
+      const on = this.group === g.id;
+      const hot = this.input.over(bx, y, bw, 20);
+      this.rects.set(`group:${g.id}`, { x: bx, y, w: bw, h: 20 });
+      const fresh = open && lines.some((u) => this.isNew(u.id));
+      const afford = open && lines.some((u) => sim.canBuy(u.id));
+      if (hot) this.tip = open ? groupName(g.id) : t('shop.group.locked', groupName(g.id), unlockText(lines[0].unlock));
+      if (hot && this.input.pressed && open && !on) {
+        this.group = g.id;
+        s.audio.click();
       }
       this.push((c) => {
-        c.nine('ui_inset', x + 6, ry, w - 12, rowH, 4);
-        if (hot && unlocked) c.rect(x + 8, ry + 2, w - 16, rowH - 4, COLORS.white, 0.04);
-        if (pulse > 0) c.rect(x + 8, ry + 2, w - 16, rowH - 4, COLORS.gold, 0.35 * pulse);
-        c.nine('ui_slot', x + 10, ry + 5, 20, 20, 4);
-        c.sprite(`icon_${u.icon}`, x + 12, ry + 7, unlocked ? COLORS.white : RAMPS.ui[5], unlocked ? 1 : 0.7);
-        c.text(name, x + 35, ry + 5, { font: 'bold', color: unlocked ? COLORS.cream : COLORS.faint });
-        if (unlocked) c.text(t('shop.level', level), x + w - 12, ry + 5, { align: 'right', color: level > 0 ? COLORS.gold : COLORS.faint });
-        c.text(sub, x + 35, ry + 17, { color: unlocked ? COLORS.dim : COLORS.faint });
+        c.nine(on ? 'ui_tab_on' : 'ui_tab', bx, y, bw, 20, 4);
+        const tint = !open ? RAMPS.ui[3] : on || hot ? COLORS.white : COLORS.muted;
+        c.sprite(`icon_${g.icon}`, bx + Math.floor((bw - 16) / 2), y + 2, tint, open ? 1 : 0.8);
+        if (fresh) c.rect(bx + bw - 6, y + 2, 4, 4, blink ? COLORS.gold : COLORS.amber);
+        else if (afford && !on) c.rect(bx + bw - 5, y + 15, 3, 3, COLORS.good);
       });
-      if (!unlocked) return;
-      if (maxed) {
-        this.button(`shop:${u.id}`, x + w - 52, ry + 14, 42, 13, t('shop.max'), 'off');
-        return;
-      }
-      const progress = Math.max(0, Math.min(1, sim.cash / cost));
-      if (this.priceButton(`shop:${u.id}`, x + w - 52, ry + 14, 42, 13, formatCash(cost), sim.canBuy(u.id), progress)) s.buyQueue.push(u.id);
     });
+    const headY = y + 24;
+
+    // the open group's name, and how many levels a click buys
+    const title = groupName(this.group);
+    this.push((c) => c.text(title, x + 10, headY + 3, { font: 'bold', color: COLORS.gold }));
+    const bulkW = 96;
+    const picked = this.choice(
+      'bulk', x + w - 7 - bulkW, headY, bulkW,
+      BULK_LABEL.map((id) => t(id)),
+      BULK.indexOf(this.bulk),
+      BULK.map(() => t('shop.bulk.tip')),
+    );
+    if (picked >= 0) this.bulk = BULK[picked];
+    const rowsY = headY + 17;
+
+    this.linesOf(this.group).forEach((u, i) => this.shopRow(u, x, rowsY + i * (ROW_H + ROW_GAP), w));
 
     // what the lift is doing and what is still lying around
-    const fy = y + 8 * (rowH + 3) + 2;
-    if (fy + 34 > s.layout.dock.h) return;
+    const fy = rowsY + MOST_ROWS * (ROW_H + ROW_GAP) + 2;
+    if (fy + 32 > s.layout.dock.h) return;
     const lift = sim.lift;
     const loose = sim.gems.totalValue();
     const notes: [string, string][] = [
@@ -424,6 +610,179 @@ export class Interface {
         c.text(value, x + w - 10, fy + i * 10, { align: 'right', color: COLORS.dim });
       });
     });
+  }
+
+  /** One line of the shop: icon, name, level, what it does, the price of one click, the road to its next milestone. */
+  private shopRow(u: UpgradeDef, x: number, ry: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const level = sim.levels[u.id];
+    const unlocked = sim.unlocked(u.id);
+    const maxed = sim.maxed(u.id);
+    const fresh = this.isNew(u.id);
+    if (fresh) {
+      // it counts as seen once it has been on screen for a moment
+      const n = (this.looking.get(u.id) ?? 0) + 1;
+      if (n >= SEEN_TICKS) {
+        s.seen.add(u.id);
+        this.looking.delete(u.id);
+      } else this.looking.set(u.id, n);
+    }
+
+    // what one click buys and costs
+    let price = sim.cost(u.id);
+    let levels = 1;
+    let afford = sim.canBuy(u.id);
+    if (unlocked && !maxed && this.bulk > 1) {
+      if (this.bulk === Infinity) {
+        const r = bulkCost(u.id, level, Infinity, sim.cash);
+        if (r.levels > 0) {
+          price = r.cost;
+          levels = r.levels;
+        }
+      } else {
+        const r = bulkCost(u.id, level, Math.min(this.bulk, u.maxLevel - level));
+        price = r.cost;
+        levels = r.levels;
+        afford = sim.cash + 1e-6 >= price;
+      }
+    }
+
+    const next = unlocked && !maxed ? nextMilestone(u.id, level) : null;
+    let since = 0;
+    for (const m of u.milestones) if (m.level <= level) since = Math.max(since, m.level);
+    const road = next ? (level - since) / (next.level - since) : 0;
+
+    const hot = this.input.over(x + 6, ry, w - 12, ROW_H);
+    const pulse = (this.pulses.get(u.id) ?? 0) / PULSE_TICKS;
+    const name = upgradeName(u.id);
+    const sub = unlocked ? upgradeBlurb(u.id) : unlockText(u.unlock);
+    if (hot) {
+      if (!unlocked) this.tip = t('shop.tip.locked', unlockText(u.unlock));
+      else if (maxed) this.tip = t('shop.tip.maxed', name, upgradeEffect(u.id, level));
+      else if (levels > 1) this.tip = t('shop.tip.bulk', levels, level, level + levels, upgradeEffect(u.id, level), upgradeEffect(u.id, level + levels));
+      else this.tip = t('shop.tip.next', upgradeEffect(u.id, level), upgradeEffect(u.id, level + 1));
+      if (next) this.tip += ' ' + t('shop.tip.milestone', next.level, extraName(next.extra), extraText(next.extra));
+    }
+    const blink = (s.ticks >> 4) % 2 === 0;
+    const lineW = w - 91;
+    this.push((c) => {
+      c.nine('ui_inset', x + 6, ry, w - 12, ROW_H, 4);
+      if (hot && unlocked) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.white, 0.04);
+      if (pulse > 0) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.gold, 0.35 * pulse);
+      c.nine('ui_slot', x + 10, ry + 5, 20, 20, 4);
+      c.sprite(`icon_${u.icon}`, x + 12, ry + 7, unlocked ? COLORS.white : RAMPS.ui[5], unlocked ? 1 : 0.7);
+      c.text(name, x + 35, ry + 5, { font: 'bold', color: unlocked ? COLORS.cream : COLORS.faint });
+      if (fresh) {
+        const label = t('shop.new');
+        const nw = c.textWidth(label, 'bold') + 6;
+        c.rect(x + w - 12 - nw, ry + 4, nw, 9, blink ? COLORS.gold : COLORS.amber);
+        c.text(label, x + w - 9 - nw, ry + 5, { font: 'bold', color: COLORS.ink });
+      } else if (unlocked) {
+        const lv = t('shop.level', level);
+        c.text(lv, x + w - 12, ry + 5, { align: 'right', color: level > 0 ? COLORS.gold : COLORS.faint });
+        if (levels > 1) c.text(t('shop.bulk.count', levels), x + w - 18 - c.textWidth(lv), ry + 5, { align: 'right', color: afford ? COLORS.good : COLORS.faint });
+      }
+      c.text(sub, x + 35, ry + 17, { color: unlocked ? COLORS.dim : COLORS.faint });
+      // the road to the next milestone: a track along the bottom of the row
+      if (next) {
+        c.rect(x + 35, ry + 26, lineW, 2, RAMPS.ui[3]);
+        c.rect(x + 35, ry + 26, Math.max(1, Math.round(lineW * road)), 2, COLORS.amber);
+      }
+    });
+    if (!unlocked) return;
+    if (maxed) {
+      this.button(`shop:${u.id}`, x + w - 52, ry + 14, 42, 13, t('shop.max'), 'off');
+      return;
+    }
+    const progress = Math.max(0, Math.min(1, sim.cash / price));
+    if (this.priceButton(`shop:${u.id}`, x + w - 52, ry + 14, 42, 13, formatCash(price), afford, progress)) {
+      s.buyQueue.push({ id: u.id, count: this.bulk });
+      s.seen.add(u.id);
+    }
+  }
+
+  /** The machines and helpers: what each is doing right now. */
+  private crewTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const left = x + 10;
+    const right = x + w - 10;
+    let row = y + 2;
+    const title = (text: string, side = ''): void => {
+      const ty = row;
+      this.push((c) => {
+        c.text(text, left, ty, { font: 'bold', color: COLORS.gold });
+        if (side) c.text(side, right, ty, { align: 'right', color: COLORS.dim });
+        c.rect(left, ty + 10, w - 20, 1, RAMPS.ui[5]);
+      });
+      row += 16;
+    };
+    const line = (label: string, value = '', strong = false, valueColor: Color = COLORS.dim): void => {
+      const ly = row;
+      this.push((c) => {
+        c.text(label, left, ly, { color: strong ? COLORS.cream : COLORS.dim });
+        if (value) c.text(value, right, ly, { align: 'right', color: valueColor });
+      });
+      row += 12;
+    };
+
+    const d = sim.drill;
+    const moles = sim.crew.moles;
+    if (!d.installed && moles.length === 0 && !sim.hasDynamite) {
+      const ty = row;
+      this.push((c) => c.wrap(t('crew.none'), w - 20).forEach((text, i) => c.text(text, left, ty + i * 11, { color: COLORS.faint })));
+      return;
+    }
+    if (d.installed) {
+      title(t('crew.rig'));
+      line(t('crew.rig.at', (d.row + 2) * METERS_PER_TILE), '', true);
+      line(t('crew.rig.speed', formatNumber(sim.drillDps), d.width));
+      let state: string;
+      let color: Color = COLORS.dim;
+      if (d.overdriving) {
+        state = t('crew.overdrive.on', Math.ceil(d.overdrive * TICK_DT));
+        color = COLORS.gold;
+      } else if (d.cooldown > 0) state = t('crew.overdrive.wait', Math.ceil(d.cooldown * TICK_DT));
+      else {
+        state = t('crew.overdrive.ready');
+        color = COLORS.good;
+      }
+      line(t('crew.overdrive'), state, false, color);
+      row += 8;
+    }
+    if (moles.length > 0) {
+      title(t('crew.moles'), t('crew.galleries', sim.crew.galleries));
+      for (const m of moles) line(moleName(m.index), this.moleState(m), true, m.act === MoleAct.Daze ? COLORS.amber : COLORS.dim);
+      row += 8;
+    }
+    if (sim.hasDynamite) {
+      const ex = sim.explosives;
+      const b = sim.blast;
+      title(t('crew.dynamite'));
+      const full = ex.charges >= b.maxCharges;
+      line(t('crew.charges', ex.charges, b.maxCharges), full ? t('crew.charge.full') : t('crew.charge.next', Math.ceil(b.chargeTime - ex.timer)), true);
+      if (ex.freeThrow) line(t('crew.free'), '', false);
+    }
+  }
+
+  private moleState(m: Mole): string {
+    if (m.act === MoleAct.Daze) return t('crew.mole.daze');
+    const job = m.job;
+    if (!job) return t('crew.mole.idle');
+    switch (job.kind) {
+      case 'gallery':
+        if (job.stage === 'plant') return t('crew.mole.plant');
+        if (job.stage === 'flee') return t('crew.mole.flee');
+        if (job.stage === 'wait') return t('crew.mole.wait');
+        return t('crew.mole.gallery', (job.row + 1) * METERS_PER_TILE);
+      case 'ore':
+        return t('crew.mole.ore');
+      case 'gather':
+        return t('crew.mole.gather');
+      case 'deliver':
+        return t('crew.mole.deliver', m.sackOre.length);
+    }
   }
 
   /** Records and statistics. (The full journal with achievements comes with the meta milestone.) */
@@ -470,6 +829,12 @@ export class Interface {
     line(t('journal.depth'), t('hud.meters', s.depth), true);
     line(t('journal.dug'), formatNumber(sim.world.tilesBroken));
     line(t('journal.earned'), formatCash(sim.earned + 1e-6));
+    row += 8;
+    title(t('journal.work'));
+    line(t('journal.crits'), formatNumber(st.crits));
+    line(t('journal.lucky'), formatNumber(st.lucky));
+    line(t('journal.blasts'), formatNumber(st.blasts));
+    line(t('journal.galleries'), formatNumber(st.galleries));
   }
 
   private displayTab(x: number, y: number, w: number): void {

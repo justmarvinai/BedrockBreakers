@@ -147,6 +147,75 @@ export function mountFxLab(root: HTMLElement): void {
   });
   button(gravity, 'New cave (rebuild)', () => window.location.reload());
 
+  // machines, abilities and the new hits: the real systems where there is one, the bare effect where not
+  const machines = section('Machines and abilities');
+  const own = (levels: Partial<Record<'drillPower' | 'headcount' | 'powder' | 'stockpile', number>>): void => {
+    Object.assign(game.sim.levels, levels);
+    game.sim.recompute();
+  };
+  button(machines, 'Crit', () => {
+    const [x, y] = at();
+    game.fx.crit(x, y, false);
+    game.audio.crit(false);
+    game.floaters.add('84!', x, y - 10, undefined, true);
+  });
+  button(machines, 'Double crit + hit-stop', () => {
+    const [x, y] = at();
+    game.fx.crit(x, y, true);
+    game.audio.crit(true);
+    game.floaters.add('1.2K!!', x, y - 10, undefined, true, true);
+    game.loop?.hitStop(0.06);
+  });
+  button(machines, 'Spark Strike', () => {
+    const [x, y] = at();
+    game.fx.sparkJump(x, y, x + 30, y - 18);
+    game.audio.splinter();
+  });
+  button(machines, 'Splinter', () => {
+    game.fx.splinter(...at(), Mat.Rock);
+    game.audio.splinter();
+  });
+  button(machines, 'Lucky find', () => {
+    const [x, y] = at();
+    game.fx.lucky(x, y);
+    game.audio.lucky();
+    game.floaters.add('x2 ore!', x, y - 12, undefined, true);
+  });
+  button(machines, 'Install the drill rig', () => own({ drillPower: Math.max(5, game.sim.levels.drillPower) }));
+  button(machines, 'Overdrive', () => {
+    own({ drillPower: Math.max(5, game.sim.levels.drillPower) });
+    game.sim.drill.cooldown = 0;
+    game.requestOverdrive();
+  });
+  button(machines, 'Hire two moles', () => own({ headcount: Math.min(8, game.sim.levels.headcount + 2) }));
+  button(machines, 'Dynamite at the pointer', () => {
+    own({ powder: Math.max(1, game.sim.levels.powder), stockpile: 4 });
+    const [x, y] = at();
+    const b = game.sim.blast;
+    game.sim.explosives.charges = b.maxCharges;
+    if (game.sim.explosives.throw(game.world, x, y, b.radius, b.damage)) {
+      game.audio.whoosh();
+      game.audio.hiss(1.2);
+    }
+  });
+  button(machines, 'Mole charge pops', () => {
+    game.fx.pop(...at());
+    game.audio.pop();
+  });
+  button(machines, 'Deep Magnet beam', () => {
+    const lift = game.sim.lift;
+    game.fx.magnetBeam(lift.centerX, lift.y - 10, ...at());
+    game.audio.zap();
+  });
+  button(machines, 'Milestone banner', () => {
+    game.floaters.showBanner('Spark Strike', 'Every hit throws a spark at a tile nearby.');
+    game.audio.milestone();
+  });
+  button(machines, 'Shop toast', () => {
+    game.ui.toast('New in the shop: Drill Power', 'drill');
+    game.audio.chime();
+  });
+
   const quality = section('Quality');
   for (const q of QUALITY_ORDER) button(quality, q, () => game.setQuality(q));
   button(quality, 'auto', () => game.setQuality('auto'));
