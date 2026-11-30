@@ -5,14 +5,15 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: planning is complete and all questions are answered
-(2026-11-30). No milestone starts until the owner says "go".**
+**Current state: milestone 1 is built and waiting for the owner's play-test
+and verdict on the look (the art gate). Milestone 2 does not start until the
+owner says so.**
 
 | # | Milestone | You get to judge | Status |
 | - | --- | --- | --- |
 | 0 | Prototype (old plan) | Basic digging, tooling | done, superseded |
-| 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | **next, waiting for go-ahead** |
-| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | |
+| 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | **built, awaiting your verdict (art gate)** |
+| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | next, after the gate |
 | 3 | **Cave-ins** | Is the twist fun? | |
 | 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | |
 | 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | |
@@ -49,51 +50,68 @@ its presentation is replaced. See `docs/DECISIONS.md`.
 ## Milestone 1 - Look (renderer and art-direction slice)
 
 Goal: one screen you would believe is a paid game, in a window of any size,
-with lighting and effects that stand out. This is the largest milestone: it
-contains the renderer everything else is drawn with.
+with lighting and effects that stand out. **Built 2026-11-30; awaiting the
+owner's verdict.** Boxes left open are listed honestly with where they go.
 
 Renderer (`docs/RENDERING.md`)
 
-- [ ] WebGL2 device layer: capabilities, fallbacks, context-loss recovery,
-      explanation page when WebGL2 is missing
-- [ ] Adaptive display: whole-number pixel scale from the window, fills the
-      window; tested at 720p, 1080p, 1440p, 4K, 21:9 and 16:10
-- [ ] 60 Hz simulation with interpolated rendering, smooth camera
-- [ ] Frame graph: albedo / normal / emissive / occluder targets, instanced
+- [x] WebGL2 device layer: capabilities, half-float fallback, context-loss
+      recovery (tested), explanation page when WebGL2 is missing
+- [x] Adaptive display: whole-number pixel scale from the window, fills the
+      window; tested at 720p, 768p, 1080p, 1440p, 4K, 21:9 and 16:10
+- [x] 60 Hz simulation with interpolated rendering, smooth camera
+- [x] Frame graph: albedo / normal / emissive+occluder targets, instanced
       sprite batch, terrain chunk pass
-- [ ] Lighting: daylight grid, point lights with soft shadows, normal
-      response, emissive bounce; smooth and banded styles switchable
-- [ ] HDR resolve, bloom, distortion, color grade, vignette, flash, shake
-- [ ] Particles: simulated chips and stateless GPU sparks / dust motes
-- [ ] Dust and smoke field (with the particle fallback for Low / Medium)
-- [ ] Quality tiers Low to Ultra with automatic selection
-- [ ] Debug overlay (targets, GPU timings), `/fx` effects lab
+- [x] Lighting: daylight grid, work light in dug-out space, point lights with
+      soft shadows, normal response, emissive bounce; smooth and banded styles
+- [x] HDR resolve, bloom, distortion (shock rings), color grade, vignette,
+      flash, chromatic split, shake
+- [x] Particles: simulated lit chips, stateless GPU sparks, embers and motes
+- [x] Dust and smoke field, with the particle fallback for Low / Medium
+- [x] Quality tiers Low to Ultra with automatic selection
+- [x] `/fx` effects lab; debug overlay (F3) and render-target viewer (F4)
+- [ ] GPU timings in the overlay (it shows frame time and draw counts; true
+      GPU timer queries move to the performance pass, milestone 9)
+- [ ] Light shafts down the open shaft (moved to milestone 5, with biome ambience)
 
 Art (`docs/ART_GUIDE.md`)
 
-- [ ] World at 16 px tiles, 24 wide; chunked terrain baking and upload
-- [ ] Color ramps and color scripts for Topsoil and Stone
-- [ ] Procedural materials with color, height and emissive: soil, rock,
-      their back walls, rubble
-- [ ] Autotile edges: crust, raised rims, occlusion, corners
-- [ ] Damage: 4 crack stages, hit squash, chips in the tile's colors
-- [ ] Surface: parallax sky, hills, grass, headframe as a set piece
-- [ ] Two bitmap fonts with lower case; outlined variants
-- [ ] UI kit: frames, buttons (4 states), tabs, bars, tooltip, first 12 icons
-- [ ] `/art` gallery with every channel and a movable test light; `npm run art:png`
+- [x] World at 16 px tiles, 24 wide; chunked terrain baking and upload,
+      partial re-bake around a broken tile
+- [x] Color ramps and color scripts for Topsoil and Stone
+- [x] Procedural materials with color and height: soil, rock, their back
+      walls, rubble (emissive channel is wired; first used by ore in milestone 2)
+- [x] Autotile edges: eroded outline, bevelled rims, contact shadows, corners
+- [x] Damage: 4 crack stages, chips in the tile's colors, sparks, light flash
+- [ ] Hit squash on the struck tile (replaced for now by the light flash and
+      sparks; revisit with ore in milestone 2)
+- [x] Surface: dithered sky, sun, clouds, three parallax hill layers, grass
+      and flowers, the headframe with its lamp, shaft casing
+- [x] Fonts with lower case: one hand-drawn face plus derived bold and
+      display faces, each with an outlined variant
+- [x] UI kit: panel, inset, tooltip, slot, buttons (idle, hover, pressed,
+      disabled, selected), tabs, bar; 13 icons
+- [x] `/art` gallery with every channel and a movable test light; `npm run art:png`
 
 Game
 
-- [ ] Layout system: left rail, shaft, right dock at every tested size
-- [ ] Digging carried over with its effects (light flash, sparks, chips,
-      dust, shake); lantern at the pointer; depth gauge on the rail
-- [ ] First sound effects (dig, break) with a mute key
-- [ ] Old Canvas 2D presentation, palette test and 8 px assets removed;
-      unit tests and smoke test updated (including "no GL errors")
+- [x] Layout system: left rail, shaft, right dock at every tested size
+- [x] Digging carried over with its effects; lantern at the pointer; depth
+      gauge on the rail
+- [x] First sound effects (dig, crumble, click, blast) with a mute key (M)
+- [x] Old Canvas 2D presentation, palette test and 8 px assets removed;
+      unit tests and smoke test rewritten (including "no WebGL errors")
 
-Deliverable: the game running in the new look, a set of screenshots at
-1080p, 1440p and ultrawide, and side-by-side shots for the two open style
-choices (smooth vs. banded light; pixel-grid vs. soft glow).
+Still temporary: the test keys `[` `]` `-` `=` (pick power and reach) stay
+until the shop exists; the Shop tab is a non-functional preview.
+
+Not measured: frame rates on real hardware. The development environment
+renders through a software GPU, so performance can only be judged on the
+owner's machine (F3 shows frame time).
+
+Deliverable: the game running in the new look, screenshots at several
+resolutions, and both open style choices switchable in the Display tab
+(smooth vs. banded light; pixel-grid vs. soft glow).
 **Gate: you approve the direction or redirect it.**
 
 ## Milestone 2 - Core loop

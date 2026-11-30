@@ -1,7 +1,8 @@
 # Questions for you (v3)
 
-**Status: everything asked so far is answered.** Nothing is waiting on you
-except the go-ahead to start milestone 1.
+**Status: milestone 1 is built. Three things are waiting on you:** your
+verdict on the look (the art gate) and the two style choices below. How to
+judge them is in `docs/PLAYTEST.md`.
 
 Working agreement:
 
@@ -16,7 +17,7 @@ Working agreement:
 | # | Topic | Decision | From |
 | - | --- | --- | --- |
 | Q1 | Unique twist | **Cave-ins.** Rock needs support from below; undermining it drops it. Validated at its own gate (milestone 3). | default accepted |
-| Q2 | Where the art comes from | **I produce it in code**, judged on the milestone 1 slice; nothing else is built until you approve the look. A PNG can replace any piece later. | default accepted |
+| Q2 | Where the art comes from | **I produce it in code**, judged on the milestone 1 slice; nothing else is built until you approve the look. Replacing pieces with an artist's PNGs later is planned for, not built yet. | default accepted |
 | Q3 | Shaft width | **24 tiles of 16 px**, always fully visible, no sideways panning. | default accepted |
 | Q4 | Renderer | **The strongest renderer that keeps true pixel art: a custom WebGL2 pipeline.** See below. | **your answer** |
 | Q5 | Animation | Animated machinery, moles, critters, liquids and effects. No player character; the pointer is the pick. | default accepted |
@@ -60,14 +61,37 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Decided later, with pictures (no answer needed now)
+## Waiting for you now (the art gate)
 
-Milestone 1 will show these side by side; you pick at the art gate.
+### G1. Is the look right?
 
-- **Light style:** smooth light, or light quantized into dithered bands
-  (more hand-pixelled). Default until then: smooth.
-- **Glow:** strictly on the pixel grid, or a "soft glow" at screen
-  resolution. Default until then: on the pixel grid, with soft glow as a setting.
+Open the game fullscreen at your resolution, dig a cave, try `/fx`.
+
+- **Approve:** I continue with milestone 2 on this look.
+- **Redirect:** tell me what is off (too dark, too busy, colors, terrain,
+  interface, effects) and I iterate before building anything else.
+
+### G2. Light style
+
+Switch it in the Display tab ("Light") or in `/fx`.
+
+- **Smooth (default):** soft gradients of light.
+- **Banded:** light in flat steps with a dithered seam, closer to
+  hand-drawn pixel art.
+
+### G3. Glow
+
+Display tab ("Glow") or `/fx`. The difference shows on the sun, the
+headframe lamp, sparks and blasts.
+
+- **Pixel grid (default):** glow stays on the art-pixel grid.
+- **Soft:** glow is smoothed at screen resolution.
+
+### G4. Performance on your machine
+
+I could not measure this: my environment has no GPU. Press F3 in the game
+and tell me your graphics card and the frame time at High quality (and at
+Ultra if you like). If Auto picked something lower than High, tell me that too.
 
 ---
 
@@ -84,13 +108,6 @@ Milestone 1 will show these side by side; you pick at the art gate.
   renderer; maintaining two renderers would cost more than it is worth, and
   the Steam build always has WebGL2.
 
-### N3. Size of milestone 1
+### N3. Size of milestone 1 (settled)
 
-It now contains the renderer, the art pipeline, lighting, effects, fonts, UI
-kit and the ported digging.
-
-- **Default:** keep it as one milestone, so the first thing you judge is a
-  complete, good-looking screen.
-- Alternative: split it. First an effects demo (a lit test cave and the
-  effects lab), then the art slice. You see something sooner, but the first
-  stop will not look like the game yet.
+Built as one milestone, as defaulted.

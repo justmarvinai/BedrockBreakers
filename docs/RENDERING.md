@@ -66,6 +66,11 @@ All world targets are internal resolution plus a small margin.
 | `bloom[0..4]` | RGBA16F | Downsample / upsample chain |
 | `ui` | RGBA8 | Interface, at art resolution, never post-processed with the world |
 
+Status after milestone 1: passes 1-7 and 9-12 exist. Pass 8 draws the dust
+field; light shafts are not built yet. The three G-buffer targets are
+`albedo`, `normal` (xy, plus a "receives light" flag in alpha) and
+`emissive` with the occluder mask in its alpha channel.
+
 | # | Pass | Writes | Notes |
 | - | --- | --- | --- |
 | 1 | Backdrop | albedo, normal | Sky and parallax at the surface; back wall with parallax below |
@@ -99,16 +104,24 @@ Terrain chunks are re-baked and re-uploaded only when a tile in them changes.
 
 ## 5. Lighting
 
-- **Ambient / daylight:** a light value per tile (flood from the surface
-  through open cells, fading with depth and with distance from open space),
-  uploaded as a tiny texture. Solid rock is dark inside and lit near its
-  faces. From the Crystal Caves down the daylight term is zero.
+- **Daylight:** a value per tile, flooding from the surface through open
+  cells (best straight down), fading with depth and soaking a tile or two
+  into rock. From the Crystal Caves down it is zero.
+- **Work light:** every dug-out cell carries a flat level of light, so the
+  mine you have opened is always readable. It soaks into the rock faces
+  around it and fades out toward the Crystal Caves, where darkness becomes
+  the biome's mechanic.
+- **Floor ambient:** unexplored rock is dim, not black, so what lies below
+  the dig front can be made out. This also fades toward the Crystal Caves.
+  (Lesson from the first build: a physically "correct" dark cave is too dark
+  to play.)
 - **Point lights:** lantern at the pointer, lift lamp, torches, crystals,
   lava surfaces, explosions, muzzle flashes of hits. Each has color, radius,
   height above the wall and flicker. Up to 32 on screen.
 - **Shadows:** the brightest lights (lantern, lift lamp, explosions; up to
   8-12) cast soft shadows by marching through the occluder mask. Rock faces
-  toward a light are lit; light dies a few pixels into solid rock.
+  toward a light are lit; light soaks about two tiles into solid rock, so the
+  lantern still shows the rock it is pointed at.
 - **Normal response:** light rakes across rock, bricks and metal as it moves.
   This is the single biggest step away from the flat prototype.
 - **Emissive bounce:** hundreds of tiny glowing pixels light their
@@ -192,11 +205,14 @@ and can be changed in settings. Low must still look good, not broken.
 
 ## 9. Tooling
 
-- `/art` gallery: every material and sprite with its channels (albedo,
-  normal, emissive), lit by a movable test light.
-- `/fx` lab: a button for every effect in the catalog, a quality switch, the
-  smooth / banded light toggle and a frame-time readout.
-- `npm run art:png`, `npm run shot`: headless renders with a fixed clock so
-  images are reproducible; used for review and for golden-image comparison.
-- A debug overlay shows each render target and GPU timings.
-- Shaders are separate `.glsl` files with hot reload in development.
+- `/art` gallery: every material and sprite with its channels (color,
+  normal, emissive, occluder), lit by a movable test light.
+- `/fx` lab: a button for every effect that exists, quality and style
+  switches and a frame-time readout.
+- `npm run art:png`, `npm run shot`: headless renders for review.
+- F3 overlay: fps, frame time, quality, draw calls. F4 cycles through the
+  render targets (albedo, normal, emissive, light, bloom).
+- Shaders live in `render/shaders.ts` as strings; Vite reloads the page when
+  they change.
+- Not built yet: GPU timer queries in the overlay, a fixed clock for
+  reproducible captures, golden-image comparison (milestone 9).

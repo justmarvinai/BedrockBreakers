@@ -117,10 +117,12 @@ shatters far, magma rock is heavy, ruins have arches that are natural pillars.
 
 ### Light
 
-Daylight pours into open space from the surface and fades with depth. Solid
-rock is only lit near open space, so the unexplored mass is dark. From the
-Crystal Caves on there is no daylight: the lantern (around the pointer), the
-lift lamp, ore, crystals and lava are the light sources.
+Daylight pours into open space from the surface and fades with depth. What
+you have dug stays lit by a soft work light, so your mine is always readable;
+solid rock is lit on its faces and dim inside, so the mass you have not
+reached sits in shadow. A lantern follows the pointer and casts shadows. From
+the Crystal Caves on there is no daylight and almost no work light: the
+lantern, the lift lamp, ore, crystals and lava are the light sources.
 
 ## 4. The core loop
 

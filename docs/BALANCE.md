@@ -103,7 +103,7 @@ average of sales. Depth does not advance offline.
    collapse numbers (the guard rails above), slab HP, prestige multipliers.
 4. Confirm with real play sessions; the simulator only finds the neighborhood.
 
-## In the prototype code today
+## In the code today
 
 `BASE_TILE_HP` 3, HP x10 per 100 m, rock x2.5, pick power 1, hold 6 hits/s,
 click cap 14/s, cost growth 1.15. These carry over into v2.

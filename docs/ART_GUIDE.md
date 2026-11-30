@@ -51,7 +51,8 @@ any time will sharpen the color scripts and the UI.
 ## 3. Color
 
 No fixed palette, but no free-for-all either. All colors come from
-`src/art/ramps.ts`:
+`src/art/ramps.ts` (authored sprites and UI frames may add a few literals of
+their own inside `src/art/`; a test keeps color literals out of every other folder):
 
 - **Ramps:** each material has a ramp of 5-7 shades from highlight to deep
   shadow. Ramps are *hue-shifted*: highlights lean warm (toward yellow),
@@ -83,7 +84,7 @@ than a picture: it provides **color (albedo), height (which becomes a normal
 map), emissive (what glows) and an occluder mask (what blocks light)**.
 There are three kinds of source:
 
-1. **Procedural materials** (`src/art/materials/`). Terrain is not drawn tile
+1. **Procedural materials** (`src/art/materials.ts`). Terrain is not drawn tile
    by tile. A material is a small recipe: layered noise sampled in *world*
    coordinates, quantized to the material's ramp with ordered dithering, plus
    feature stamps (pebbles, strata lines, roots, bones). Because the texture
@@ -91,21 +92,22 @@ There are three kinds of source:
    screens repeat. The same recipe outputs the height field (cracks are low,
    pebbles and crystal facets are high) and the emissive mask. Terrain is
    baked into cached chunks.
-2. **Autotile rules** (`src/art/autotile.ts`). For every solid tile the eight
+2. **Edge rules** (in the baker, `src/art/bake.ts`). For every solid tile the eight
    neighbors decide its edges: a weathered crust band along exposed faces, a
    raised rim in the height field (so the renderer's light catches it),
    ambient occlusion under overhangs, cut outer corners, filled inner
    corners, and occlusion painted onto the back wall next to rock. Edges are
    jittered by noise so they look broken, not ruled.
-3. **Authored sprites** (`src/art/sprites/`). Things with a designed shape
+3. **Authored sprites** (`src/art/sprites.ts`, `src/art/uikit.ts`). Things with a designed shape
    (lift cage, drill, moles, gems, chests, fossils, icons, UI frames) are
    string grids with their own palette map, plus helpers for outlining and
    frame animation. Height comes from an optional authored height grid or an
    automatic bevel of the silhouette; emissive from a marked palette entry.
 
-An optional fourth source exists so a human artist can take over any piece
-later: a PNG in `public/art/` with the same name replaces the generated
-sprite. Nothing in the game code changes when that happens.
+A fourth source is planned so a human artist can take over any piece later:
+a PNG in `public/art/` with the same name replacing the generated sprite,
+with no change to game code. It is not built yet (nothing needs it so far);
+the atlas builder is the single place it will hook into.
 
 ### Other building blocks
 
@@ -146,10 +148,13 @@ sprite. Nothing in the game code changes when that happens.
 
 - One pixel density with the world. Frames, buttons, tabs, bars and tooltips
   come from a small authored UI kit (nine-slices with real corners and trim).
-- **Fonts** (in code, with lower case): a body font with a 7 px cap height and
-  a bold display font of about 11 px for money, headings and banners. Both
-  have outlined variants for text over the world. Digits are tabular.
-- **Icons:** 16x16, one per upgrade line, blueprint, perk and tab.
+- **Fonts** (in code, with lower case): one hand-drawn face with a 7 px cap
+  height ("body"), and two faces derived from it so they always match:
+  "bold" (strokes thickened by a pixel) and "display" (doubled with corner
+  smoothing: 14 px capitals for the biome name, money and banners). Each has
+  an outlined variant for text over the world. Digits are tabular.
+- **Icons:** 16x16, one per upgrade line, blueprint, perk and tab. They are
+  built from drawing primitives plus an automatic outline (`art/uikit.ts`).
 - Every interactive element has idle, hover, pressed and disabled states, and
   a tooltip. Affordable things glow; new things carry a marker.
 - Motion: panels slide, numbers roll, buttons pop. Nothing snaps without a
@@ -189,8 +194,6 @@ so images are reproducible. Check, in order:
 6. Effects: each catalog entry in the `/fx` lab, at Low and at High quality.
 7. UI: every state, every font size, the smallest and largest layout.
 
-(`art:png` and `/art` replace the prototype's `sprites:png` and `/sprites`
-when milestone 1 lands.)
 
 ## 8. The art gate
 
@@ -206,7 +209,27 @@ If the look is still not where it should be after iteration, the fallback is
 the PNG override route with a human artist or a licensed asset pack (color,
 height and emissive images per piece), and the code keeps working unchanged.
 
-## 9. Lessons kept from the prototype
+## 9. Lessons from milestone 1
+
+- **Too dark is the default failure.** The first lit build was unplayable:
+  light only where daylight or the lantern reached. Dug-out space now carries
+  a work light and unexplored rock a dim ambient. Check every lighting change
+  at the surface, at 30 m and at 120 m.
+- **Cell noise with outlines reads as cobblestone.** Fine for rock, wrong for
+  soil. Soil keeps the cells in its height field (so light finds the clods)
+  but draws almost no borders.
+- **The back wall must not repeat the rock in front of it.** Same pattern,
+  darker, makes cavities look flat. Walls use a larger, calmer texture.
+- **A dither that covers everything is noise.** Banded light uses flat bands
+  with a narrow dithered seam, not dithering across the whole band.
+- **Symmetric generators draw figures.** Cracks radiating from a tile's
+  center looked like stick figures; fissures that cross the tile do not.
+- **Thickening a font closes its gaps.** `m`, `w`, `M`, `W`, `N` keep their
+  regular weight in the bold face.
+- **Describe what a row can hold.** A shop description ran under its price
+  button; row text has a hard width, and the copy has to respect it.
+
+## 10. Lessons kept from the prototype
 
 - Scattered single pixels of a contrasting color read as static. Use clumps
   and directional strokes.

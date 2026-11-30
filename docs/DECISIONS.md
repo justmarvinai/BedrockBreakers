@@ -3,6 +3,46 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Milestone 1 built: decisions made along the way
+
+The owner said "Start with Milestone 1". These are the choices that were not
+in the plan and should not be undone by accident.
+
+- **Explored space is always lit.** The first lit build followed the plan
+  literally (daylight plus lantern only) and was too dark to play. Dug-out
+  cells now carry a "work light", and unexplored rock a dim floor ambient, so
+  the mine is readable and what lies below the dig front can be made out.
+  Both fade out toward the Crystal Caves, keeping that biome's darkness
+  mechanic. Tuning lives in `game/lightGrid.ts` and `app/session.ts`.
+- **The lantern soaks about two tiles into rock** instead of being blocked at
+  the surface, because the player points it *at* the rock they dig.
+- **One hand-drawn font, three faces.** Bold and display are derived from the
+  body face in code. Less to maintain, and the faces cannot drift apart.
+- **Icons and frames are built from drawing primitives** with an automatic
+  outline, not typed as grids. World sprites with a designed silhouette
+  (cursor) are still grids.
+- **Only the visible columns of terrain are baked.** At 16:9 that is the
+  shaft plus the casing; ultrawide windows bake more. A wider window resets
+  the terrain cache once.
+- **Shaders are TypeScript strings** in `render/shaders.ts`, not `.glsl`
+  files. One file, no loader, and Vite reloads on change anyway.
+- **Automatic quality uses frame intervals,** not GPU timer queries: it steps
+  down when frames take over 22 ms and back up (to High at most) after a
+  sustained run under 12 ms. Ultra is never chosen automatically.
+- **Banded light is flat bands with a narrow dithered seam.** Dithering the
+  whole band looked like noise.
+- **The Shop tab is a labelled preview.** It shows the planned row design so
+  the interface can be judged at the art gate; nothing in it can be bought.
+- **Test keys stay** (`[` `]` `-` `=`) until the shop exists, so depth can be
+  reached while there are no upgrades.
+
+Left open on purpose (see ROADMAP.md): GPU timer queries, light shafts, hit
+squash, reproducible fixed-clock captures.
+
+Could not be done here: measuring frame rates. The development environment
+has no GPU; every performance statement in the docs is a target until the
+owner's machine confirms it.
+
 ## 2026-11-30 - Owner's answers to the v2 questions (plan v2.1)
 
 **Answers.** One explicit answer, everything else left to the recommended
@@ -116,7 +156,7 @@ more modest effect set.
 artist. The new pipeline (procedural materials, autotiling, lighting) is a
 large step up from the prototype, but whether it reaches "paid Steam game"
 is something only a rendered result can show. That is why milestone 1 is an
-art gate, and why PNG overrides exist as a fallback.
+art gate, and why PNG overrides are planned as a fallback.
 
 ## 2026-11-30 - Prototype decisions (milestone 0, now historical)
 

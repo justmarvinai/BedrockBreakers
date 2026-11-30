@@ -5,6 +5,67 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
+Nothing yet. Next: milestone 2 (ore, gems, the lift, selling, first
+upgrades, saving), after the owner's verdict on the look.
+
+## [0.2.0] - 2026-11-30 - Milestone 1: Look (renderer and art-direction slice)
+
+The presentation layer of the prototype is replaced completely.
+
+### Added
+
+- **Custom WebGL2 renderer** (no engine, no dependencies): G-buffer pass,
+  daylight grid, point lights with soft shadows and normal-mapped response,
+  emissive bounce, HDR resolve, bloom, distortion, color grade, vignette,
+  flash, chromatic split, whole-number upscale with a smooth camera.
+- **Resolution-adaptive display**: fills any window at a whole-number pixel
+  scale (1080p = 3x, 1440p = 4x, 4K = 6x); the layout adapts to 16:9, 16:10
+  and ultrawide.
+- **Procedural terrain**: soil, rock, back walls and rubble generated in world
+  space with color and height; eroded, outlined, bevelled edges and contact
+  shadows; baked in chunks with partial re-bakes.
+- **Lighting model**: daylight floods down open space, dug-out space carries a
+  work light, unexplored rock stays dim, a lantern follows the pointer.
+- **Effects**: lit rock chips that bounce, GPU sparks, embers and motes, a
+  fluid dust field, shock rings, shake, hit-stop; smooth or banded light and
+  pixel-grid or soft glow, switchable live.
+- **Surface scene**: dithered sky, sun, drifting clouds, three parallax hill
+  layers, grass and flowers, a headframe with a glowing lamp, shaft casing.
+- **Fonts and interface**: a hand-drawn pixel face with lower case plus bold
+  and display faces, outlined variants; a UI kit with 13 icons; rail with
+  depth gauge, HUD, dock with tabs, tooltips, software cursors.
+- **Display settings** (working): quality Low to Ultra or Auto, light style,
+  glow style, pixel size, screen shake, sound.
+- **Sound**: synthesised dig, crumble, click and blast; M mutes.
+- **Debug pages**: `/art` gallery (ramps, materials and sprites with their
+  channels, a movable test light) and `/fx` effects lab; F3 overlay, F4
+  render-target viewer.
+- Robustness: explanation page without WebGL2, half-float fallback,
+  recovery from a lost GPU context.
+- Tests: 37 unit tests (layout, display scale, light grid, fonts, atlas,
+  materials, baker determinism and partial re-bake equality) and a rewritten
+  real-input smoke test covering six window sizes and context loss.
+
+### Changed
+
+- The shaft is 24 tiles of 16 px and always fully visible.
+- Tile damage shows in four stages instead of three.
+- `npm run sprites:png` became `npm run art:png`; `/sprites` became `/art`.
+
+### Removed
+
+- Canvas 2D rendering, the Endesga 32 palette and its enforcement test, the
+  8 px sprite sheet, the 3x5 font, dithered darkness.
+
+### Not done in this milestone
+
+- GPU timer queries in the overlay, light shafts, hit squash on tiles,
+  reproducible fixed-clock screenshots. See ROADMAP.md.
+- Frame rates on real hardware are unmeasured: development renders through a
+  software GPU.
+
+## [Planning] - 2026-11-30
+
 ### Changed - plan v2 (2026-11-30), documentation only
 
 After the first play-test the direction changed from a small fixed-resolution
@@ -43,8 +104,6 @@ everything else on the recommended defaults.
 - New working rule: no coding without the owner's explicit go-ahead.
 - Updated: every document in the repository; `USER_QUESTIONS.md` now records
   the answers.
-
-Next: milestone 1 (renderer and look), on the owner's go-ahead.
 
 ## [0.1.0] - 2026-11-30 - Milestone 0: Prototype (called "milestone 1" in the old plan)
 

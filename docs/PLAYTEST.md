@@ -12,37 +12,74 @@ npm install
 npm run dev
 ```
 
-Open the address it prints (usually http://localhost:5173). The sprite sheet
-is at `/sprites`.
+Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 1 - Look (next, waiting for your go-ahead)
+## Milestone 1 - Look (built, waiting for your verdict)
 
-Not built yet. It will be drawn by the new GPU renderer (`docs/RENDERING.md`).
-What you will be asked to judge:
+This is the art gate: approve the direction, or tell me what is off, before
+anything else is built on it.
+
+### Pages
+
+| Address | What it is |
+| --- | --- |
+| `/` | The game |
+| `/fx` | Effects lab: a prepared cave with a button for every effect, quality and style switches |
+| `/art` | Art gallery: ramps, materials, sprites, fonts, each with its channels |
+
+Add `?q=low`, `?q=medium`, `?q=high` or `?q=ultra` to force a quality level,
+`?light=banded` or `?glow=soft` for the style options, `?seed=7` for a fixed world.
+
+### Controls
+
+| Input | Action |
+| --- | --- |
+| Click | One pick hit on the tile under the pointer |
+| Hold | 6 hits per second |
+| Mouse wheel (over the shaft) | Look up / down; returns after 3 s or on digging |
+| `]` / `[` | Double / halve pick power (temporary, until the shop exists) |
+| `=` / `-` | Grow / shrink pick reach by half a tile (temporary) |
+| M | Mute |
+| F3 | Overlay: fps, frame time, quality, draw counts |
+| F4 | Cycle render targets: final, albedo, normal, emissive, light, bloom |
+
+Tile HP still grows x10 per 100 m and there are no upgrades yet: press `]`
+about ten times and `=` three or four times to reach Stone (100 m) quickly.
+
+### What to judge
 
 1. **First impression at your real resolution.** Fullscreen at 1080p or
    1440p: does one screenshot look like a game you would pay for?
 2. **Any window size.** Resize freely, try an ultrawide or a small window:
    it should always fill the window with sharp pixels and a sensible layout.
-3. **Terrain.** Does rock read as rock rather than squares? Are cavities deep?
-4. **Light.** Daylight at the surface, darkness in unexplored rock, the
-   lantern around the pointer casting moving shadows and catching the
-   surface of the rock.
-5. **Effects.** Dig sparks, chips, dust and glow in the game, plus the `/fx`
-   lab where every effect has a button. Are they outstanding, and do they
-   still look like pixel art?
-6. **Two style choices,** shown side by side: smooth or banded light;
-   pixel-grid or soft glow.
-7. **Performance** on your machine at each quality setting (the game shows
-   frame time in the debug overlay).
+3. **Terrain.** Does soil read as soil and rock as rock, not as squares? Do
+   cavities look deep? Is the back wall clearly behind the rock?
+4. **Light.** Daylight at the surface, the dimmer work light in what you have
+   dug, dark unexplored rock, and the lantern at the pointer casting shadows
+   and catching the surface. Too dark anywhere? Too flat?
+5. **Effects.** Sparks, chips, dust and the light flash while digging, then
+   everything in `/fx`: blasts, shock rings, the dust field (High and Ultra).
+   Outstanding yet? Still pixel art?
+6. **Two style choices** (Display tab, or the `/fx` buttons):
+   - Light: **Smooth** or **Banded**
+   - Glow: **Pixel grid** or **Soft**
+7. **Performance.** F3 shows frame time. Try each quality level. I could not
+   measure this: my environment renders in software. Tell me your GPU and the
+   numbers you see, especially at High.
 8. **Dig feel** with the new feedback and sound.
-9. **Fonts and UI kit.** Readable, and in one style with the world?
-10. **The surface scene.** Sky, hills, headframe.
+9. **Fonts and interface.** Readable? In one style with the world? The Shop
+   tab is a preview of the design; the Display tab is fully working.
+10. **The surface scene.** Sky, hills, clouds, headframe.
 
-Your verdict on this milestone is a gate: approve the direction, or tell me
-what is off, before anything else is built on it.
+### Known limits
+
+- No ore, money, lift or shop yet (milestone 2); the Shop tab cannot buy.
+- Only Topsoil and Stone have art. Below 200 m everything still looks like Stone.
+- No cave-ins yet (milestone 3).
+- Nothing is saved: a reload starts a new world.
+- The headframe is a set piece; its bucket does not move yet.
 
 ---
 

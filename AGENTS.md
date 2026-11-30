@@ -28,18 +28,19 @@ environment checks outside the repository are fine; changes to `src/`,
 | make a design decision | `USER_QUESTIONS.md` (the owner's answers win over defaults) |
 | judge "is this done" | `docs/RELEASE_CHECKLIST.md` |
 
-## State of the code (important)
+## State of the code
 
-`src/` is still the **milestone 0 prototype**, written under the old rules:
-Canvas 2D, 320x180, 8 px tiles, Endesga 32 only, `src/sprites.ts`,
-`src/palette.ts`, `/sprites`, and a test that forbids colors outside that
-palette. Milestone 1 of the roadmap replaces the presentation layer in one
-go. Until then:
+Milestone 1 (the look) is built: the WebGL2 renderer, procedural terrain,
+lighting, effects, fonts, interface and debug pages described in the docs
+exist in `src/`. It is waiting for the owner's verdict (the art gate).
 
-- Do not patch the prototype's visuals to "half-follow" v2.
-- Do not delete the old palette test separately; it goes with the old art.
-- The logic modules (`world`, `digging`, `rng`, `balance`), the loop, input,
-  tests and scripts are kept and extended.
+- Gameplay so far is digging only. Ore, the lift, money and the shop are
+  milestone 2; cave-ins are milestone 3.
+- Temporary until the shop exists: test keys `[` `]` `-` `=` and the
+  non-functional Shop preview in `ui/interface.ts`.
+- `app/session.ts` currently orchestrates input, rules and drawing in one
+  place. Milestone 2 moves the rules behind `game/sim.ts` and an event bus.
+- Open boxes of milestone 1 are listed in `ROADMAP.md`.
 
 ## Non-negotiable rules (v2)
 
@@ -71,21 +72,21 @@ Tech
 Art
 
 - Art is defined in code and reviewed on a rendered gallery: procedural
-  materials, autotile rules, authored sprite grids. PNGs in `public/art/` may
-  override any piece.
+  materials, edge rules in the baker, authored sprites. (PNG overrides from
+  `public/art/` are planned, not built.)
 - Every piece provides four channels: color, height (becomes the normal
   map), emissive, occluder. **Do not paint directional light into color**;
   the renderer lights the scene. Emissive is a budget: loot, danger and
   interactive things glow, plain rock does not.
 - Colors come from `src/art/ramps.ts` (hue-shifted ramps, biome color
-  scripts) or a sprite's own palette map. No stray color literals elsewhere.
+  scripts) or from literals inside `src/art/`. A test fails if a color
+  literal appears in any other folder except `src/debug/`.
 - 16x16 tiles. Terrain comes from materials + autotiling, not one-off tiles.
 - Animation is allowed for machines, helpers, critters, liquids, effects.
   No player character (decided).
-- **After any art or effect change:** render the gallery (`npm run art:png`
-  from milestone 1; `npm run sprites:png` in the prototype) and the affected
-  `/fx` lab entries, look at them, fix what reads poorly, repeat. Also check
-  full-screen shots at 1080p and 1440p.
+- **After any art or effect change:** render the gallery (`npm run art:png`)
+  and game shots of the affected thing at 1920x1080 (`npm run shot`), look at
+  them, fix what reads poorly, repeat.
 - The bar is "would this pass as a paid game on Steam", not "does it work".
 
 Design
@@ -120,13 +121,19 @@ npm test               # vitest unit tests
 npm run build          # typecheck + production bundle in dist/
 npm run smoke          # real-input end-to-end test (headless Chromium)
 npm run verify         # tests + build + smoke test on the production bundle
-npm run sprites:png    # prototype: render /sprites to artifacts/sprites.png
-npm run shot -- --out artifacts/x.png --w 1920 --h 1080 --dig 150 --mouse 110,100
+npm run art:png        # render the /art gallery to artifacts/art.png
+npm run shot -- --out artifacts/x.png --w 1920 --h 1080 --route "/?q=high&seed=7" --dig 30 --tile 12,28
 ```
 
-`smoke`, `sprites:png` and `shot` use a globally installed Playwright
-(resolved through `NODE_PATH`). It is deliberately not a project dependency.
-Do not add it to `package.json`. The page exposes `window.__bb` for scripts.
+`smoke`, `art:png` and `shot` use a globally installed Playwright (resolved
+through `NODE_PATH`). It is deliberately not a project dependency. Do not add
+it to `package.json`. The page exposes `window.__bb` for scripts.
+
+`scripts/shot.cjs` options: `--route`, `--out`, `--full`, `--w`, `--h`,
+`--dpr`, `--eval "<js>"`, `--dig <rows>`, `--tile c,r`, `--mouse x,y`,
+`--wait <ms>`. Pages: `/` game, `/art` gallery, `/fx` effects lab. Query
+options: `?q=low|medium|high|ultra`, `?light=banded`, `?glow=soft`,
+`?scale=N`, `?seed=N`.
 
 Headless Chromium here renders WebGL2 through a software GPU without any
 flags (multiple render targets, half-float targets and float filtering were
@@ -168,3 +175,18 @@ for performance numbers.
 - Do not claim a time or a feel you have not measured or looked at.
 - WebGPU is only exposed on secure origins (https or localhost); a probe on a
   blank page reports it missing even when it is available.
+- Row 0 of every offscreen image is texture v = 0. Only passes that draw to
+  the canvas flip (`uFlipY`). Do not "fix" a pass by flipping it locally.
+- The world pass has no blending: a sprite replaces all three G-buffer
+  channels, including the occluder bit. Overlays on rock must use aux mode 2
+  (flat + occluder), or light will leak through them.
+- Too dark is the default failure of a lit cave. Dug-out space carries a
+  work light and unexplored rock a dim ambient on purpose; check any light
+  change at the surface, at 30 m and at 120 m.
+- Terrain materials: cell noise with visible outlines everywhere reads as
+  cobblestone. Soil gets its form from height, not from drawn cell borders.
+  The back wall must use a different texture scale from the rock in front.
+- A partial terrain re-bake must equal the same pixels of a full bake
+  (there is a test). Anything that looks at neighbors needs the 1 px border.
+- The headless software GPU takes 100+ ms per frame at High. Use `?q=low`
+  in tests, `?q=high` for review shots, and never read timings there.

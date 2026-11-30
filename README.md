@@ -9,15 +9,14 @@ Pixel art with GPU lighting and effects, built for desktop (Steam target),
 playable in the browser. TypeScript + Vite + a custom WebGL2 renderer, no
 engine and no runtime dependencies.
 
-**Status:** planning is complete and all design questions are answered. The
-code in this repository is still the first prototype (milestone 0, Canvas
-2D, 320x180); milestone 1 replaces its presentation with the new renderer
-and look, and starts when the owner gives the go-ahead.
-See [ROADMAP.md](ROADMAP.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+**Status:** milestone 1 of 11 is built: the WebGL2 renderer, procedural
+terrain, lighting, effects, fonts and interface. Gameplay is digging only so
+far; ore, the lift and the shop come next. Waiting for the owner's verdict
+on the look. See [ROADMAP.md](ROADMAP.md).
 
 ## Run it
 
-Needs Node 22.12 or newer.
+Needs Node 22.12 or newer and a browser with WebGL2.
 
 ```bash
 npm install
@@ -27,7 +26,8 @@ npm install
 npm run dev
 ```
 
-Then open the printed address. The sprite sheet is at `/sprites`.
+Then open the printed address. `/` is the game, `/fx` the effects lab,
+`/art` the art gallery.
 
 ## Commands
 
@@ -39,18 +39,19 @@ Then open the printed address. The sprite sheet is at `/sprites`.
 | `npm test` | Unit tests |
 | `npm run smoke` | End-to-end test with real mouse input (needs Playwright installed globally) |
 | `npm run verify` | Tests + build + smoke test on the production bundle |
-| `npm run sprites:png` | Render the sprite sheet to `artifacts/sprites.png` |
+| `npm run art:png` | Render the art gallery to `artifacts/art.png` |
 
-## Controls (prototype)
+## Controls (milestone 1)
 
-Click or hold to dig. Move the pointer to pan across the shaft. Mouse wheel
-looks up and down. Temporary dev keys: `[` `]` pick power, `-` `=` pick radius.
-Details and a play-test checklist: [docs/PLAYTEST.md](docs/PLAYTEST.md).
+Click or hold to dig. Mouse wheel looks up and down. M mutes, F3 shows frame
+time, F4 cycles render targets. Temporary test keys: `[` `]` pick power,
+`-` `=` reach. Graphics options are in the Display tab. Details and what to
+judge: [docs/PLAYTEST.md](docs/PLAYTEST.md).
 
 ## Deploy to Vercel
 
 Import this repository in Vercel. `vercel.json` already sets the Vite preset,
-the build command, the output folder and the `/sprites` route. The game is a
+the build command, the output folder and the `/art` and `/fx` routes. The game is a
 static site with no server code, so it fits the free Hobby plan.
 
 ## Documentation

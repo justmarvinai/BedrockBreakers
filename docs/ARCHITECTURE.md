@@ -6,104 +6,99 @@ which runs on Vercel's free tier today and inside an Electron window for
 Steam later. The rendering pipeline itself is specified in
 [RENDERING.md](RENDERING.md).
 
-v2 keeps the prototype's foundations and replaces its presentation layer.
+Milestone 1 replaced the prototype's presentation layer; its foundations
+(fixed-timestep loop, latched input, seeded world, digging rules, pure-logic
+tests, tooling) were kept.
 
-| Kept from the prototype | Rebuilt in milestone 1 |
-| --- | --- |
-| Fixed-timestep loop, latched input | Display: adaptive resolution instead of fixed 320x180 |
-| Seeded world, tile HP, exposure rule, digging logic | Tile size 16, shaft 24 wide, chunked terrain |
-| Pure-logic modules with unit tests | Rendering: WebGL2 frame graph instead of Canvas 2D |
-| Screenshot and smoke-test tooling | Art: materials, autotile, authored sprites, free color, normal and emissive channels |
-| Storage / platform separation, Vercel setup | Fonts, UI kit, layout system |
+## Folder map
 
-Until milestone 1 lands, the code in `src/` still follows the old rules
-(Canvas 2D, 320x180, and `tests/palette.test.ts` enforcing the old palette).
-Do not "fix" one side to match the other piecemeal; milestone 1 replaces
-them together. **No code is written until the owner gives the go-ahead.**
-
-## Target folder map
+What exists today:
 
 ```
 src/
   main.ts                 route switch: game, /art gallery, /fx lab
   config.ts               tile size, world size, layout metrics
+  style.css               page chrome and debug-page styles
+  app/
+    boot.ts               creates display, device, input, session, loop;
+                          WebGL2-missing page; GPU context recovery
+    session.ts            one running game: update() and render()
   engine/                 game-agnostic
-    display.ts            window -> pixel scale -> internal size
-    loop.ts               60 Hz simulation, interpolated render
-    input.ts              pointer, wheel, keys, bindings
+    display.ts            window -> pixel scale -> art-pixel view size
+    loop.ts               60 Hz simulation, interpolated render, hit-stop
+    input.ts              pointer, wheel, keys (latched per tick)
+    audio.ts              WebAudio synth voices
+    rng.ts                seeded hash, value noise, PRNG (world generation)
     gl/                   the only code that talks to WebGL2
-      device.ts           context, capabilities, extension fallbacks, context loss
-      shader.ts           compile, link, uniform cache, dev hot reload
-      target.ts           render targets (MRT, half-float with fallback)
-      texture.ts, atlas.ts  uploads, atlas pages with matching channel layouts
-      batch.ts            instanced sprite batch
-      quad.ts             fullscreen passes
-    tween.ts              easing and UI motion
-    audio.ts              WebAudio synth voices, mixer, ambience layers
-    rng.ts                seeded hash, noise, PRNG
+      device.ts           context, capabilities, context loss
+      shader.ts           compile, link, uniform cache
+      target.ts           textures and render targets
+      batch.ts            instanced quad batch
   render/                 the frame graph (see RENDERING.md)
-    frame.ts              pass order, targets, quality tiers
-    passes/               backdrop, terrain, sprites, lights, resolve,
-                          atmosphere, effects, bloom, final, ui
-    lights.ts             light list, shadow budget
-    particles.ts          CPU-simulated and stateless GPU particles
-    dust.ts               GPU dust / smoke field
-    shaders/*.glsl
-  art/                    everything visual, generated on the CPU, then uploaded
+    frame.ts              targets and pass order
+    shaders.ts            every GLSL program (TypeScript strings)
+    quality.ts            Low / Medium / High / Ultra
+    particles.ts          stateless GPU particles; CPU-simulated lit chips
+    dust.ts               GPU dust and smoke field
+  art/                    everything visual, generated on the CPU (no DOM)
     ramps.ts              all color ramps and biome color scripts
-    materials/            procedural terrain recipes (color + height + emissive)
-    autotile.ts           edge, corner and occlusion rules
-    bake.ts               chunk baking into albedo / normal / emissive / occluder
-    sprites/              authored sprites (grids + palette maps + height)
-    fonts/                body and display font glyphs
-    uikit.ts              frames, buttons, bars, icons
-    overrides.ts          optional PNG replacements from public/art/
+    noise.ts              hash, value noise, fbm, cellular noise, dither
+    materials.ts          procedural terrain recipes (color + height + emissive)
+    bake.ts               tiles -> pixels: edges, outlines, bevels, contact shadows
+    pix.ts                small CPU image with color / height / emissive
+    atlas.ts              packing and normal-map derivation
+    sprites.ts            sky, hills, clouds, headframe, cursors, cracks
+    font.ts               the hand-drawn face and its derived faces
+    uikit.ts              frames and icons
   game/                   rules and state (no DOM, no GPU, no audio)
     balance.ts            every tuning number
-    world.ts, worldgen.ts, tiles.ts, biomes.ts
-    digging.ts            pick hits
-    support.ts            which rock is supported (the cave-in solver)
-    collapse.ts           falling, shattering, rubble, impact, chains
-    seismo.ts             magnitude, seismograph, quake state
-    ores.ts, loot.ts      drops, rarity
-    lift.ts, drills.ts, moles.ts, dynamite.ts, abilities.ts
-    economy.ts, shop.ts, workshop.ts, perks.ts
-    slabs.ts, heat.ts, lightSources.ts
-    museum.ts, achievements.ts, contracts.ts, events.ts
-    prestige.ts, tree.ts, offline.ts
-    state.ts, save.ts     serialisable state, versioned saves
-    bus.ts                typed event list (tileBroken, caveIn, sale, ...)
-    sim.ts                step(state, input) with no rendering: used by
-                          the game, the tests and the balance simulator
-  view/                   turns state and events into draw data
-    camera.ts, terrainView.ts, entityView.ts, fx.ts, juice.ts
+    tiles.ts, biomes.ts, worldgen.ts, world.ts
+    digging.ts            which tiles a pick hit damages
+    lightGrid.ts          daylight and work light per tile
+  view/                   turns state into draw data
+    assets.ts             builds the atlas and uploads it
+    terrain.ts            chunk textures, background baking, partial re-bakes
+    backdrop.ts           sky and parallax
+    camera.ts             follow + free look, interpolated
+    fx.ts                 the effect director (catalog entries live here)
   ui/
-    layout.ts             anchors and docks for any internal size
-    hud.ts, dock.ts, tabs/*, tooltip.ts, toasts.ts, menus/*
-    strings.ts            every player-facing text
-  platform/
-    storage.ts            key-value saves (localStorage; file store later)
-    host.ts               fullscreen, quit, achievements hooks (no-ops on web)
+    layout.ts             rail / shaft / dock for any view size
+    canvas.ts             sprites, nine-slices, rectangles, text
+    interface.ts          rail, HUD, dock, tooltips (immediate mode)
   debug/
     gallery.ts            the /art page
     fxlab.ts              the /fx page
-    overlay.ts            render-target viewer, GPU timings
-scripts/                  shot.cjs, smoke.cjs, sim.ts (balance)
-tests/
+scripts/                  shot.cjs, smoke.cjs
+tests/                    world.test.ts, art.test.ts
 ```
+
+Planned additions, by milestone (create them when the milestone starts):
+
+| Milestone | New modules |
+| --- | --- |
+| 2 | `game/sim.ts`, `game/bus.ts`, `game/ores.ts`, `game/lift.ts`, `game/economy.ts`, `game/shop.ts`, `game/format.ts`, `game/state.ts`, `game/save.ts`, `platform/storage.ts`, `view/entities.ts`, `ui/strings.ts` |
+| 3 | `game/support.ts`, `game/collapse.ts`, `game/seismo.ts` |
+| 4 | `game/drills.ts`, `game/moles.ts`, `game/dynamite.ts`, `game/abilities.ts`, `ui/tabs/*` |
+| 5-6 | `game/slabs.ts`, `game/workshop.ts`, `game/heat.ts`, `game/lightSources.ts`, `art/materials/*` per biome |
+| 7 | `game/perks.ts`, `game/museum.ts`, `game/achievements.ts`, `game/contracts.ts`, `game/events.ts` |
+| 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` |
+| 10 | `ui/menus/*`, `platform/host.ts` |
+| 11 | `scripts/sim.ts` |
 
 ## Rules of the codebase
 
-1. `engine/` imports nothing from `game/`, `render/`, `view/`, `ui/` or `art/`.
+1. `engine/` imports nothing from `game/`, `render/`, `view/`, `ui/`, `art/`
+   or `app/`.
 2. **Only `engine/gl/` calls WebGL.** `render/` composes passes out of it.
    This is the seam where another backend (WebGPU) could be added.
-3. `game/` never touches the DOM, GPU, audio or wall clock. It is driven by
-   `sim.step()` and talks to the outside through `bus` events. This is what
+3. `game/` never touches the DOM, GPU, audio or wall clock. From milestone 2
+   it is driven by `sim.step()` and talks to the outside through `bus`
+   events (today `app/session.ts` calls the rules directly). This is what
    makes unit tests, the smoke test and the balance simulator possible.
 4. `view/` and `ui/` read state and events; they never change game state
    except by sending commands (buy, dig, use ability).
-5. `art/` produces plain pixel buffers on the CPU. It knows nothing about the
-   GPU; `render/` uploads what it produces.
+5. `art/` produces plain pixel buffers on the CPU with no DOM, so it is unit
+   tested. It knows nothing about the GPU; `view/` uploads what it produces.
 6. Colors live in `art/ramps.ts` and sprite palette maps; tuning numbers in
    `game/balance.ts`; layout metrics in `config.ts` and `ui/layout.ts`.
 7. Every content item (upgrade, perk, blueprint, node, piece) is data with a
@@ -151,17 +146,21 @@ quality tiers and the effect catalog: [RENDERING.md](RENDERING.md).
 
 ### Terrain chunks
 
-The world is baked in chunks of 16x8 tiles. A tile breaking marks its chunk
-and the neighbors it borders as dirty; dirty chunks are re-baked and
-re-uploaded a few per frame at most. Cracks and hit flashes are sprites, so
-hitting a tile never re-bakes anything. An LRU keeps only chunks near the
-camera on the GPU.
+The world is baked in chunks of 8 tile rows spanning the visible columns.
+Chunks on screen are baked at once; the ones below the view one strip per
+frame, so scrolling never waits. A broken tile re-bakes only the 3x3 tiles
+around it (about 1 ms). Cracks are sprites, so hitting a tile never re-bakes
+anything. Chunks that have been off screen for a while are dropped. A
+partial re-bake is guaranteed (by a unit test) to produce exactly the pixels
+of a full bake.
 
 ### Light data from the game
 
-`game/lightSources.ts` owns which light sources exist (as plain data);
-`view/` turns them into the renderer's light list. The per-tile daylight grid
-is recomputed on the CPU when tiles change and uploaded as a tiny texture.
+`game/lightGrid.ts` computes two values per tile when tiles change (about
+0.2 ms): daylight flooding down from the sky, and a work light in every
+dug-out cell. It is uploaded as a tiny two-channel texture. Point lights
+(lantern, headframe lamp, hit flashes) are assembled in `app/session.ts` and
+`view/fx.ts`; from milestone 5 `game/lightSources.ts` owns the list.
 
 ## The cave-in solver
 
@@ -220,9 +219,7 @@ correctness and screenshots.
 | `npm run smoke` | Real mouse and keyboard in headless Chromium, several window sizes, no GL errors |
 | `npm run verify` | tests + build + smoke test on the production bundle |
 | `npm run art:png` | Renders the `/art` gallery for review |
-| `npm run shot -- ...` | Screenshot of any game state at any resolution, with a fixed clock |
-| `npm run sim` | Headless balance run with a scripted player (from the balance milestone) |
+| `npm run shot -- ...` | Screenshot of any game state at any resolution |
+| `npm run sim` | Headless balance run with a scripted player (arrives with the balance milestone) |
 
-(`art:png`, `sim` and the `/fx` lab arrive with their milestones; today the
-prototype has `sprites:png`.) The page exposes `window.__bb` for these
-scripts and the console.
+The page exposes `window.__bb` for these scripts and the console.
