@@ -5,9 +5,28 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 2 (ore drops, particle physics, elevator, money).
+### Changed - plan v2 (2026-11-30), documentation only
 
-## [0.1.0] - 2026-11-30 - Milestone 1: Foundation
+After the first play-test the direction changed from a small fixed-resolution
+retro game to a release-quality desktop game. No game code changed yet; the
+plan, rules and questions did.
+
+- New identity: cave-ins. Rock needs support; undermining it drops it.
+- Presentation: resolution-adaptive (about 640x360 art pixels at 16:9, whole-
+  number scaling, fills the window), 16 px tiles, 24-tile shaft, real lighting
+  and glow, animated machinery, two fonts with lower case, a designed UI kit.
+- Art: the fixed Endesga 32 palette is dropped in favor of curated color
+  ramps per biome; terrain becomes procedural materials with autotiling.
+- Scope: 45 shop lines, 24 blueprints, 36 perks, a 45-node prestige tree,
+  9 museum sets, 60 achievements, 7 bosses, an ending and a post-game.
+- Roadmap: 11 milestones with two approval gates (the look, the twist).
+- New docs: `docs/CONTENT.md`, `docs/DECISIONS.md`, `docs/RELEASE_CHECKLIST.md`.
+- Rewritten: `docs/GDD.md`, `docs/ART_GUIDE.md`, `docs/ARCHITECTURE.md`,
+  `docs/BALANCE.md`, `ROADMAP.md`, `USER_QUESTIONS.md`, `AGENTS.md`.
+
+Next: milestone 1 (the look).
+
+## [0.1.0] - 2026-11-30 - Milestone 0: Prototype (called "milestone 1" in the old plan)
 
 ### Added
 

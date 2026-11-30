@@ -1,131 +1,166 @@
-# Roadmap
+# Roadmap (v2)
 
-Seven milestones. **Work stops after each one for a play-test.** Nothing from
-a later milestone is started early, apart from data structures that would be
-expensive to change later.
+The goal changed after the first play-test: from a small retro web game to a
+release-quality desktop game for Steam with a unique mechanic, a modern look
+and many hours of content. That is a larger project, so it is now eleven
+milestones. **Work still stops after each one for a play-test.**
 
-Status: `[x]` done, `[~]` in progress, `[ ]` not started.
+| # | Milestone | You get to judge | Status |
+| - | --- | --- | --- |
+| 0 | Prototype (old plan) | Basic digging, tooling | done, superseded |
+| 1 | **Look:** art-direction slice | Does it look like a real game? | **next** |
+| 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | |
+| 3 | **Cave-ins** | Is the twist fun? | |
+| 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | |
+| 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | |
+| 6 | Biomes II | Magma, Ancient Ruins, Core | |
+| 7 | Meta | Levels and perks, museum, contracts, achievements, events | |
+| 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | |
+| 9 | Juice and audio | Final effects pass, sound, ambience | |
+| 10 | Game shell | Title, save slots, settings, tutorial, accessibility | |
+| 11 | Balance and content tuning | The 2-hour first run, the 45-minute rerun | |
 
-| # | Milestone | Status |
-| - | --- | --- |
-| 1 | Foundation: palette, sprites, `/sprites`, tile world, camera, digging, depth meter | **done, awaiting play-test** |
-| 2 | Ore drops, particle physics, elevator, money, selling | next |
-| 3 | Upgrade panel, drills, moles, dynamite, number formatting, save/load | |
-| 4 | All 7 biomes with their mechanics and slab bosses | |
-| 5 | Juice pass | |
-| 6 | Museum, prestige and skill tree, offline progress | |
-| 7 | Balancing pass | |
+Two gates decide whether the plan holds:
 
-How a milestone is closed:
+- **After milestone 1:** the look. Nothing else is built until you approve it.
+- **After milestone 3:** the twist. If cave-ins are not fun in the hand, we
+  change the mechanic before building 45 upgrades around it.
 
-1. Every box in its list is ticked.
-2. `npm run verify` passes (unit tests, production build, real-input smoke test).
-3. `npm run sprites:png` was reviewed after the last art change.
-4. `CHANGELOG.md`, this file and `docs/PLAYTEST.md` are updated.
-5. Committed and pushed. Then stop and wait for feedback.
+Juice is not left to milestone 9. Every milestone ships its features with
+their effects and sounds; milestone 9 is the consistency and excess pass.
+
+How a milestone is closed: every box ticked, `npm run verify` passes, the art
+gallery was rendered and reviewed after the last art change, docs match the
+code (`CHANGELOG.md`, this file, `docs/PLAYTEST.md`), committed and pushed.
+Then stop.
 
 ---
 
-## Milestone 1 - Foundation
+## Milestone 0 - Prototype (done)
 
-- [x] Vite + TypeScript project, strict mode, no runtime dependencies
-- [x] `palette.ts`: Endesga 32 as hex constants, named indices
-- [x] Sprite system: string grids in `sprites.ts`, rasterised and cached
-- [x] Bitmap font defined in code, with outline / shadow / scale options
-- [x] 320x180 buffer, integer scaling in device pixels, nearest-neighbor
-- [x] Fixed-timestep loop (60 Hz), latched input
-- [x] `/sprites` debug page: every sprite at 4x, tiled patches, overlays on
-      backgrounds, scenes drawn by the real renderer, font, UI, palette ramps
-- [x] `npm run sprites:png` and `npm run shot` render to PNG for review
-- [x] Tile world: 32 x 700, seeded generation, Topsoil and Stone art
-- [x] 3-4 hashed variants per tile type, shared 3-stage cracks, edge outlines
-- [x] Click / hold to dig, exposure rule, radius with falloff
-- [x] Camera: follows the dig front, pans sideways, wheel free look
-- [x] Depth meter with biome segments and slab gaps
-- [x] Darkness as a palette-ramp dither below the dig front
-- [x] Panel frame, stats, a button with hover and pressed states
-- [x] Unit tests, smoke test, Vercel config
-- [x] Planning docs, `USER_QUESTIONS.md`
+320x180, Endesga 32, 8 px tiles: palette, sprite system, `/sprites`, tile
+world, camera, click-to-break, depth meter. Play-tested and judged too simple
+and too dated. Its engine foundations, logic, tests and tooling carry over;
+its presentation is replaced. See `docs/DECISIONS.md`.
 
-Temporary in M1 (removed in M3): the `[` `]` `-` `=` dev keys and the
-NEW WORLD button. Biomes 3-7 borrow Stone art until M4.
+## Milestone 1 - Look (art-direction slice)
 
-## Milestone 2 - Ore, particles, elevator, money
+Goal: one screen you would believe is a paid game, in a window of any size.
 
-- [ ] Ore tiles (2 per biome; Topsoil and Stone art now), vein generation
-- [ ] Event list: systems react to "tile hit / tile broken" instead of being called directly
-- [ ] Gem particles: gravity, bounce on tiles, settle, sparkle
-- [ ] Debris particles in the broken tile's own colors (basic version; polish in M5)
-- [ ] Headframe on the surface, center shaft, bucket sprite with squash frames
-- [ ] Bucket descends through the dug center columns, lamp at the bottom
-- [ ] Magnet: gems inside the radius fly to the bucket; pointer sweep collects the rest
-- [ ] Bucket trip: full or idle -> up -> sell -> down; off-screen indicator
-- [ ] Money counter in the HUD, "+$12" popup on sale
-- [ ] Particle cap and auto-collect for anything left far above the screen
-- [ ] Tests: ore generation, particle settle, elevator state machine, selling
-- [ ] `/sprites` updated and reviewed
+- [ ] Adaptive display: whole-number pixel scale from the window, fills the
+      window, tested at 720p, 1080p, 1440p, 4K, 21:9 and 16:10
+- [ ] 60 Hz simulation with interpolated rendering, smooth camera
+- [ ] World at 16 px tiles, 24 wide; chunked terrain cache
+- [ ] Color ramps and color scripts for Topsoil and Stone
+- [ ] Procedural materials: soil, rock, their back walls, rubble
+- [ ] Autotile edges: lit crust, shadow lips, corners, back-wall occlusion
+- [ ] Damage: 4 crack stages, hit squash, chips in the tile's colors
+- [ ] Lighting: daylight flood, dark unexplored rock, lantern at the pointer
+- [ ] Glow layer and first particles (dust, chips, sparks)
+- [ ] Surface: parallax sky, hills, grass, headframe as a set piece
+- [ ] Two bitmap fonts with lower case; outlined variants
+- [ ] UI kit: frames, buttons (4 states), tabs, bars, tooltip, icons (first 12)
+- [ ] Layout system: left rail, shaft, right dock at every tested size
+- [ ] Digging carried over with the new feedback; depth gauge on the rail
+- [ ] `/art` gallery page and `npm run art:png`; screenshots at each size
+- [ ] First sound effects (dig, break) with a mute key
+- [ ] Old palette test and 8 px assets removed; tests and smoke test updated
 
-## Milestone 3 - Upgrades, automation, save
+Deliverable: the game running in the new look, plus a set of screenshots at
+1080p, 1440p and ultrawide. **Gate: you approve the direction or redirect it.**
 
-- [ ] `format.ts`: 1.2K, 3.4M, ... 1.0e15, with tests
-- [ ] Panel tabs: Upgrades / Museum / Prestige (last two locked placeholders)
-- [ ] Scrollable upgrade list: icon, name, level, cost, hover and pressed states, hold to buy, x1 / x10 / MAX
-- [ ] Upgrades: pick power, click radius, elevator speed, capacity, magnet, ore value per biome, lantern (locked)
-- [ ] Drills under the bucket (auto DPS down the shaft)
-- [ ] Moles: 6x5 sprites, 2-frame wiggle, tunnel sideways
-- [ ] Dynamite: charge bar, throw, fuse, area damage
-- [ ] Upgrade unlock conditions and "new" markers
-- [ ] `state.ts` + `save.ts`: versioned save, autosave every 10 s and on hide, load on boot
-- [ ] `platform/storage.ts` abstraction
-- [ ] Remove dev keys; add a `?debug` overlay instead
-- [ ] Tests: cost curve, purchase, save round-trip, migration
+## Milestone 2 - Core loop
 
-## Milestone 4 - Biomes and slabs
+- [ ] Ores for Topsoil and Stone (authored clusters, sparkle, glow), veins
+- [ ] Event bus; `sim.step()` separated from rendering
+- [ ] Gem entities: bounce, settle, trails, pickup sound that rises in pitch
+- [ ] Lift: headframe, cage in the center shaft, lamp, squash, off-screen arrow
+- [ ] Magnet and pointer sweep; trips; selling with popups and a coin fountain
+- [ ] Money HUD with roll-up; number formatting with tests
+- [ ] First shop tab with 8 lines (pick, reach, lift); tooltips
+- [ ] Save / load (one slot for now), autosave, versioning
+- [ ] Depth flags every 25 m
 
-- [ ] Art for Fossil Beds, Crystal Caves, Magma, Ancient Ruins, Core: tiles, back walls, ores
-- [ ] Slab tiles, shared HP pool, boss bar, payout, biome unlock
-- [ ] Topsoil caches, Stone geodes
-- [ ] Fossils and relics as collectible drops (stored for the M6 museum)
-- [ ] Crystal Caves: ambient darkness, lantern light, glowing crystals, lantern upgrade
-- [ ] Magma: heat meter, lava pockets, overheat
-- [ ] Ruins: rune stone chain reactions
-- [ ] Core: regrowth
-- [ ] Depth meter: slab state, hover labels
-- [ ] Tests per mechanic
+## Milestone 3 - Cave-ins (the twist)
 
-## Milestone 5 - Juice
+- [ ] `support.ts`: supported / unsupported, "what falls if" queries, tests
+- [ ] `collapse.ts`: tremble, fall, shatter-or-rubble, impact, chains, tests
+- [ ] Rubble material with pouring; lift column stays clear
+- [ ] Hover preview of what will fall; stress view (Shift)
+- [ ] Cave-in presentation: dust curtain, shake by magnitude, rumble, slow-in
+- [ ] Magnitude readout, seismograph on the rail, Quake state
+- [ ] Gravity shop lines (6); cave-in records in the journal
+- [ ] World generation that invites it: soft seams, overhang-friendly veins
+- [ ] Four-step tutorial prompt for the first pillar
+- [ ] Smoke test covers a scripted cave-in
 
-- [ ] Screen shake scaled to impact (world view only, whole pixels)
-- [ ] Hit-stop on slab breaks
-- [ ] Debris polish: counts, spin, lifetime by tile hardness
-- [ ] Floating number popups with stacking and color by size
-- [ ] Bucket squash and stretch, rope sway
-- [ ] Biome transition banner
-- [ ] Slab break sequence: flash, fanfare, payout count-up
-- [ ] Depth meter animation, money counter roll-up
-- [ ] Synthesized sound effects and mute (if Q18 = yes)
-- [ ] Reduced-motion setting
-- [ ] Better area-of-effect preview for large click radii
+**Gate: is this fun? Adjust or replace before going wider.**
 
-## Milestone 6 - Museum, prestige, offline
+## Milestone 4 - Shop and machines
 
-- [ ] Museum tab: set pages, piece sprites, completion bonuses
-- [ ] Tectonic Shift: confirmation, reset, Core Shards
-- [ ] Skill tree UI and effects
-- [ ] Offline progress with "welcome back" panel, 8 h cap
-- [ ] Settings: mute, reduced motion, export / import save, hard reset
-- [ ] Statistics page
-- [ ] Tests: prestige reset keeps the right things, offline math, save migration
+- [ ] Dock with tabs; full shop UI: categories, milestones, bulk buy, "new" marks
+- [ ] All 45 shop lines wired, with milestone extras
+- [ ] Drills (animated rig under the lift), Overdrive
+- [ ] Moles: animated helpers, galleries, later carrying and sniffing
+- [ ] Dynamite: charge, throw, fuse, blast; ability bar with hotkeys and cooldowns
+- [ ] Machines cut blocks loose: automatic cave-ins
+- [ ] Crits, splinters, luck
 
-## Milestone 7 - Balance
+## Milestone 5 - Biomes I and slabs
 
-- [ ] `scripts/sim.ts` headless simulator with a scripted player
-- [ ] Tune to: Core in 2-3 h on the first run, about 45 min after the first prestige
-- [ ] No dead zones: something affordable at least every minute
-- [ ] Final numbers written back to `docs/BALANCE.md`
-- [ ] Performance check: 60 fps with the particle cap reached
+- [ ] Slab system: pooled HP, boss bar, per-slab rule, break sequence, payout
+- [ ] Plate Cores and the Workshop tab; pick tiers with new cursors and effects
+- [ ] Topsoil caches and Stone geodes; chest and geode rarities
+- [ ] Fossil Beds: art, shale behavior, fossils as collectibles
+- [ ] Crystal Caves: art, no daylight, glowing crystals, lantern line, Mirror Plate
+- [ ] Biome banner, color grade and ambience per biome
 
-## After milestone 7 (not planned in detail)
+## Milestone 6 - Biomes II
 
-- Electron wrapper and Steam build (see ARCHITECTURE.md, "Electron readiness")
-- Achievements, a title screen, more museum sets, post-Core content
+- [ ] Magma: art, heat meter, lava pockets, Basalt Cap, coolant
+- [ ] Ancient Ruins: art, built structures and arches, rune stones, relics
+- [ ] Core: art, regrowing rock, The Bedrock in phases
+- [ ] Remaining Workshop blueprints (scanner, mortar, pillar charges, hammer...)
+
+## Milestone 7 - Meta
+
+- [ ] XP, levels, perk choice screen (36 perks, rarities)
+- [ ] Museum tab and the surface museum building; 9 sets, 40 pieces
+- [ ] Contracts (3 slots), achievements (60) with trophies and toasts
+- [ ] Random events: Golden Vein, Tremor, Lost Cart, Gem Rain
+- [ ] Journal: statistics and records
+
+## Milestone 8 - Tectonic Shift
+
+- [ ] Shift flow: preview of shards, confirmation, world reset, new seed
+- [ ] Tectonic Tree UI (45 nodes, 4 keystones); Shift cards (12)
+- [ ] Offline progress with a welcome-back panel
+- [ ] The Heart, credits, the Abyss
+
+## Milestone 9 - Juice and audio
+
+- [ ] Effects pass over every event in the reward table (GDD section 7)
+- [ ] Full sound set, mixing, ambience and music layers per biome
+- [ ] Hit-stop, zoom punches, screen flash, trails, number styles by size
+- [ ] Performance pass at 1440p and 4K with caps reached
+
+## Milestone 10 - Game shell
+
+- [ ] Title screen, three save slots, export / import, pause menu
+- [ ] Settings: pixel scale, UI scale, volumes, shake and flash sliders,
+      notation, key bindings
+- [ ] Tooltip pass, onboarding pass, color-blind check of ores and rarities
+- [ ] String table complete; `platform/host.ts` hooks in place
+- [ ] `docs/RELEASE_CHECKLIST.md` walked through
+
+## Milestone 11 - Balance and content tuning
+
+- [ ] `npm run sim` with a scripted player; reports per run type
+- [ ] Hit the targets in `docs/BALANCE.md`
+- [ ] No dead minutes; no dominant strategy; cave-in guard rails hold
+- [ ] Final numbers written back to the docs
+
+## After that (not planned in detail)
+
+Electron wrapper, Steamworks (achievements, cloud saves), store page assets,
+trailer capture, localization, controller and Steam Deck verification.

@@ -1,99 +1,112 @@
 # BEDROCK Breakers - instructions for coding agents
 
-A pixel-art incremental digging game: side-view cross-section of a mine shaft.
-TypeScript + Vite + plain Canvas 2D. Static site (Vercel free tier now, an
-Electron wrapper for Steam later).
+A pixel-art incremental digging game for desktop (Steam target): a mine shaft
+in cross-section where **rock needs support** and undermining it causes
+cave-ins. TypeScript + Vite + plain Canvas 2D. Static site (Vercel free tier
+now, an Electron wrapper for Steam later).
 
-Read this file first. Then, depending on the task:
+**The plan changed on 2026-11-30 (v2).** Read `docs/DECISIONS.md` first: it
+lists which original rules were replaced and why.
 
 | If you are about to... | Read |
 | --- | --- |
-| add or change a feature | `docs/GDD.md`, `ROADMAP.md` |
+| do anything | `docs/DECISIONS.md`, `ROADMAP.md` |
+| add or change a feature | `docs/GDD.md`, `docs/CONTENT.md` |
 | touch code structure | `docs/ARCHITECTURE.md` |
-| touch any sprite, color or the font | `docs/ART_GUIDE.md` |
+| touch anything visual | `docs/ART_GUIDE.md` |
 | touch any number | `docs/BALANCE.md` |
-| make a design decision | `USER_QUESTIONS.md` (the user's answers win over defaults) |
+| make a design decision | `USER_QUESTIONS.md` (the owner's answers win over defaults) |
+| judge "is this done" | `docs/RELEASE_CHECKLIST.md` |
 
-## Non-negotiable rules
+## State of the code (important)
+
+`src/` is still the **milestone 0 prototype**, written under the old rules:
+320x180, 8 px tiles, Endesga 32 only, `src/sprites.ts`, `src/palette.ts`,
+`/sprites`, and a test that forbids colors outside that palette. Milestone 1
+of the v2 roadmap replaces the presentation layer in one go. Until then:
+
+- Do not patch the prototype's visuals to "half-follow" v2.
+- Do not delete the old palette test separately; it goes with the old art.
+- The logic modules (`world`, `digging`, `rng`, `balance`), the loop, input,
+  tests and scripts are kept and extended.
+
+## Non-negotiable rules (v2)
 
 Tech
 
 - TypeScript, Vite, Canvas 2D. **No game engine, no runtime dependencies.**
-- Internal resolution 320x180, integer scaling, nearest-neighbor
-  (`imageSmoothingEnabled = false`). **No sub-pixel rendering**: everything is
-  drawn at whole pixels (`Gfx` rounds for you; keep it that way).
-- Fixed-timestep simulation (`TICK_DT` = 1/60 s). Game logic never reads the
-  wall clock except for offline progress.
-- Must build to a static `dist/` with relative asset paths (`base: './'`).
-  No server code, no network requests, no CDN assets.
+- Static `dist/` with relative asset paths (`base: './'`). No server code, no
+  network requests, no CDN assets. Must stay wrappable in Electron.
+- **Resolution-adaptive:** whole-number pixel scale chosen from the window,
+  internal buffer fills the window (about 640x360 art pixels at 16:9). Never
+  letterbox, never scale pixel art by a non-integer, never mix pixel densities.
+- Fixed-timestep simulation (60 Hz), interpolated rendering. `game/` logic
+  never touches the DOM, canvas, audio or wall clock (offline progress
+  excepted) and is driven through `sim.step()`.
+- World objects share one art-pixel grid. Only the camera moves in finer steps.
 
 Art
 
-- **Only Endesga 32.** Colors live in `src/palette.ts` and nowhere else. A
-  test fails if a hex/rgb/hsl literal appears in any other `.ts` file. Use
-  `C.<name>` indices in code and palette characters in sprites.
-- **Every sprite is a string grid in `src/sprites.ts`** (one char = one palette
-  index, `.` = transparent). Never draw a sprite with canvas primitives.
-  `Gfx.rect` is only for bars and flat fills.
-- Tiles are 8x8, 3-4 variants per tile type, one shared 3-stage crack overlay.
-- No animated characters. Moles: 6x5, at most 2 frames.
-- Darkness never uses alpha: it walks colors down palette ramps (`DARKER`).
-- **After any art change:** `npm run sprites:png`, open
-  `artifacts/sprites.png`, look at it, fix what reads poorly, repeat. Do not
-  move on with art you have not looked at.
+- Art is defined in code and reviewed on a rendered gallery: procedural
+  materials, autotile rules, authored sprite grids. PNGs in `public/art/` may
+  override any piece.
+- Colors come from `src/art/ramps.ts` (hue-shifted ramps, biome color
+  scripts) or a sprite's own palette map. No stray color literals elsewhere.
+- 16x16 tiles. Terrain comes from materials + autotiling, not one-off tiles.
+- Animation is allowed for machines, helpers, critters, liquids, effects.
+  No player character unless the owner says otherwise (Q5).
+- **After any art change:** render the gallery (`npm run art:png` from
+  milestone 1; `npm run sprites:png` in the prototype), look at it, fix what
+  reads poorly, repeat. Also check full-screen shots at 1080p and 1440p.
+- The bar is "would this pass as a paid game on Steam", not "does it work".
+
+Design
+
+- Cave-ins are the identity of the game. New systems should interact with
+  support, falling or impact where it makes sense.
+- Every shop cost is `base x 1.15^level`.
+- Every feature ships with its feedback (effect + sound). Juice is not a
+  later pass.
+- All content is data with stable string ids; all player-facing text goes
+  through the string table.
 
 Process
 
-- **Work in milestones (see `ROADMAP.md`) and stop after each one** so the user
+- **Work in milestones (`ROADMAP.md`) and stop after each one** so the owner
   can play-test. Do not start the next milestone unprompted.
-- Do not build things from later milestones early.
-- When something is ambiguous, pick the recommended default, write the
-  question into `USER_QUESTIONS.md`, and keep going.
+- Two gates: the look (after milestone 1) and the twist (after milestone 3).
+  Do not build content past a gate that has not been approved.
+- When something is ambiguous, take the recommended default, record the
+  question in `USER_QUESTIONS.md`, and keep going.
+- Record direction-level decisions in `docs/DECISIONS.md`.
 
 ## Commands
 
 ```bash
 npm install            # once
-npm run dev            # dev server (game at /, sprite sheet at /sprites)
+npm run dev            # dev server
 npm run typecheck      # tsc --noEmit
 npm test               # vitest unit tests
 npm run build          # typecheck + production bundle in dist/
 npm run smoke          # real-input end-to-end test (headless Chromium)
 npm run verify         # tests + build + smoke test on the production bundle
-npm run sprites:png    # render /sprites to artifacts/sprites.png
-npm run shot -- --out artifacts/x.png --dig 150 --mouse 110,100   # game screenshot
+npm run sprites:png    # prototype: render /sprites to artifacts/sprites.png
+npm run shot -- --out artifacts/x.png --w 1920 --h 1080 --dig 150 --mouse 110,100
 ```
 
 `smoke`, `sprites:png` and `shot` use a globally installed Playwright
 (resolved through `NODE_PATH`). It is deliberately not a project dependency.
-Do not add it to `package.json`.
-
-`scripts/shot.cjs` options: `--route`, `--out`, `--full`, `--w`, `--h`,
-`--dpr`, `--eval "<js>"`, `--dig <rows>`, `--mouse x,y`, `--wait <ms>`.
-The page exposes `window.__bb = { game, input, display }` for scripts.
+Do not add it to `package.json`. The page exposes `window.__bb` for scripts.
 
 ## Definition of done (every change)
 
 1. `npm run verify` passes.
-2. New logic has unit tests in `tests/` (logic modules must stay importable
-   without a DOM).
-3. Art changed? The sprite sheet was rendered and reviewed, and new sprites
-   are listed in `SPRITE_GROUPS`.
-4. Gameplay changed? `scripts/smoke.cjs` still covers the basics; extend it
-   when a new core interaction appears.
-5. Docs match the code: `CHANGELOG.md` (Unreleased), `ROADMAP.md` checkboxes,
-   `docs/BALANCE.md` for numbers, `docs/GDD.md` for behavior,
-   `docs/PLAYTEST.md` at the end of a milestone.
-
-## Where things go
-
-- Colors -> `src/palette.ts`. Sprites -> `src/sprites.ts`. Glyphs -> `src/font.ts`.
-- Layout and world size constants -> `src/config.ts`.
-- **Every tuning number** -> `src/game/balance.ts`.
-- `src/engine/` is game-agnostic and never imports `game/` or `ui/`.
-- `src/game/` logic (world, digging, later economy/upgrades/save) must not
-  touch the DOM or canvas. Drawing lives in `render.ts`, `game.ts`, `ui/`.
-- Anything platform-specific (storage, later windowing) -> `src/platform/`.
+2. New logic has unit tests (logic modules stay importable without a DOM).
+3. Visual change? Gallery and full-screen shots were rendered and looked at.
+4. New core interaction? The smoke test covers it.
+5. Docs match the code: `CHANGELOG.md`, `ROADMAP.md` checkboxes,
+   `docs/CONTENT.md` for content, `docs/BALANCE.md` for numbers,
+   `docs/GDD.md` for behavior, `docs/PLAYTEST.md` at the end of a milestone.
 
 ## Conventions
 
@@ -110,10 +123,9 @@ The page exposes `window.__bb = { game, input, display }` for scripts.
   do not divide by `maxHpAt` without checking the cell is solid.
 - Input edges are latched per tick. Two presses of the same key inside one
   tick count once; tests must wait a few ticks between key presses.
-- The font upper-cases everything. Lower-case `m`, `e`, `x` render as small
-  unit glyphs **only next to a digit** (`123m`, `1.0e15`, `x2`).
 - Float thirds: `crackStage` subtracts an epsilon so 1/3 lost HP is stage 1.
-- A full-screen fractional dither looks like noise on tile art. Keep heavy
-  dithering away from where the player is looking (see ART_GUIDE, "reads poorly").
-- The camera pans sideways, so screen x != world x. Convert with
-  `worldX = screenX - VIEW_X + camera.px`.
+- Sparse dithering or scattered contrast pixels over a texture read as noise.
+- A sprite that shares a color with its background disappears; preview every
+  sprite on its real backgrounds.
+- A cursor that covers its target hides the feedback the player needs.
+- Do not claim a time or a feel you have not measured or looked at.

@@ -1,199 +1,236 @@
-# BEDROCK Breakers - Game Design
+# BEDROCK Breakers - Game Design (v2)
 
-The single source of truth for *what the game is*. Numbers live in
-[BALANCE.md](BALANCE.md), code structure in [ARCHITECTURE.md](ARCHITECTURE.md),
-art rules in [ART_GUIDE.md](ART_GUIDE.md). Items marked **(Qn)** are open
-questions in [../USER_QUESTIONS.md](../USER_QUESTIONS.md); the text here
-describes the default.
+The single source of truth for *what the game is*. Lists of concrete content
+are in [CONTENT.md](CONTENT.md), numbers in [BALANCE.md](BALANCE.md), the look
+in [ART_GUIDE.md](ART_GUIDE.md), code in [ARCHITECTURE.md](ARCHITECTURE.md),
+and why things changed in [DECISIONS.md](DECISIONS.md). Items marked **(Qn)**
+are open in [../USER_QUESTIONS.md](../USER_QUESTIONS.md); the text describes
+the default.
+
+v2 replaces the 320x180 / fixed-palette prototype plan after the first
+play-test. The target is now a release-quality desktop game for Steam.
 
 ## 1. Pitch
 
-A side-view cross-section of a mine shaft. You click and hold to break tiles,
-ore falls out as bouncing gems, an elevator bucket hauls them to the surface
-and sells them, and the money buys the tools that let you dig deeper. Seven
-biomes, each ending in a bedrock slab boss. Reach the Core, trigger a Tectonic
-Shift, and dig again, faster.
+**An incremental digging game where the rock has weight.**
 
-Pillars:
+You dig a mine shaft in cross-section, haul ore up, and buy your way deeper
+through seven biomes, like the genre expects. The difference: rock needs
+something to stand on. Tunnel under it, knock out the last pillar, and the
+whole mass comes down in a cave-in that shatters into loot, smashes whatever
+is below it, and feeds a seismograph that tips into a full quake.
 
-1. **Every click feels good.** Cracks, debris, shake, popups. Juice is core.
-2. **The shaft is a place.** Things are physical: gems bounce, the bucket
-   travels, moles tunnel, drills bore. Nothing is an invisible number ticking.
-3. **Always something 30 seconds away.** A cheap upgrade, the next ore vein,
-   the slab bar creeping down.
-4. **Readable at 320x180.** One palette, 8 px tiles, whole pixels only.
+*Don't break every block. Break the right one.*
 
-## 2. Screen
+### Why this is the twist (Q1)
 
-Internal resolution 320x180, integer-scaled.
+"Dig to the core, hire helpers, fill a skill tree" is the baseline of the
+genre now. A short market look (see DECISIONS.md) found cave-ins only in
+action and survival games, not as the core loop of an incremental. Here they
+are the core loop:
+
+- **Skill expression in a clicker.** Clicking works. Reading the rock and
+  robbing a pillar works several times better.
+- **Automation becomes visible strategy.** Drills cut down, moles cut
+  sideways; together they carve blocks loose. Your machines cause cave-ins
+  while you are away from the mouse.
+- **Bosses are weak to it.** A bedrock slab takes triple damage from rock
+  dropped on it. Hollow out a room above the slab, leave pillars, then bring
+  the roof down.
+- **It is the spectacle.** The biggest numbers, the hardest shake and the
+  loudest sound in the game all come from one well-placed hit.
+
+### Pillars
+
+1. **Weight.** Rock, rubble, gems, the lift: everything falls, piles and lands.
+2. **One more hit.** Something rewarding is always seconds away: a crit, a
+   vein, a level-up, a pillar about to go.
+3. **A real game.** Title screen, settings, saves, tooltips, sound, fills any
+   desktop resolution. Nothing that reads as a browser toy.
+4. **Lit pixel art.** Detailed 16 px tiles under real lighting and glow.
+
+## 2. Presentation
+
+- Resolution-adaptive. The game always fills the window. Pixels are scaled by
+  a whole number chosen from the window height (1080p = 3x, 1440p = 4x,
+  4K = 6x, 720p = 2x), so the visible area is about 640x360 art pixels on a
+  16:9 screen and wider on ultrawide. Minimum supported window: 1280x720.
+- 16x16 px tiles; the shaft is **24 tiles wide and always fully visible** (Q3).
+- Dynamic lighting, glow, particles, parallax, smooth camera, 60 Hz logic
+  with interpolated rendering for high-refresh monitors.
+- Synthesized sound effects and layered ambience per biome (Q6).
+
+### Screen layout (16:9 reference, 640x360 art pixels)
 
 ```
- 0     8                                        232               320
- +-----+------------------------------------------+-----------------+
- |depth|  world view, 224 px = 28 tiles           |  panel, 88 px   |
- |meter|  HUD text top-left                       |  tabs + content |
- +-----+------------------------------------------+-----------------+
+ 0    48                              432                    640
+ +----+---------------------------------+---------------------+
+ |left|  shaft: 24 tiles = 384 px        |  dock: 208 px       |
+ |rail|  money / depth / boss bar on top |  tabbed panels      |
+ |    |  ability bar at the bottom       |                     |
+ +----+---------------------------------+---------------------+
 ```
 
-- **World view:** the shaft, 32 tiles wide **(Q1)**. The camera follows the
-  deepest dug row and pans sideways with the pointer.
-- **Depth meter:** the whole 700 m run. One colored segment per biome, grey
-  until reached, a gap at each slab, a marker at the dig front.
-- **Panel:** tabs Upgrades / Museum / Prestige (from milestone 3).
+- **Left rail:** depth gauge with biome bands and slab markers, seismograph.
+- **Shaft:** the world. HUD floats over it.
+- **Dock:** Shop, Workshop, Crew, Museum, Tectonics, Journal (stats,
+  achievements, contracts). Settings behind a gear icon.
+- Wider windows give the rail and dock more room; the shaft stays 24 tiles.
 
 ## 3. World
 
-- 32 columns x 700 rows. Row 0 is the grass surface. 1 row = 1 m **(Q2)**.
-- Generated from a seed by pure functions, so a save stores the seed and the
-  dug cells, not the tiles.
-- Outside the shaft is indestructible wall.
-- Seven biomes of 100 rows. The last 3 rows of each are the slab.
+- 24 columns x 700 rows, 1 row = 1 m, generated from a seed. After the Core,
+  an endless "Abyss" continues below for post-game play.
+- Seven biomes of 100 m. The last 3 rows of each are the slab.
 
-| # | Biome | Depth | Special mechanic | Ores (common / rare) |
+| # | Biome | Depth | Signature mechanic | Ores (common / rare) |
 | - | --- | --- | --- | --- |
-| 1 | Topsoil | 0-100 m | Buried caches **(Q15)** | Coal / Copper |
-| 2 | Stone | 100-200 m | Geodes **(Q15)** | Iron / Silver |
-| 3 | Fossil Beds | 200-300 m | Fossils = museum collectibles | Amber / Gold |
-| 4 | Crystal Caves | 300-400 m | Darkness + lantern | Amethyst / Sapphire |
-| 5 | Magma | 400-500 m | Heat meter **(Q16)** | Obsidian / Ruby |
-| 6 | Ancient Ruins | 500-600 m | Rune stones, relics **(Q15)** | Jade / Sun Gold |
-| 7 | Core | 600-700 m | Regrowth **(Q15)**, prestige | Core Ore / Star Diamond |
+| 1 | Topsoil | 0-100 m | Buried caches, soft ground | Coal / Copper |
+| 2 | Stone | 100-200 m | Geodes | Iron / Silver |
+| 3 | Fossil Beds | 200-300 m | Fossils (museum), brittle shale | Amber / Gold |
+| 4 | Crystal Caves | 300-400 m | No daylight: lantern and glowing crystals | Amethyst / Sapphire |
+| 5 | Magma | 400-500 m | Heat meter, lava pockets | Obsidian / Ruby |
+| 6 | Ancient Ruins | 500-600 m | Rune stones, relics, built structures | Jade / Sun Gold |
+| 7 | Core | 600-700 m | Regrowing rock, the Heart | Core Ore / Star Diamond |
 
-### Tiles
+Each biome also changes how cave-ins behave: soft soil crumbles easily, shale
+shatters far, magma rock is heavy, ruins have arches that are natural pillars.
 
-- Each tile has HP = material hardness x depth factor.
-- Three crack stages show lost HP (shared overlay).
-- A tile can only be damaged while it touches open space **(Q3)**. Dynamite
-  ignores this.
-- Each tile type has 3-4 art variants picked by a seeded hash of its position.
+### Materials
 
-### Slabs
+- **Rock** (every solid tile): rigid, has HP, must be supported.
+- **Rubble:** what a cave-in leaves behind. Loose, low HP, pours downhill,
+  never needs support, still contains the ore of the rock it came from.
+- **Slab:** the boss layer. One shared HP pool, never falls.
+- **Casing:** the shaft's steel side walls and the lift column. Indestructible,
+  and deliberately *not* a support: rock cannot hang from the walls.
 
-The last 3 rows of a biome form one slab: one shared HP pool, far larger than
-normal tiles **(Q17)**. Hitting any exposed slab tile drains the pool. While
-the slab is on screen a boss bar shows the pool. At zero: hit-stop, big shake,
-all 96 tiles shatter, a large payout, fanfare, then the next biome's banner.
+### Light
 
-### Darkness
+Daylight pours into open space from the surface and fades with depth. Solid
+rock is only lit near open space, so the unexplored mass is dark. From the
+Crystal Caves on there is no daylight: the lantern (around the pointer), the
+lift lamp, ore, crystals and lava are the light sources.
 
-The rock below the dig front fades to black through a dithered gradient that
-starts closer to the dig front the deeper you are **(Q4)**. From the Crystal
-Caves on, ambient darkness covers the whole view; the lantern (a light around
-the pointer, radius upgradeable), the elevator lamp and glowing crystals cut
-through it.
+## 4. The core loop
 
-## 4. Core loop
+1. **Dig.** Click = one hit, hold = repeated hits. A hit damages the exposed
+   tiles within the pick's reach.
+2. **Undermine.** Rock that loses its last connection to the ground below
+   breaks loose. Hovering a tile whose removal would do that outlines
+   everything that will fall.
+3. **Cave-in.** The loose mass drops. Part of it shatters straight into gems
+   (more of it the farther it falls and the higher your Collapse Power), the
+   rest lands as rubble. Whatever it lands on takes impact damage.
+4. **Collect.** Gems bounce and settle. The lift's magnet pulls in what is
+   near; the pointer sweeps up the rest.
+5. **Haul and sell.** The lift cage rides the center shaft to the surface,
+   sells, returns.
+6. **Spend.** Shop levels, Workshop blueprints, perks on level-up.
+7. **Break the slab,** ideally by dropping a roof on it. Next biome.
+8. **Tectonic Shift** at the Core: restart with permanent power and a new world.
 
-1. **Dig.** Click = one hit, hold = repeated hits **(Q5)**. A hit damages every
-   exposed tile within the click radius, weaker toward the rim.
-2. **Drop.** Ore tiles burst into gem particles that bounce and settle.
-3. **Collect.** Gems inside the bucket's magnet radius fly to the bucket.
-   Others wait; sweeping the pointer over them sends them too **(Q7)**.
-4. **Haul.** When the bucket is full (or has waited a few seconds) it rides up
-   the center shaft, sells at the surface and returns **(Q6, Q8)**.
-5. **Spend.** Upgrades in the panel.
-6. **Break the slab**, enter the next biome, repeat.
+## 5. Cave-ins in detail
 
-## 5. Systems
+- **Support rule:** a rock tile is supported if an unbroken chain of rock
+  tiles connects it to the solid ground below the deepest dug row. Walls and
+  the lift casing do not count.
+- **Warning:** an unsupported mass trembles and sheds dust for a moment before
+  it goes. That beat is the anticipation.
+- **Fall:** tiles drop column by column. On landing each tile either shatters
+  (loot, with the Gravity Dividend bonus) or settles as rubble. Chance to
+  shatter = impact energy against the tile's HP; energy grows with fall height
+  and Collapse Power.
+- **Impact:** every landing tile damages what it hits. Slabs take x3.
+- **Chains:** impact can break more supports. Follow-up cave-ins inside the
+  chain window multiply the payout.
+- **Magnitude:** each cave-in is rated on a Richter-style scale from the mass
+  that fell ("MAGNITUDE 4.2"). It fills the seismograph; a full seismograph
+  triggers a **Quake**: a short frenzy with bonus value and spreading cracks.
+- **Machines cut for you:** drill shafts and mole galleries are cuts like any
+  other. Later blueprints (pillar charges, seismic hammer) target supports.
+- **Stress view:** hold Shift (or toggle) to tint every tile by how many
+  supports hold it, so keystones stand out.
 
-### Elevator
+## 6. Progression systems
 
-A headframe on the surface above the two center columns. The bucket descends
-as far as those columns are open. Stats: capacity (gems per trip), speed
-(m/s), magnet radius. The bucket squashes when gems land and when it stops.
-
-### Upgrades
-
-All costs are `base x 1.15^level`.
-
-| Upgrade | Effect | Unlocks |
-| --- | --- | --- |
-| Pick Power | Damage per hit | start |
-| Click Radius | Area of a hit | start |
-| Elevator Speed | Bucket travel speed | first sale |
-| Elevator Capacity | Gems per trip | first sale |
-| Magnet Radius | Auto-collect range | first sale |
-| Drills | Auto damage under the bucket **(Q10)** | 20 m |
-| Moles | Sideways tunnellers **(Q11)** | 60 m |
-| Dynamite | Charged area blast **(Q12)** | Stone |
-| Ore Value: (biome) | Value multiplier for that biome's ores, one per biome | reaching the biome |
-| Lantern Radius | Light radius | Crystal Caves |
-
-### Drills, moles, dynamite
-
-- **Drills** bore the center shaft below the bucket. They are what makes the
-  game idle: the shaft deepens, the camera follows, the bucket follows.
-- **Moles** (6x5 px, 2-frame wiggle) tunnel sideways from the shaft at the dig
-  front, turn at the wall, drop a row. They widen the shaft and uncover ore.
-- **Dynamite** has a charge bar. Thrown at the pointer, short fuse, area
-  damage that ignores the "exposed" rule, double damage to slabs.
-
-### Biome mechanics
-
-- **Fossils / relics:** rare tiles in Fossil Beds / Ruins. Breaking one drops a
-  collectible that goes straight to the museum (first copy) or sells for a
-  bonus (duplicates).
-- **Heat (Magma):** hits add heat, lava pockets add a lot, heat cools on its
-  own. Overheated = pick and drills at 25 % until it cools below 50 %.
-- **Rune stones (Ruins):** breaking one shatters all ruin bricks within 4 tiles.
-- **Regrowth (Core):** damaged core tiles heal slowly.
-
-### Museum
-
-A screen "at the surface", opened from the Museum tab. Set pages of 3-5
-pieces. A completed set gives a permanent bonus that survives prestige **(Q20)**.
-
-| Set | Found in | Pieces | Bonus |
+| System | Earned by | Resets on Shift | What it gives |
 | --- | --- | --- | --- |
-| Topsoil Oddities | Topsoil caches | 4 | +10 % pick power |
-| Sea Floor | Fossil Beds | 4 | +25 % Fossil Beds ore value |
-| Thunder Lizard | Fossil Beds | 5 | +1 mole |
-| Crystal Garden | Crystal Caves | 4 | +20 % lantern radius |
-| Royal Regalia | Ruins | 4 | +15 % all ore value |
-| Lost Tablets | Ruins | 4 | +25 % dynamite damage |
-| Heart of the World | Core | 3 | +10 % Core Shards |
+| Cash | selling ore | yes | Shop levels (45 repeatable lines) |
+| Plate Cores | slabs, contracts, deep cave-ins | yes | Workshop blueprints: pick tiers, machines, abilities |
+| Miner level | XP from every tile | yes | A perk choice (1 of 3) per level |
+| Museum | fossils, relics, oddities | no | Set bonuses, a visibly growing museum |
+| Trophies | achievements | no | Small permanent bonuses |
+| Core Shards | Tectonic Shift | no | The Tectonic Tree (about 45 nodes) and Shift cards |
 
-### Prestige: Tectonic Shift
+Full lists are in CONTENT.md.
 
-Available from 600 m (the Core). Resets money, upgrades and the world; keeps
-Core Shards, skills, the museum and statistics **(Q21)**. Shards are spent in a
-small permanent skill tree: three short branches (Strength, Wealth, Machines)
-of 3 nodes each plus 3 capstones.
+### Machines and helpers
 
-### Offline progress
+- **Lift:** cage in the center shaft, headframe on the surface. Speed,
+  capacity, magnet, market bonus. Later a second cage.
+- **Drills:** mounted under the lift, bore the center shaft down. They make
+  the game idle and cut the vertical half of every block.
+- **Moles:** animated helpers that tunnel sideways, later carry gems and sniff
+  out ore. They cut the horizontal half.
+- **Dynamite:** charges over time, thrown at the pointer, damages buried tiles
+  too. The tool for a pillar you cannot reach.
+- **Workshop machines:** ore scanner, auto-mortar, pillar charges, seismic
+  hammer, conveyor, coolant pump, lantern rig.
 
-On load, time away is capped at 8 h. The player receives their recent
-automatic income per second x time x 50 % as money, shown in a "welcome back"
-panel **(Q22)**.
+### Bosses
 
-### Saving
+Each slab is a wall-to-wall plate with one shared HP pool and a boss bar.
+Each has one rule of its own (Fossil slab: armored except from impact;
+Crystal slab: only damaged while lit; Magma slab: vents heat; and so on).
+Breaking one is the loudest moment of a biome: hit-stop, flash, the plate
+splitting across its width, a payout fountain, Plate Cores, and the next
+biome's banner.
 
-localStorage, every 10 s and when the page hides. One slot, versioned, with
-export/import as text **(Q14)**.
+### Tectonic Shift (prestige)
 
-## 6. Juice (milestone 5, but designed in from the start)
+Available on reaching the Core. Resets the run, keeps museum, trophies,
+shards and the tree. Each Shift also offers a **Shift card** (1 of 3): a
+permanent world rule such as "Brittle World: cave-ins +50 %, tile HP +15 %".
+Runs after the first take about 45 minutes and play differently.
 
-| Event | Feedback |
+### Ending
+
+Under the seventh slab sits the Heart. Breaking it (expected after several
+Shifts) rolls the credits and opens the Abyss: endless depth with rising
+difficulty, for players who want to keep going.
+
+## 7. Reward design ("dopamine systems")
+
+| Cadence | Hooks |
 | --- | --- |
-| Hit a tile | White flash on the tile, crack stage, 1-2 debris bits |
-| Break a tile | Debris burst in the tile's own colors, shake scaled to HP |
-| Ore breaks | Gems pop out with an arc, sparkle |
-| Gem reaches bucket | Bucket squash, tick |
-| Sale | Floating "+$12" at the money counter, counter rolls up |
-| Dynamite | Big shake, flash ring, debris fountain |
-| Slab breaks | Hit-stop (about 150 ms), maximum shake, screen flash, fanfare, payout popup |
-| New biome | Banner slides across the view |
-| Upgrade bought | Button flash, short pop |
+| Every second | Hit sparks, cracks, debris, pitch-rising pickup sounds, crits |
+| Every 10-30 s | Ore vein bursts, a cave-in, a full lift selling, XP bar ticks |
+| Every 1-3 min | Level-up with perk choice, an affordable upgrade, a chest or geode with rarity beams, a contract completing |
+| Every 5-15 min | Golden Vein event, a Quake, a new blueprint, a museum piece |
+| Every 20-40 min | Slab boss, new biome, a completed museum set |
+| Every run | Tectonic Shift, Shift card, new tree nodes |
 
-Shake offsets the world view only (never the UI) and is always a whole number
-of pixels. A settings toggle reduces shake and flashes **(Q19)**.
+Supporting rules: numbers roll up instead of jumping; every reward has its own
+sound and color; rarity tiers (common / rare / epic / legendary) are used for
+chests, perks and collectibles; records ("biggest cave-in") are tracked and
+celebrated.
 
-## 7. Number formatting
+## 8. Game shell
+
+Title screen, three save slots with export / import, pause menu, settings
+(pixel scale, UI scale, volumes, shake and flash intensity, number notation,
+key bindings), rich tooltips, a first-run tutorial of four prompts, a
+journal with statistics and achievements, offline progress on return
+(capped at 8 h). See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
+## 9. Number formatting
 
 `999`, `1.2K`, `3.4M`, `5.6B`, `7.8T`, then scientific from 1e15: `1.0e15`.
-One decimal, no trailing ".0" below 1000.
+Notation is selectable in settings (suffix / scientific / engineering).
 
-## 8. Out of scope
+## 10. Out of scope
 
-Electron / Steam packaging (but see ARCHITECTURE.md, "Electron readiness"),
-accounts, cloud saves, multiplayer, music, localization, a phone layout.
+The Electron wrapper and Steamworks integration themselves (the game is built
+so they can be added without touching game code), multiplayer, accounts,
+microtransactions, a phone layout.

@@ -1,14 +1,16 @@
 # BEDROCK Breakers
 
-A pixel-art incremental digging game. A side-view cross-section of a mine
-shaft: click and hold to break tiles, haul ore to the surface, upgrade, dig
-through seven biomes and their bedrock slabs, reach the Core, and start again
-stronger.
+An incremental digging game where the rock has weight. Dig a mine shaft in
+cross-section, haul ore to the surface, upgrade, and work down through seven
+biomes and their bedrock slabs. Rock needs support: tunnel under it, knock
+out the last pillar, and the whole mass comes down.
 
-TypeScript + Vite + plain Canvas 2D. 320x180 internal resolution, Endesga 32
-palette, every sprite defined in code.
+Pixel art, built for desktop (Steam target), playable in the browser.
+TypeScript + Vite + plain Canvas 2D.
 
-**Status:** milestone 1 of 7 (foundation). See [ROADMAP.md](ROADMAP.md).
+**Status:** the code is the first prototype (milestone 0). The plan was
+reworked after its play-test; the next step is milestone 1, the new look.
+See [ROADMAP.md](ROADMAP.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Run it
 
@@ -36,7 +38,7 @@ Then open the printed address. The sprite sheet is at `/sprites`.
 | `npm run verify` | Tests + build + smoke test on the production bundle |
 | `npm run sprites:png` | Render the sprite sheet to `artifacts/sprites.png` |
 
-## Controls (milestone 1)
+## Controls (prototype)
 
 Click or hold to dig. Move the pointer to pan across the shaft. Mouse wheel
 looks up and down. Temporary dev keys: `[` `]` pick power, `-` `=` pick radius.
@@ -52,12 +54,15 @@ static site with no server code, so it fits the free Hobby plan.
 
 | File | Contents |
 | --- | --- |
-| [USER_QUESTIONS.md](USER_QUESTIONS.md) | Open design questions with recommended defaults |
-| [ROADMAP.md](ROADMAP.md) | The seven milestones and their checklists |
-| [CHANGELOG.md](CHANGELOG.md) | What changed in each milestone |
-| [docs/GDD.md](docs/GDD.md) | Game design |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code structure, save format, Electron readiness |
-| [docs/ART_GUIDE.md](docs/ART_GUIDE.md) | Palette, sprite rules, art review workflow |
-| [docs/BALANCE.md](docs/BALANCE.md) | Numbers, formulas, pacing targets |
+| [USER_QUESTIONS.md](USER_QUESTIONS.md) | Open questions with recommended defaults |
+| [ROADMAP.md](ROADMAP.md) | The eleven milestones and their checklists |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Why the plan is what it is |
+| [docs/GDD.md](docs/GDD.md) | Game design, including the cave-in mechanic |
+| [docs/CONTENT.md](docs/CONTENT.md) | Every upgrade, blueprint, perk, set, boss and event |
+| [docs/ART_GUIDE.md](docs/ART_GUIDE.md) | Art direction and the art pipeline |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code structure, rendering, saves, Steam readiness |
+| [docs/BALANCE.md](docs/BALANCE.md) | Pacing targets and formulas |
+| [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | What release-ready means |
 | [docs/PLAYTEST.md](docs/PLAYTEST.md) | What to try after each milestone |
 | [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md) | Rules for coding agents |

@@ -1,140 +1,177 @@
-# Art Guide
+# Art Direction (v2)
 
-## Hard rules
+The prototype looked rough and dated. This document defines the new look and
+how it is produced. It replaces the Endesga-32 / 8 px / 320x180 rules.
 
-1. **Endesga 32 only.** Colors exist in `src/palette.ts` and nowhere else.
-   `tests/palette.test.ts` fails if a color literal appears in any other
-   source file.
-2. **Sprites are string grids in `src/sprites.ts`.** One character = one pixel
-   = one palette index. Never draw a sprite with canvas primitives
-   (`Gfx.rect` is for bars and flat fills only).
-3. **Tiles are 8x8.** Each tile type has 3-4 variants named `<type>_0..3`,
-   chosen per cell by a seeded hash. Listing a variant twice in
-   `tiles.ts` makes it more common.
-4. **One shared 3-stage crack overlay** (`crack_1..3`) for every tile type.
-5. **No animated characters.** Moles are 6x5 with at most a 2-frame wiggle.
-6. **Whole pixels only.** Nothing is drawn at a fractional position or scale.
-7. **Review every art change.** Run `npm run sprites:png`, open
-   `artifacts/sprites.png`, and fix what reads poorly *before* moving on.
+## 1. Target
 
-## The palette
+**Lit pixel art for desktop.** Detailed 16 px tiles, hue-shifted color ramps,
+terrain that reads as continuous rock instead of a grid of squares, real
+lighting and glow on top, and a UI that looks like a shipped game.
 
-Sprite character -> index -> name (`C.<name>` in code) -> hex.
+What "dated" meant in the prototype, and what replaces it:
 
-| ch | # | name | hex | | ch | # | name | hex |
-| -- | -- | --- | --- | - | -- | -- | --- | --- |
-| `0` | 0 | rust | be4a2f | | `g` | 16 | navy | 124e89 |
-| `1` | 1 | copper | d77643 | | `h` | 17 | blue | 0099db |
-| `2` | 2 | cream | ead4aa | | `i` | 18 | cyan | 2ce8f5 |
-| `3` | 3 | sand | e4a672 | | `j` | 19 | white | ffffff |
-| `4` | 4 | dirt | b86f50 | | `k` | 20 | silver | c0cbdc |
-| `5` | 5 | bark | 733e39 | | `l` | 21 | steel | 8b9bb4 |
-| `6` | 6 | soil | 3e2731 | | `m` | 22 | slate | 5a6988 |
-| `7` | 7 | maroon | a22633 | | `n` | 23 | shadow | 3a4466 |
-| `8` | 8 | red | e43b44 | | `o` | 24 | night | 262b44 |
-| `9` | 9 | orange | f77622 | | `p` | 25 | black | 181425 |
-| `a` | 10 | gold | feae34 | | `q` | 26 | hot | ff0044 |
-| `b` | 11 | yellow | fee761 | | `r` | 27 | plum | 68386c |
-| `c` | 12 | lime | 63c74d | | `s` | 28 | magenta | b55088 |
-| `d` | 13 | green | 3e8948 | | `t` | 29 | salmon | f6757a |
-| `e` | 14 | forest | 265c42 | | `u` | 30 | peach | e8b796 |
-| `f` | 15 | teal | 193c3e | | `v` | 31 | clay | c28569 |
+| Prototype | v2 |
+| --- | --- |
+| 320x180, each pixel 6 screen pixels at 1080p | About 640x360 at 1080p (3 screen pixels per art pixel), fills any window |
+| 8 px tiles, 3 flat colors each | 16 px tiles, 5-7 shades per material, texture that flows across tiles |
+| Square tiles with a black line around holes | Autotiled edges: lit rims, shadowed undersides, rounded corners, crust |
+| Flat, even brightness | Daylight from above, dark unexplored rock, light sources, glow |
+| One 32-color palette for everything | A color script per biome, built from shared ramps |
+| 3x5 capitals-only font | Two proper pixel fonts with lower case |
+| Static world | Animated machinery, helpers, ore sparkle, dust, parallax sky |
+| Boxy grey panel | A designed UI kit with icons, frames, bars, tooltips |
 
-`.` is transparent.
+Mood reference for the direction (not for copying): the lit, layered
+underground look that modern pixel-art digging games share. Tell me the games
+you have in mind (Q7) and I will aim the color scripts at them.
 
-### Ramps (light -> dark)
+## 2. Technical spec
 
-These are also the darkness ramps (`DARKER` in `palette.ts`): darkness moves a
-pixel right along its ramp, never off the palette.
+- **Art pixel:** one pixel of the internal buffer. Scaled by a whole number to
+  the screen; never blurred, never non-integer.
+- **Tiles:** 16x16. **Sprites:** multiples of the same pixel size (no mixed
+  pixel densities, in the world or in the UI).
+- **Reference frame:** 640x360 art pixels. Layouts must work from 600x340 to
+  about 1300x540 (ultrawide, 16:10, odd windows).
+- **Color:** free, but disciplined (section 3).
+- **Lighting and glow** are smooth gradients computed at art-pixel resolution.
+  This is the one place non-palette colors appear, on purpose.
+- **Alignment:** everything in the world is aligned to the art-pixel grid
+  relative to everything else. Only the camera may move in finer steps.
 
-- Earth: `2` cream -> `3` sand -> `4` dirt -> `5` bark -> `6` soil -> `p`
-- Skin/clay: `u` peach -> `v` clay -> `4` dirt -> ...
-- Fire: `b` yellow -> `a` gold -> `9` orange -> `0` rust -> `5` bark -> ...
-- Red: `t` salmon -> `8` red -> `7` maroon -> `6` soil -> `p`
-- Green: `c` lime -> `d` green -> `e` forest -> `f` teal -> `p`
-- Blue: `i` cyan -> `h` blue -> `g` navy -> `o` night -> `p`
-- Grey: `j` white -> `k` silver -> `l` steel -> `m` slate -> `n` shadow -> `o` night -> `p`
-- Purple: `s` magenta -> `r` plum -> `6` soil -> `p`
+## 3. Color
 
-Bright pixels survive more darkness steps than mid-tones. Use that on
-purpose: ore glints and crystals stay visible in the dark, plain rock does not.
+No fixed palette, but no free-for-all either. All colors come from
+`src/art/ramps.ts`:
 
-## Biome color keys
+- **Ramps:** each material has a ramp of 5-7 shades from highlight to deep
+  shadow. Ramps are *hue-shifted*: highlights lean warm (toward yellow),
+  shadows lean cool (toward blue-violet) and lose saturation. A ramp is never
+  one hue at different brightness.
+- **Biome color script:** each biome picks 3-4 ramps (rock, accent, back wall,
+  emissive) and a light color. Two biomes never share a dominant hue.
+- **Value structure:** back wall is 2-3 shades darker and less saturated than
+  the rock in front of it. Loot and interactive things are the most saturated
+  pixels on screen. UI frames stay neutral so the world carries the color.
+- **Black is not black:** the darkest color is a deep blue-violet, and
+  outlines are a dark shade of the object's own ramp, not black.
 
-Each biome is recognisable from three colors: tile base, tile accent, back wall.
+| Biome | Rock | Accent | Back wall | Light / emissive |
+| --- | --- | --- | --- | --- |
+| Topsoil | warm umber | grass greens, root tan | deep chocolate | warm daylight |
+| Stone | blue-grey | pale lichen, iron rust | slate navy | cool daylight |
+| Fossil Beds | ochre sandstone | bone ivory, amber | burnt sienna | dusty gold |
+| Crystal Caves | deep indigo | cyan, magenta crystal | near-black violet | crystal cyan, magenta |
+| Magma | charcoal basalt | lava orange-yellow | dark maroon | lava orange |
+| Ancient Ruins | moss teal stone | gold inlay, vine green | deep teal | torch amber, rune green |
+| Core | plum-violet | hot pink, white | void purple | pulsing pink-white |
 
-| Biome | Tile base | Light / dark detail | Back wall | Meter color | Status |
-| --- | --- | --- | --- | --- | --- |
-| Topsoil | `4` dirt | `v` / `5`, grass `c d e` | `6` soil | `4` | done (M1) |
-| Stone | `m` slate | `l` / `n` | `o` night | `l` | done (M1) |
-| Fossil Beds | `3` sand | `2` bone / `v` | `5` bark | `2` | M4 |
-| Crystal Caves | `n` shadow | crystals `i` `s` / `o` | `p` black | `i` | M4 |
-| Magma | `6` soil | lava `9` `a` / `7` | `p` with `7` | `9` | M4 |
-| Ancient Ruins | `e` forest | moss `d`, gold `a` / `f` | `f` teal | `d` | M4 |
-| Core | `r` plum | `q` hot, `j` white / `6` | `p` black | `q` | M4 |
+## 4. How art is made
 
-The back wall must always be clearly darker than the tiles of its biome, and
-tiles get a 1 px black (`p`) edge on every side that faces open space. Those
-two things are what make the cross-section readable.
+Everything is still **defined in code and reviewed on a rendered sheet**, but
+there are now three kinds of source:
 
-## What "reads poorly" (lessons so far)
+1. **Procedural materials** (`src/art/materials/`). Terrain is not drawn tile
+   by tile. A material is a small recipe: layered noise sampled in *world*
+   coordinates, quantized to the material's ramp with ordered dithering, plus
+   feature stamps (pebbles, strata lines, roots, bones). Because the texture
+   is sampled in world space, shapes run across tile borders and no two
+   screens repeat. Terrain is baked into cached chunk canvases.
+2. **Autotile rules** (`src/art/autotile.ts`). For every solid tile the eight
+   neighbors decide its edges: a lit crust on top faces, a shadow lip under
+   overhangs, cut outer corners, filled inner corners, and ambient occlusion
+   painted onto the back wall next to rock. Edges are jittered by noise so
+   they look broken, not ruled.
+3. **Authored sprites** (`src/art/sprites/`). Things with a designed shape
+   (lift cage, drill, moles, gems, chests, fossils, icons, UI frames) are
+   string grids with their own palette map, plus helpers for outlining,
+   shading and frame animation.
 
-- **Salt-and-pepper noise.** Single scattered pixels of a contrasting color
-  make a tiled surface look like static. Use 2-3 pixel dashes and clumps, and
-  leave some variants nearly plain. (First dirt and rock drafts failed this.)
-- **Loud accents on common tiles.** A bright pebble on 1 in 4 tiles becomes a
-  polka-dot pattern. Keep accents in the tile's own ramp and make the accent
-  variant rare via weighting.
-- **Sparse dithering looks like dirt.** A few dark pixels sprinkled over a
-  texture read as texture, not shade. Dither between neighboring ramp colors,
-  and keep full-screen dithering off the area the player is looking at.
-- **Sprites that share a color with what they sit on.** The first pick cursor
-  had a dirt-colored handle and vanished over dirt. Check every sprite over
-  the backgrounds it will really appear on (the "on X" previews on `/sprites`).
-- **Cursor covering its target.** The pick is drawn up and right of the
-  pointer so the hovered tile and its brackets stay visible.
-- **Glyphs that look like other glyphs.** `$` in 3x5 looked like `f`. Check
-  the font sample line by line at 4x.
+An optional fourth source exists so a human artist can take over any piece
+later: a PNG in `public/art/` with the same name replaces the generated
+sprite. Nothing in the game code changes when that happens.
 
-## Sprite conventions
+### Other building blocks
 
-- Names: `<thing>_<variant>`: `dirt_0`, `bg_rock_2`, `crack_3`, `ui_btn_hover`.
-- Back walls: `bg_<biome>_<n>`, full 8x8, mostly one color, very sparse detail.
-- Overlays (`crack_*`, `edge_*`, `hit_flash`, `sel*`) are transparent 8x8.
-- UI frames are 9x9 nine-slices with 3 px corners, drawn with `Gfx.nine`.
-- Every sprite must be listed in a `SPRITE_GROUPS` entry so it appears on
-  `/sprites` (a test enforces it). Use `tiled: true` for anything that repeats
-  and `over: [...]` for anything drawn on top of tiles.
-- Light comes from the top-left: highlights on top/left, shadows bottom/right.
+- **Damage:** 4 crack stages per material family, a hit squash, and chips
+  flying in the material's own colors.
+- **Ore:** authored crystal and nugget clusters (4+ variants each) set into
+  the host rock, with a specular sparkle animation and a small emissive glow.
+  Ores differ in **shape** as well as color (color-blind safe).
+- **Rubble:** its own loose, pebbly material per biome.
+- **Back wall:** the biome's wall ramp with sparse features (roots,
+  stalactites, beams, wall paintings in the Ruins) and slow parallax.
+- **Surface:** layered parallax sky (far hills, trees, clouds), headframe,
+  shop hut and the museum, which grows.
+- **Light:** per-tile daylight and emitters, smoothed. **Glow:** emissive
+  pixels blurred and added on top.
+- **Particles:** dust, chips, sparks, embers, gem trails, shock rings.
+- **Animation:** allowed and wanted for machinery, helpers, critters, liquids
+  and effects (2-8 frames). There is still no player character: the pointer
+  is the pick (Q5).
 
-## Font
+## 5. UI
 
-`src/font.ts`: 5 px tall, variable width, capitals + digits + symbols.
-Digits are all 3 px wide so counters do not jitter. Three small unit glyphs
-(`m`, `e`, `x`) are used only next to a digit: `123m`, `1.0e15`, `x2`.
-`$` is 7 rows tall and overhangs the line by one pixel on each side.
-Headlines use `scale: 2`; body text over the world uses `outline: C.black`.
+- One pixel density with the world. Frames, buttons, tabs, bars and tooltips
+  come from a small authored UI kit (nine-slices with real corners and trim).
+- **Fonts** (in code, with lower case): a body font with a 7 px cap height and
+  a bold display font of about 11 px for money, headings and banners. Both
+  have outlined variants for text over the world. Digits are tabular.
+- **Icons:** 16x16, one per upgrade line, blueprint, perk and tab.
+- Every interactive element has idle, hover, pressed and disabled states, and
+  a tooltip. Affordable things glow; new things carry a marker.
+- Motion: panels slide, numbers roll, buttons pop. Nothing snaps without a
+  reason.
 
-## Review workflow
+## 6. Rules
+
+1. No mixed pixel densities. No rotation or non-integer scaling of pixel art
+   (rotate by authoring frames, or in 90 degree steps).
+2. Colors come from `ramps.ts`. A new color means a new or extended ramp.
+3. Terrain comes from materials and autotile rules, never from one-off tiles.
+4. Every sprite, material, animation and UI piece appears on the `/art`
+   gallery page, in context (on its real backgrounds, lit and unlit).
+5. **After any art change:** render the gallery, look at it, fix what reads
+   poorly, repeat. Art that has not been looked at is not done.
+6. Readability beats detail. If an ore, a keystone or a button is not obvious
+   at a glance at 1080p, it is wrong, however nice it is up close.
+
+## 7. Review workflow
 
 ```bash
-npm run sprites:png
+npm run art:png
 ```
 
-Then open `artifacts/sprites.png`. Read it top to bottom:
+renders the gallery; `npm run shot -- ...` renders game states at chosen
+resolutions (1280x720, 1920x1080, 2560x1440, 3440x1440). Check, in order:
 
-1. **Scenes** (drawn by the real renderer): do tiles, back wall, edges and
-   cracks separate clearly? Does the darkness gradient look like shade?
-2. **Tiled patches:** any visible grid, seams, or repeating polka dots?
-3. **"on X" previews:** is every overlay visible on every background?
-4. **Font and UI block:** every glyph distinct, button states clearly different.
+1. Full-screen game shots at 1080p: does it look like a game you would pay for?
+2. Terrain: any visible tile grid, repetition, or flat areas?
+3. Edges: do cavities read as depth? Is the rock silhouette interesting?
+4. Light: is the eye led to the dig front and the loot?
+5. Sprites on their real backgrounds, lit and in the dark.
+6. UI: every state, every font size, the smallest and largest layout.
 
-For a detail, crop and enlarge with nearest-neighbor, or take a game
-screenshot of a specific state:
+(`art:png` and `/art` replace the prototype's `sprites:png` and `/sprites`
+when milestone 1 lands.)
 
-```bash
-npm run shot -- --out artifacts/game.png --dig 150 --mouse 110,100
-```
+## 8. The art gate
 
-(`--dig N` digs a pit N rows deep, `--mouse x,y` is in internal pixels,
-`--eval "<js>"` runs code against `window.__bb` first.)
+Milestone 1 is a vertical slice of this look: Topsoil and Stone, digging,
+lighting, the surface, fonts and the UI kit, shown at several resolutions.
+**No further content is built until that slice is approved.** If the look is
+still not where it should be after iteration, the fallback is the PNG
+override route with a human artist or a licensed asset pack, and the code
+keeps working unchanged.
+
+## 9. Lessons kept from the prototype
+
+- Scattered single pixels of a contrasting color read as static. Use clumps
+  and directional strokes.
+- A loud accent on a common tile becomes a polka-dot pattern. Make accents
+  rare and in-ramp.
+- Sparse dithering over texture reads as dirt, not shade.
+- Check every sprite on the backgrounds it will really sit on.
+- The cursor must not cover what it points at.
+- In any font, check each glyph against its look-alikes.

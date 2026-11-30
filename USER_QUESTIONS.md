@@ -1,226 +1,148 @@
-# Questions for you
+# Questions for you (v2)
 
-Every question has a **recommended default**. If you answer nothing, I build the
-default. Answer inline (write under a question) or just tell me the numbers,
-for example "Q1: B, Q4: side rail, rest default".
+Rewritten after your feedback on the prototype. Every question has a
+**recommended default**; if you answer nothing, I build the default. Short
+answers are fine: "Q1 A, Q3 B, rest default".
 
-Questions are grouped by the milestone they block, so you only need to look at
-the next group before each milestone.
-
----
-
-## Already decided for Milestone 1 (tell me if any is wrong)
-
-### Q1. The shaft does not fit next to the panel. Which do you prefer?
-
-32 tiles x 8 px = 256 px. A 90 px panel leaves 230 px on a 320 px screen, so
-the full shaft width and the panel cannot both be on screen.
-
-- **A (default, built):** keep the shaft 32 tiles wide and the panel 88 px. The
-  view shows 28 tiles and the camera pans sideways with the pointer (4 tiles of
-  travel). Everything stays reachable.
-- **B:** make the shaft 28 tiles wide. No sideways pan, the view is a fixed
-  cross-section.
-- **C:** keep 32 tiles, shrink the panel to 64 px. No pan, but upgrade rows get
-  cramped (16 characters per line).
-
-You can compare A and B right now: open the game with `?cols=28` added to the
-URL for option B.
-
-### Q2. Scale: 1 tile = 1 m, so a biome is 100 tiles deep
-
-- **Default:** yes. 700 rows in total, about 4.5 screens per biome.
-- Alternative: 1 tile = 2 m (50 rows per biome) for a faster-scrolling, shorter world.
-
-### Q3. Only tiles that touch open space can be dug
-
-- **Default:** yes. You dig from the surface down; you cannot click a tile that
-  is still buried. A wide pick radius damages every *exposed* tile inside it.
-- Alternative: any tile on screen can be hit (faster, but it stops feeling like digging).
-
-### Q4. Darkness
-
-- **Default (built):** the rock *below the dig front* fades to black through a
-  dithered gradient, and the fade creeps closer to the dig front the deeper you
-  are. The tiles you are working on stay clean. From the Crystal Caves on, the
-  whole view goes dark and only lights (lantern, glowing crystals) cut through.
-- Alternative: one global darkness level over the entire screen that rises with
-  depth. I tried it first: a permanent dither pattern over all the tile art made
-  it look cross-hatched, which is why it is not the default.
-
-Darkness never uses transparency. Each color steps down its own ramp inside
-Endesga 32 (see the ramp chart at the top of `/sprites`).
-
-### Q5. Input feel
-
-- **Default:** click = one hit (up to ~14 per second), holding the button =
-  6 hits per second. Mouse wheel over the world scrolls the view up to look
-  around; it snaps back after 3 s or when you dig.
-- Tell me if holding should be faster or slower than clicking.
+Only the first block is needed before I start the next milestone.
 
 ---
 
-## Needed before Milestone 2 (ore, elevator, money)
+## Settled by your feedback (no answer needed)
 
-### Q6. Where does the elevator run?
+- The fixed 32-color palette is gone. Color is free, organised into ramps.
+- The game fills any desktop window (720p to 4K, ultrawide) with sharp pixels.
+- The art target is "paid Steam game", not "retro web game".
+- Scope grows to a full release: about 2 hours for a first run, far more with
+  prestige, dozens of upgrade lines, many reward systems.
+- The game gets a unique mechanic.
 
-- **Default: a center shaft.** A headframe stands on the surface above the two
-  middle columns. The bucket hangs from it and can go down as far as those two
-  columns are dug. You (later: the drills) keep the center shaft dug so the
-  bucket follows the dig front.
-- Alternative: a rail on the left wall that always reaches the dig front by
-  itself. Simpler, but the elevator stops being something you play around.
-
-### Q7. How do gems get to the bucket?
-
-- **Default:** gems bounce, settle, and any gem inside the bucket's magnet
-  radius flies to it. Gems outside the radius wait on the ground; sweeping the
-  pointer over them also sends them to the bucket. The magnet upgrade makes the
-  sweeping unnecessary.
-- Alternative: every settled gem always flies to the bucket and the magnet
-  radius only changes how fast.
-
-### Q8. When does the bucket leave?
-
-- **Default:** when it is full, or after 4 s with no new gem if it holds
-  anything. It rises, sells at the surface, comes back down. Travel time grows
-  with depth, which is what the speed upgrade is for.
-
-### Q9. Ores per biome (two each, default names)
-
-| Biome | Common | Rare |
-| --- | --- | --- |
-| Topsoil | Coal | Copper |
-| Stone | Iron | Silver |
-| Fossil Beds | Amber | Gold |
-| Crystal Caves | Amethyst | Sapphire |
-| Magma | Obsidian | Ruby |
-| Ancient Ruins | Jade | Sun Gold |
-| Core | Core Shard Ore | Star Diamond |
-
-**Default:** as listed. Rename anything you like.
+How each of these is planned: `docs/GDD.md`, `docs/ART_GUIDE.md`,
+`docs/CONTENT.md`, `ROADMAP.md`.
 
 ---
 
-## Needed before Milestone 3 (upgrades, drills, moles, dynamite, save)
+## Needed before milestone 1 (the look) and milestone 3 (the twist)
 
-### Q10. Drills
+### Q1. The unique twist: cave-ins
 
-- **Default:** drills are mounted under the elevator bucket and bore the center
-  shaft straight down. Each level adds damage per second.
-- Alternative: abstract auto-damage spread over random exposed tiles.
+Rock needs support from below. Tunnel under it and knock out the last pillar,
+and the whole mass falls, shatters into loot, damages what it lands on and
+charges a seismograph that can trigger a quake. Slab bosses take triple
+damage from a roof dropped on them. Drills and moles cut blocks loose on
+their own, so it also works while idle. Details: GDD sections 1 and 5.
 
-### Q11. Moles
+- **A (default):** yes, build the game around this.
+- **B:** a lighter version: no falling rock, only chain reactions (cracks
+  that jump from tile to tile). Cheaper to build, much less distinctive.
+- **C:** you have a different twist in mind. Tell me and I will plan it.
 
-- **Default:** each mole is a 6x5 sprite that tunnels sideways from the center
-  shaft, turns around at the wall and drops a row. The first levels add moles
-  (up to 6), later levels make them stronger.
+It gets its own play-test (milestone 3) before any content depends on it.
 
-### Q12. Dynamite
+### Q2. Where the art comes from
 
-- **Default:** a charge bar fills over time. When it is full, right-click (or
-  Space) throws a stick at the pointer; it explodes after a short fuse and
-  damages everything in its radius, buried tiles included. Levels raise damage
-  and radius and shorten the charge.
-- Alternative: dynamite fires by itself at the pointer whenever it is charged.
+- **A (default):** I produce it in code: procedural terrain, autotiled edges,
+  authored sprites, real lighting and glow. You judge it on the milestone 1
+  slice, and nothing else is built until you approve the look.
+- **B:** you plan to bring a pixel artist or a licensed asset pack. Then I
+  build the same pipeline with stand-in art and a PNG import path from day one.
 
-### Q13. Buying
+Either way a PNG can replace any generated piece later without code changes.
+I am confident this will be a big step up from the prototype; whether it
+reaches the bar you have in mind is exactly what the slice is for.
 
-- **Default:** click buys one level, holding the button keeps buying. A small
-  x1 / x10 / MAX toggle sits at the top of the Upgrades tab.
+### Q3. Shaft width
 
-### Q14. Saves
+- **A (default):** 24 tiles of 16 px, always fully visible, no sideways
+  panning. Cave-ins are about reading the whole structure, and this leaves a
+  proper 208 px panel for the shop at 16:9.
+- **B:** keep 32 tiles and pan sideways as in the prototype.
 
-- **Default:** one save slot in localStorage, autosave every 10 s and when the
-  tab closes, plus "export / import save as text" in a small settings menu so
-  you can move a save between browsers (and later into the Steam build).
+### Q4. Renderer
 
----
+- **A (default):** stay on Canvas 2D. At the internal resolution we render,
+  layered blending covers lighting, glow and thousands of particles.
+- **B:** WebGL2 with shaders (heat haze, shockwave distortion, heavier
+  effects). More up-front work; can be swapped in later if A runs out of room.
 
-## Needed before Milestone 4 (biomes and slabs)
+### Q5. Animation and characters
 
-### Q15. The four biomes without a special mechanic
+Your original brief said no animated characters.
 
-You named three specials (fossils, darkness, heat). Proposed for the others:
+- **A (default):** animated machinery, moles, critters and effects (a few
+  frames each). No player character; the pointer is your pick.
+- **B:** also a small miner who walks to where you dig and swings the pick.
+- **C:** keep everything static as originally specified.
 
-- **Topsoil - Buried caches:** occasional pouch tiles that burst into coins.
-  A gentle first reward.
-- **Stone - Geodes:** rare tough round tiles that burst into 6-10 gems.
-- **Ancient Ruins - Rune stones:** breaking a rune tile shatters every ruin
-  brick within 4 tiles in a chain reaction. Relics drop here for the museum.
-- **Core - Regrowth:** core tiles slowly heal unless you keep hitting them, so
-  raw damage per second matters.
+### Q6. Sound and music
 
-**Default:** all four as described.
+- **A (default):** sound effects synthesised in code, plus generated ambient
+  layers per biome. Volume sliders. Audio files can be dropped in later.
+- **B:** you will supply music (and perhaps sounds); I build the mixer and
+  placeholders.
+- **C:** no audio for now.
 
-### Q16. Magma heat meter
+### Q7. Which games should it feel close to?
 
-- **Default:** every hit in the Magma biome adds heat, lava pocket tiles add a
-  lot. Heat cools by itself. At 100 % the pick and drills run at 25 % until the
-  meter falls below 50 %. So you dig in bursts.
+Name up to three games whose look or feel you want this to sit near. It is
+the fastest way to aim the color scripts, the UI and the effects.
 
-### Q17. Slabs
-
-- **Default:** rows 98-100 of every biome are one slab with a single shared HP
-  pool (about 150x a normal tile row). A boss bar appears while it is on screen.
-  Dynamite does double damage to slabs. Breaking it pays about 10 minutes of
-  income and opens the next biome.
-
----
-
-## Needed before Milestone 5 (juice)
-
-### Q18. Sound
-
-You asked for a fanfare. There are no audio files in the plan.
-
-- **Default:** small synthesized sound effects made in code with WebAudio (dig
-  ticks, gem pickup, sale, explosion, slab fanfare), with a mute button. No
-  music.
-- Alternative: no sound at all, visual fanfare only.
-
-### Q19. Accessibility switches
-
-- **Default:** a settings toggle for "reduced shake and flashes".
+- **Default if you name none:** the lit, layered underground look common to
+  modern pixel-art mining games, with a clean UI in the same pixel style.
 
 ---
 
-## Needed before Milestone 6 (museum, prestige, offline)
+## Scope (answer when convenient)
 
-### Q20. Museum size
+### Q8. Length
 
-- **Default:** 7 sets, 28 pieces in total (Topsoil oddities, two fossil sets,
-  crystal formations, two relic sets, core fragments). Bonuses are permanent
-  and survive prestige.
+- **Default:** first run to the Core in about 2 hours, credits after 6-8
+  hours (4-6 prestiges), everything collected in 10-14 hours.
 
-### Q21. What prestige resets
+### Q9. Eleven milestones
 
-- **Default:** Tectonic Shift resets money, upgrades and the world. It keeps
-  Core Shards, the skill tree, the museum and statistics. It becomes available
-  on reaching the Core (600 m); breaking the Core slab first gives a shard bonus.
+The plan grew from 7 to 11 milestones (ROADMAP.md).
 
-### Q22. Offline progress
+- **Default:** proceed in that order.
+- Alternative: aim first at a polished **demo** (Topsoil and Stone, cave-ins,
+  machines, the first two slabs): milestones 1-4 plus the slab system pulled
+  forward. Useful if you want a Steam demo or festival build early.
 
-- **Default:** on return you get money only: your recent automatic income per
-  second x time away (max 8 h) x 50 %. Depth does not advance while away, so
-  slab breaks always happen while you are playing.
-- Alternative: drills also advance the depth while away.
+### Q10. Name check
+
+I have not searched for existing games called "BEDROCK Breakers", because
+that would send your project name to an outside search service.
+
+- **Default:** I leave it alone; you check Steam and trademarks yourself.
+- Say "check the name" and I will search.
+
+### Q11. Languages, controller
+
+- **Default:** English at launch, all text in a string table so translation
+  is possible. Mouse and keyboard; Steam Deck checked later via trackpad.
 
 ---
 
-## Anytime
+## Design defaults (speak up only to change one)
 
-### Q23. Mobile / touch
-
-- **Default:** mouse first. Touch works for digging (it is the same pointer
-  code) but there is no phone layout.
-
-### Q24. Language
-
-- **Default:** English only. The pixel font is capitals plus digits and symbols.
-
-### Q25. The Vercel project
-
-- **Default:** I do not touch Vercel. You import the GitHub repo in Vercel once
-  (framework preset "Vite"; `vercel.json` already sets the build command, the
-  output folder and the `/sprites` route).
+| Topic | Default |
+| --- | --- |
+| Scale | 1 tile = 1 m, 100 m per biome, 700 m to the bottom of the Core |
+| What can be hit | Only tiles touching open space; dynamite reaches buried tiles |
+| Digging | Click = one hit; hold = 6 hits/s (upgradeable) |
+| Lift | Cage in a center shaft under a headframe; leaves when full or idle |
+| Gems | Bounce and settle; magnet near the lift, pointer sweep elsewhere |
+| Ores | Coal/Copper, Iron/Silver, Amber/Gold, Amethyst/Sapphire, Obsidian/Ruby, Jade/Sun Gold, Core Ore/Star Diamond |
+| Drills | Under the lift, bore the center shaft |
+| Moles | Tunnel sideways, later carry gems and sniff ore |
+| Dynamite | Charges over time; right-click or Space throws at the pointer |
+| Buying | Click, hold to repeat; x10 / x100 / MAX from a blueprint |
+| Biome specials | Caches, geodes, fossils, darkness, heat, rune stones, regrowth |
+| Slabs | One HP pool, boss bar, one special rule each, weak to impact |
+| Levels and perks | XP from every tile; choose 1 of 3 perks per level (new) |
+| Museum | 9 sets, 40 pieces, permanent bonuses, a building that grows |
+| Prestige | Tectonic Shift at the Core; keeps museum, trophies, shards, tree |
+| Shift cards | Choose 1 of 3 permanent world rules per prestige (new) |
+| Offline | Cash only, 50 % of recent income, capped at 8 h |
+| Saves | Three slots, autosave every 10 s, export / import |
+| Costs | `base x 1.15^level` for every shop line |

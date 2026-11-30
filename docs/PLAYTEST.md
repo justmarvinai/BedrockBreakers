@@ -17,7 +17,30 @@ is at `/sprites`.
 
 ---
 
-## Milestone 1 - Foundation
+## Milestone 1 - Look (next)
+
+Not built yet. What you will be asked to judge:
+
+1. **First impression at your real resolution.** Fullscreen at 1080p or
+   1440p: does one screenshot look like a game you would pay for?
+2. **Any window size.** Resize freely, try an ultrawide or a small window:
+   it should always fill the window with sharp pixels and a sensible layout.
+3. **Terrain.** Does rock read as rock rather than squares? Are cavities deep?
+4. **Light.** Daylight at the surface, darkness in unexplored rock, the
+   lantern around the pointer.
+5. **Dig feel** with the new chips, dust and sound.
+6. **Fonts and UI kit.** Readable, and in one style with the world?
+7. **The surface scene.** Sky, hills, headframe.
+
+Your verdict on this milestone is a gate: approve the direction, or tell me
+what is off, before anything else is built on it.
+
+---
+
+## Milestone 0 - Prototype (play-tested, superseded)
+
+This is the build you already tried. Kept for reference; the feedback from
+it produced plan v2.
 
 ### Controls
 
@@ -58,7 +81,7 @@ button and drag downward to reach Stone (100 m) quickly.
 - Below 200 m everything still looks like Stone.
 - Nothing is saved: a reload starts a new world.
 
-### Feedback that helps most
+### Outcome
 
-- Answers to Q1-Q5 in `USER_QUESTIONS.md`, and Q6-Q9 before milestone 2.
-- Anything about the art direction now, while there are only two biomes to redo.
+Play-tested on 2026-11-30. Verdict: too simple, too small on screen, art too
+rough and dated. That feedback produced plan v2 (`docs/DECISIONS.md`).
