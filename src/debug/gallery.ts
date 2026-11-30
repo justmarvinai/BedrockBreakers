@@ -157,7 +157,53 @@ const SCENES: Record<number, { rubble: MatId; seam: MatId; ores: [number, number
   [Mat.Rock]: { rubble: Mat.Rubble, seam: Mat.Shale, ores: [3, 4], find: Find.Geode, mixed: false },
   [Mat.Sandstone]: { rubble: Mat.SandstoneRubble, seam: Mat.Shale, ores: [5, 6], find: Find.Fossil, mixed: false },
   [Mat.Indigo]: { rubble: Mat.IndigoRubble, seam: Mat.Shale, ores: [7, 8], find: Find.Crystal, mixed: false },
+  [Mat.Magma]: { rubble: Mat.MagmaRubble, seam: Mat.Shale, ores: [9, 10], find: Find.Lava, mixed: false },
+  [Mat.Ruin]: { rubble: Mat.RuinRubble, seam: Mat.Shale, ores: [11, 12], find: Find.Rune, mixed: false },
+  [Mat.Core]: { rubble: Mat.CoreRubble, seam: Mat.Shale, ores: [13, 14], find: Find.None, mixed: false },
 };
+
+/**
+ * The Ruins' built things: a room of masonry, half dug out, with a relic
+ * chest on its rubble floor and a rune stone in its wall; beside it an arch
+ * over an open span, its keystone at the top, holding the stone above it.
+ */
+function ruinsSource(): BakeSource {
+  const top = 520;
+  const room = (c: number, y: number): boolean => c >= 1 && c <= 8 && y >= 1 && y <= 6;
+  const roomWall = (c: number, y: number): boolean => room(c, y) && (c === 1 || c === 8 || y === 1 || y === 6);
+  const arch = (c: number, y: number): boolean => c >= 11 && c <= 17 && y >= 1 && y <= 7;
+  const archStone = (c: number, y: number): boolean =>
+    arch(c, y) && (y === 1 || (y === 2 && (c <= 12 || c >= 16)) || c === 11 || c === 17);
+  const open = (c: number, r: number): boolean => {
+    const y = r - top;
+    if (y < 0) return true;
+    // the shaft down the middle, the room's upper half dug out, the span under the arch
+    if (c === 9 || c === 10) return y < 8;
+    if (room(c, y) && !roomWall(c, y) && y <= 3) return true;
+    return arch(c, y) && !archStone(c, y);
+  };
+  return {
+    seed: 4242,
+    solid: (c, r) => r >= 0 && !open(c, r),
+    ground: (c, r) => {
+      const y = r - top;
+      if (roomWall(c, y) || archStone(c, y)) return Mat.Masonry;
+      if (room(c, y)) return Mat.RuinRubble;
+      return Mat.Ruin;
+    },
+    wall: () => Mat.Ruin,
+    ore: (c, r) => ((c * 5 + r * 11) % 13 === 0 && !open(c, r) ? ORES[11 + ((c + r) % 2)] : null),
+    find: (c, r) => {
+      const y = r - top;
+      if (c === 14 && y === 1) return Find.Keystone;
+      if (c === 1 && y === 3) return Find.Rune;
+      if (c === 5 && y === 5) return Find.Relic;
+      if (c === 20 && y === 3) return Find.Lock;
+      return 0;
+    },
+    slabCrack: () => 0,
+  };
+}
 
 /** A shaft dug down onto a slab: the plate runs wall to wall under the biome's rock. `crack`: its damage level from the left to the right edge. */
 function slabSource(slab: MatId, ground: MatId, crack = false): BakeSource {
@@ -201,6 +247,8 @@ function sceneSource(top: number, ground: MatId, caveIn = false): BakeSource {
     solid: (c, r) => r >= 0 && (!open(c, r) || pile(c, r)),
     ground: (c, r) => {
       if (pile(c, r)) return kind.rubble;
+      // a lava pocket is a material of its own
+      if (kind.find === Find.Lava && isFind(c, r)) return Mat.LavaCrust;
       // a soft seam runs through the scene
       if (r - top === 7) return kind.seam;
       return kind.mixed && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground;
@@ -322,6 +370,9 @@ export function mountGallery(root: HTMLElement): void {
     ['stone', 120, Mat.Rock],
     ['fossil beds', 220, Mat.Sandstone],
     ['crystal caves', 320, Mat.Indigo],
+    ['magma', 420, Mat.Magma],
+    ['ruins', 520, Mat.Ruin],
+    ['core', 620, Mat.Core],
   ] as const) {
     const scene = sceneLayers(top, ground);
     const row = el('div', 'row');
@@ -337,6 +388,17 @@ export function mountGallery(root: HTMLElement): void {
     root.append(row3);
   }
 
+  // ---- the Ruins' built things
+  {
+    const w = 22 * 16;
+    const h = 10 * 16;
+    const out = new TerrainBaker(ruinsSource()).bake(0, 519 * 16, w, h);
+    const l: Layers = { w, h, color: out.color.slice(), aux: out.aux.slice() };
+    const row = el('div', 'row');
+    row.append(view(l, 'color', 2, 'ruins: a room (relic chest, rune stone), an arch with its keystone, a rune lock', true), view(l, 'lit', 2, 'lit', true));
+    root.append(row);
+  }
+
   // ---- slabs
   root.append(el('h2', undefined, 'Slabs: a shaft dug down onto each plate (color, lit, emissive)'));
   for (const [name, slab, ground] of [
@@ -344,7 +406,9 @@ export function mountGallery(root: HTMLElement): void {
     ['Granite Shelf (Stone)', Mat.Granite, Mat.Rock],
     ['Bone Plate (Fossil Beds)', Mat.Bone, Mat.Sandstone],
     ['Mirror Plate (Crystal Caves)', Mat.Mirror, Mat.Indigo],
-    ['Basalt (deep slabs, for now)', Mat.Basalt, Mat.Rock],
+    ['Basalt Cap (Magma)', Mat.Basalt, Mat.Magma],
+    ['Sealed Floor (Ruins)', Mat.Sealed, Mat.Ruin],
+    ['The Bedrock (Core)', Mat.Bedrock, Mat.Core],
   ] as const) {
     const l = slabLayers(slab, ground);
     const cracked = slabLayers(slab, ground, true);
@@ -376,6 +440,14 @@ export function mountGallery(root: HTMLElement): void {
     ['indigo rock', (x, y) => material(Mat.Indigo, x, y, 7, false)],
     ['indigo back wall', (x, y) => material(Mat.Indigo, x, y, 7, true)],
     ['rubble (indigo)', (x, y) => rubble(x, y, 7, Mat.Indigo)],
+    ['magma basalt', (x, y) => material(Mat.Magma, x, y, 7, false)],
+    ['magma back wall', (x, y) => material(Mat.Magma, x, y, 7, true)],
+    ['slag', (x, y) => material(Mat.Slag, x, y, 7, false)],
+    ['ruin stone', (x, y) => material(Mat.Ruin, x, y, 7, false)],
+    ['ruin back wall', (x, y) => material(Mat.Ruin, x, y, 7, true)],
+    ['masonry', (x, y) => material(Mat.Masonry, x, y, 7, false)],
+    ['core rock', (x, y) => material(Mat.Core, x, y, 7, false)],
+    ['core back wall', (x, y) => material(Mat.Core, x, y, 7, true)],
   ];
   for (const [name, draw] of mats) {
     const l = materialLayers(draw);

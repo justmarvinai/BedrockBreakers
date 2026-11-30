@@ -11,6 +11,13 @@ import {
   ORE_COMMON_AT,
   ORE_RARE_AT,
   ORE_RICHER_BELOW,
+  LAVA_POCKET_BLOCK,
+  LAVA_POCKET_CHANCE,
+  RELIC_CHANCE,
+  RUIN_ARCH_CHANCE,
+  RUIN_ROOM_CHANCE,
+  RUNE_LOCK_COLS,
+  RUNE_STONE_EVERY,
   SEAM_GAP_MIN,
   SEAM_GAP_SPREAD,
   SEAM_VEIN_BONUS,
@@ -109,9 +116,78 @@ function findTile(seed: number, col: number, row: number, biome: number, base: T
       if ((h % 1000) / 1000 >= CRYSTAL_BLOCK_CHANCE) return 0;
       return col === bx * 4 + ((h >>> 10) & 3) && row === by * 5 + ((h >>> 12) % 5) ? Tile.Crystal : 0;
     }
+    case 4: {
+      // lava pockets: small round blobs, one chance per block
+      const s = LAVA_POCKET_BLOCK;
+      const bx = Math.floor(col / s);
+      const by = Math.floor(row / s);
+      const h = hash2(seed + 551, bx, by);
+      if ((h % 1000) / 1000 >= LAVA_POCKET_CHANCE) return 0;
+      const cx = bx * s + 1.5 + ((h >>> 10) % (s - 3));
+      const cy = by * s + 1.5 + ((h >>> 14) % (s - 3));
+      const radius = 0.75 + ((h >>> 18) & 3) * 0.35;
+      return Math.hypot(col + 0.5 - cx, row + 0.5 - cy) <= radius ? Tile.LavaPocket : 0;
+    }
+    case 5:
+      return base === Tile.Ruin && hash2(seed + 561, col, row) % RUNE_STONE_EVERY === 0 ? Tile.RuneStone : 0;
     default:
       return 0;
   }
+}
+
+/** Rows of a Ruins block, and the columns of its two lanes beside the lift shaft. */
+const RUIN_BLOCK_ROWS = 10;
+const RUIN_LANES: readonly [number, number][] = [
+  [0, 9],
+  [14, 23],
+];
+
+/**
+ * The built part of the Ruins: beside the lift shaft, a block of 10 x 10
+ * cells may hold a room (masonry walls round a floor of rubble, a relic
+ * chest on it, rune stones in the walls) or an arch (masonry pillars and an
+ * arch stone span with a keystone in the middle, rubble under the span).
+ * Returns 0 where nothing is built. Pure: one cell at a time.
+ */
+function ruinAt(seed: number, col: number, row: number): TileId {
+  const inBiome = row % BIOME_ROWS;
+  if (inBiome < FIND_MARGIN_ROWS + 1 || inBiome >= BIOME_ROWS - SLAB_ROWS - FIND_MARGIN_ROWS - 1) return 0;
+  const lane = RUIN_LANES.findIndex(([a, b]) => col >= a && col <= b);
+  if (lane < 0) return 0;
+  const lc = col - RUIN_LANES[lane][0];
+  const block = Math.floor((inBiome - FIND_MARGIN_ROWS - 1) / RUIN_BLOCK_ROWS);
+  const lr = inBiome - FIND_MARGIN_ROWS - 1 - block * RUIN_BLOCK_ROWS;
+  const h = hash2(seed + 601, lane, block);
+  const roll = (h % 1000) / 1000;
+  if (roll < RUIN_ROOM_CHANCE) {
+    const w = 7 + ((h >>> 10) & 1);
+    const ht = 6;
+    const x = lc - ((h >>> 11) % (11 - w));
+    const y = lr - ((h >>> 14) % (RUIN_BLOCK_ROWS - ht + 1));
+    if (x < 0 || x >= w || y < 0 || y >= ht) return 0;
+    const wall = x === 0 || x === w - 1 || y === 0 || y === ht - 1;
+    if (wall) {
+      // two rune stones in the side walls
+      const r1 = 1 + ((h >>> 17) % (ht - 2));
+      const r2 = 1 + ((h >>> 20) % (ht - 2));
+      if ((x === 0 && y === r1) || (x === w - 1 && y === r2)) return Tile.RuneStone;
+      return Tile.Masonry;
+    }
+    const relic = ((h >>> 23) % 1000) / 1000 < RELIC_CHANCE;
+    if (relic && y === ht - 2 && x === 1 + ((h >>> 26) % (w - 2))) return Tile.Relic;
+    return Tile.RubbleRuin;
+  }
+  if (roll < RUIN_ROOM_CHANCE + RUIN_ARCH_CHANCE) {
+    const w = 7;
+    const ht = 7;
+    const x = lc - ((h >>> 11) % (11 - w));
+    const y = lr - ((h >>> 14) % (RUIN_BLOCK_ROWS - ht + 1));
+    if (x < 0 || x >= w || y < 0 || y >= ht) return 0;
+    if (y === 0) return x === 3 ? Tile.Keystone : Tile.Arch;
+    if (y === 1) return x <= 1 || x >= 5 ? Tile.Arch : Tile.RubbleRuin;
+    return x === 0 || x === w - 1 ? Tile.Arch : Tile.RubbleRuin;
+  }
+  return 0;
 }
 
 /**
@@ -127,7 +203,15 @@ function findTile(seed: number, col: number, row: number, biome: number, base: T
 export function generateTile(seed: number, col: number, row: number, rich = 0): TileId {
   if (row === 0) return Tile.Grass;
   const biome = biomeIndexForRow(row);
-  if (isSlabRow(row)) return BIOMES[biome].slabTile;
+  if (isSlabRow(row)) {
+    // the Sealed Floor carries four rune locks in its top row
+    if (biome === 5 && row === slabTopRow(5) && RUNE_LOCK_COLS.includes(col)) return Tile.RuneLock;
+    return BIOMES[biome].slabTile;
+  }
+  if (biome === 5) {
+    const built = ruinAt(seed, col, row);
+    if (built) return built;
+  }
   const seamRows = seams(seed);
   if (row < WORLD_ROWS && inSeam(seamRows[row], col)) return biome === 0 ? Tile.Sand : Tile.Shale;
 

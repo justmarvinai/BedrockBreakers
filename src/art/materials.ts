@@ -25,6 +25,17 @@ export const Mat = {
   Bone: 12,
   Mirror: 13,
   Basalt: 14,
+  Magma: 15,
+  MagmaRubble: 16,
+  Slag: 17,
+  Ruin: 18,
+  RuinRubble: 19,
+  Masonry: 20,
+  Core: 21,
+  CoreRubble: 22,
+  Bedrock: 23,
+  Sealed: 24,
+  LavaCrust: 25,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
@@ -360,6 +371,235 @@ function basalt(wx: number, wy: number, seed: number): void {
   sample.emissive = 0;
 }
 
+/**
+ * Magma: massive charcoal basalt. Its form comes from flow bands (wavy,
+ * mostly level streaks where the lava ran before it set) and from gas
+ * bubbles frozen into it, not from cells; thin seams of dark red show where
+ * lava last ran. Nothing in it glows: the lava pockets do. The back wall is
+ * smooth maroon with vertical heat stains.
+ */
+export function magma(wx: number, wy: number, seed: number, wall: boolean): void {
+  if (wall) {
+    const t = fbm(wx / 48, wy / 30, seed + 301, 3);
+    const stain = vnoise(wx / 6, wy / 40, seed + 302);
+    const w = 0.45 + (t - 0.5) * 0.7 + (stain - 0.5) * 0.25;
+    sample.color = pick(RAMPS.magmaWall, clamp01(w), wx, wy, 0.15);
+    sample.height = 0.15 + t * 0.08;
+    sample.emissive = 0;
+    return;
+  }
+  const flowY = wy + (fbm(wx / 34, wy / 60, seed + 303, 2) - 0.5) * 18;
+  const band = vnoise(wx / 70, flowY / 5, seed + 304);
+  const tone = fbm(wx / 40, wy / 26, seed + 305, 3);
+  let s = 0.4 + (band - 0.5) * 0.32 + (tone - 0.5) * 0.3;
+  let h = 0.5 + (tone - 0.5) * 0.35 + (band - 0.5) * 0.12;
+  // vesicles: round pores a few pixels wide, a lit lower rim, more of them in some bands
+  worley(wx / 6, wy / 5, seed + 306, 1);
+  if ((cell.id & 15) < (band > 0.6 ? 3 : 1) && cell.f1 < 0.3) {
+    const rim = cell.dy > 0.12;
+    s = rim ? s + 0.1 : Math.min(s, 0.1);
+    h = rim ? h : h - 0.3;
+  }
+  // a seam where lava last ran: dark red, cold
+  const seam = Math.abs(frac((wy * 0.9 + wx * 0.3 + (vnoise(wx / 13, wy / 13, seed + 307) - 0.5) * 16) / 61) - 0.5);
+  if (seam < 0.01) {
+    sample.color = RAMPS.lava[1];
+    sample.height = clamp01(h - 0.1);
+    sample.emissive = 0;
+    return;
+  }
+  sample.color = pick(RAMPS.magma, clamp01(s), wx, wy, 0.18);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * A lava pocket in the Magma rock: plates of dark crust over molten rock
+ * that glows through every crack between them. Sampled in world space, so a
+ * pocket of several tiles reads as one pool.
+ */
+function lavaCrust(wx: number, wy: number, seed: number): void {
+  const warp = (vnoise(wx / 9, wy / 9, seed + 311) - 0.5) * 3;
+  worley((wx + warp) / 5.5, (wy + warp) / 4.8, seed + 312, 0.9);
+  const gap = cell.f2 - cell.f1;
+  if (gap < 0.1) {
+    sample.color = RAMPS.lava[gap < 0.045 ? 5 : 4];
+    sample.height = 0.15;
+    sample.emissive = gap < 0.045 ? 1 : 0.75;
+    return;
+  }
+  const plate = ((cell.id >>> 8) & 255) / 255;
+  const glow = gap < 0.18;
+  sample.color = glow ? RAMPS.lava[2] : pick(RAMPS.slag, 0.25 + plate * 0.35 - cell.dy * 0.2, wx, wy, 0.2);
+  sample.height = 0.55 + plate * 0.15 - cell.f1 * 0.2;
+  sample.emissive = glow ? 0.35 : 0;
+}
+
+/**
+ * Ancient Ruins: moss teal stone in thick beds; moss gathers on the upper
+ * part of each bed. The back wall is deep teal with carved panels: someone
+ * worked this rock.
+ */
+export function ruin(wx: number, wy: number, seed: number, wall: boolean): void {
+  if (wall) {
+    const t = fbm(wx / 40, wy / 40, seed + 321, 3);
+    const px = ((wx % 48) + 48) % 48;
+    const py = ((wy % 40) + 40) % 40;
+    const inPanel = px > 6 && px < 42 && py > 6 && py < 34;
+    const rim = inPanel && (px < 8 || px > 40 || py < 8 || py > 32);
+    let w = 0.45 + (t - 0.5) * 0.5;
+    if (rim) w += 0.15;
+    else if (inPanel) w -= 0.1;
+    sample.color = pick(RAMPS.ruinWall, clamp01(w), wx, wy, 0.12);
+    sample.height = inPanel ? (rim ? 0.3 : 0.1) : 0.2;
+    sample.emissive = 0;
+    return;
+  }
+  const y = wy + (vnoise(wx / 40, 3, seed + 322) - 0.5) * 10;
+  const bed = Math.floor(y / 11);
+  const inBed = y - bed * 11;
+  const tone = fbm(wx / 30, wy / 22, seed + 323, 2);
+  let s = 0.45 + (rnd(bed, 0, seed + 324) - 0.5) * 0.2 + (tone - 0.5) * 0.3;
+  let h = 0.5 + (tone - 0.5) * 0.2;
+  // the top of a bed catches the light; the parting under it is dark
+  if (inBed < 1.2) {
+    s += 0.12;
+    h += 0.1;
+  } else if (inBed > 10.2) {
+    s -= 0.18;
+    h -= 0.15;
+  }
+  if (inBed < 3.5 && vnoise(wx / 7, wy / 5, seed + 325) > 0.56) {
+    sample.color = pick(RAMPS.lichen, clamp01(0.3 + rnd(wx, wy, seed + 326) * 0.6), wx, wy, 0.3);
+    sample.height = clamp01(h + 0.05);
+    sample.emissive = 0;
+    return;
+  }
+  sample.color = pick(RAMPS.ruin, clamp01(s), wx, wy, 0.18);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/** Built stone in the Ruins: dressed blocks laid in courses, mortar between them, a band of gold inlay every fifth course. */
+function masonry(wx: number, wy: number, seed: number): void {
+  const course = Math.floor(wy / 8);
+  const off = (course & 1) * 9;
+  const bx = Math.floor((wx + off) / 18);
+  const lx = wx + off - bx * 18;
+  const ly = wy - course * 8;
+  if (ly === 7 || lx === 17) {
+    sample.color = RAMPS.masonry[0];
+    sample.height = 0.1;
+    sample.emissive = 0;
+    return;
+  }
+  if (course % 5 === 0 && ly === 3) {
+    sample.color = RAMPS.brass[(wx >> 1) % 3 === 0 ? 4 : 3];
+    sample.height = 0.6;
+    sample.emissive = 0;
+    return;
+  }
+  let s = 0.45 + (rnd(bx, course, seed + 341) - 0.5) * 0.25 + (fbm(wx / 12, wy / 12, seed + 342, 2) - 0.5) * 0.2;
+  let h = 0.62;
+  if (ly === 0 || lx === 0) {
+    s += 0.15;
+    h = 0.72;
+  } else if (ly === 6 || lx === 16) {
+    s -= 0.12;
+    h = 0.5;
+  }
+  if (rnd(wx, wy, seed + 343) < 0.025) {
+    s -= 0.2; // a chip out of the face
+    h -= 0.15;
+  }
+  sample.color = pick(RAMPS.masonry, clamp01(s), wx, wy, 0.14);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * Core: plum-violet rock, smooth and glassy, run through with veins of hot
+ * pink light. The veins glow: the Core's light is part of its rock. The
+ * back wall is void purple with faint branching veins.
+ */
+export function core(wx: number, wy: number, seed: number, wall: boolean): void {
+  if (wall) {
+    const t = fbm(wx / 50, wy / 50, seed + 361, 3);
+    const vein = Math.abs(fbm(wx / 30, wy / 30, seed + 362, 2) - 0.5);
+    if (vein < 0.012) {
+      sample.color = RAMPS.corePink[1];
+      sample.height = 0.2;
+      sample.emissive = 0.12;
+      return;
+    }
+    sample.color = pick(RAMPS.coreWall, clamp01(0.45 + (t - 0.5) * 0.6), wx, wy, 0.12);
+    sample.height = 0.15 + t * 0.06;
+    sample.emissive = 0;
+    return;
+  }
+  const warp = (vnoise(wx / 31, wy / 31, seed + 363) - 0.5) * 9;
+  worley((wx + warp) / 24, (wy + warp) / 19, seed + 364, 1);
+  const lean = -cell.dx * 0.6 - cell.dy;
+  const tone = fbm(wx / 64, wy / 48, seed + 365, 2);
+  let s = 0.42 + (((cell.id >>> 12) & 255) / 255 - 0.5) * 0.14 + (tone - 0.5) * 0.28 + lean * 0.16;
+  const h = 0.5 + lean * 0.3 - cell.f1 * 0.1;
+  const vein = Math.abs(fbm(wx / 28, wy / 26, seed + 366, 3) - 0.5);
+  if (vein < 0.016) {
+    sample.color = RAMPS.corePink[vein < 0.007 ? 3 : 2];
+    sample.height = clamp01(h + 0.04);
+    sample.emissive = vein < 0.007 ? 0.5 : 0.25;
+    return;
+  }
+  if (vein < 0.03) s -= 0.12; // the vein's dark halo
+  sample.color = pick(RAMPS.core, clamp01(s), wx, wy, 0.16);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/** The Bedrock (the last slab): one massive piece of near-black plum, with a few thin veins of glowing pink. */
+function bedrock(wx: number, wy: number, seed: number): void {
+  const tone = fbm(wx / 70, wy / 30, seed + 381, 3);
+  let s = 0.45 + (tone - 0.5) * 0.55;
+  const h = 0.5 + (tone - 0.5) * 0.3;
+  const vein = Math.abs(fbm(wx / 34, wy / 18, seed + 382, 2) - 0.5);
+  if (vein < 0.01) {
+    sample.color = RAMPS.corePink[vein < 0.005 ? 3 : 2];
+    sample.height = h;
+    sample.emissive = vein < 0.005 ? 0.45 : 0.2;
+    return;
+  }
+  if (rnd(wx, wy, seed + 383) < 0.02) s += 0.18; // glassy specks
+  sample.color = pick(RAMPS.bedrock, clamp01(s), wx, wy, 0.15);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/** The Sealed Floor: large dressed panels with a carved ring in each. */
+function sealed(wx: number, wy: number, seed: number): void {
+  const px = ((wx % 48) + 48) % 48;
+  const py = ((wy % 48) + 48) % 48;
+  if (px === 0 || py === 0) {
+    sample.color = RAMPS.masonry[0];
+    sample.height = 0.2;
+    sample.emissive = 0;
+    return;
+  }
+  const r = Math.hypot(px - 24, py - 24);
+  const ring = Math.abs(r - 14) < 0.8 || Math.abs(r - 9) < 0.6;
+  let s = 0.4 + (fbm(wx / 26, wy / 26, seed + 391, 2) - 0.5) * 0.3 + (rnd(Math.floor(wx / 48), Math.floor(wy / 48), seed + 392) - 0.5) * 0.12;
+  let h = 0.6;
+  if (ring) {
+    s = 0.12;
+    h = 0.3;
+  } else if (px === 1 || py === 1) {
+    s += 0.12;
+    h = 0.7;
+  }
+  sample.color = pick(RAMPS.masonry, clamp01(s), wx, wy, 0.12);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
 /** Rubble: loose, small stones in the colors of the rock it came from. */
 export function rubble(wx: number, wy: number, seed: number, from: MatId): void {
   worley(wx / 5.5, wy / 5, seed + 21, 1);
@@ -450,6 +690,28 @@ export function material(id: MatId, wx: number, wy: number, seed: number, wall: 
       return mirror(wx, wy, seed);
     case Mat.Basalt:
       return basalt(wx, wy, seed);
+    case Mat.Magma:
+      return magma(wx, wy, seed, wall);
+    case Mat.MagmaRubble:
+      return rubble(wx, wy, seed, Mat.Magma);
+    case Mat.Slag:
+      return rubble(wx, wy, seed, Mat.Slag);
+    case Mat.Ruin:
+      return ruin(wx, wy, seed, wall);
+    case Mat.RuinRubble:
+      return rubble(wx, wy, seed, Mat.Ruin);
+    case Mat.Masonry:
+      return masonry(wx, wy, seed);
+    case Mat.Core:
+      return core(wx, wy, seed, wall);
+    case Mat.CoreRubble:
+      return rubble(wx, wy, seed, Mat.Core);
+    case Mat.Bedrock:
+      return bedrock(wx, wy, seed);
+    case Mat.Sealed:
+      return sealed(wx, wy, seed);
+    case Mat.LavaCrust:
+      return lavaCrust(wx, wy, seed);
     default:
       return soil(wx, wy, seed, wall);
   }
@@ -481,6 +743,23 @@ export function matRamp(id: MatId): Ramp {
       return RAMPS.mirror;
     case Mat.Basalt:
       return RAMPS.basalt;
+    case Mat.Magma:
+    case Mat.MagmaRubble:
+      return RAMPS.magma;
+    case Mat.Slag:
+    case Mat.LavaCrust:
+      return RAMPS.slag;
+    case Mat.Ruin:
+    case Mat.RuinRubble:
+      return RAMPS.ruin;
+    case Mat.Masonry:
+    case Mat.Sealed:
+      return RAMPS.masonry;
+    case Mat.Core:
+    case Mat.CoreRubble:
+      return RAMPS.core;
+    case Mat.Bedrock:
+      return RAMPS.bedrock;
     default:
       return RAMPS.soil;
   }
@@ -491,12 +770,15 @@ export function wallRamp(id: MatId): Ramp {
   if (id === Mat.Rock) return RAMPS.rockWall;
   if (id === Mat.Sandstone) return RAMPS.sandstoneWall;
   if (id === Mat.Indigo) return RAMPS.indigoWall;
+  if (id === Mat.Magma) return RAMPS.magmaWall;
+  if (id === Mat.Ruin) return RAMPS.ruinWall;
+  if (id === Mat.Core) return RAMPS.coreWall;
   return RAMPS.soilWall;
 }
 
 /** The materials only slabs are made of. */
 export function isSlabMat(id: MatId): boolean {
-  return id >= Mat.Hardpan && id <= Mat.Basalt;
+  return (id >= Mat.Hardpan && id <= Mat.Basalt) || id === Mat.Bedrock || id === Mat.Sealed;
 }
 
 /** True for the materials that are stone rather than earth (sound, dust and sparks differ). */

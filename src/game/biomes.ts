@@ -32,9 +32,9 @@ export const BIOMES: ReadonlyArray<BiomeDef> = [
   def(1, 'stone', Tile.Rock, Mat.Rock, true),
   def(2, 'fossil', Tile.Sandstone, Mat.Sandstone, true),
   def(3, 'crystal', Tile.Indigo, Mat.Indigo, true),
-  def(4, 'magma', Tile.Rock, Mat.Rock, false),
-  def(5, 'ruins', Tile.Rock, Mat.Rock, false),
-  def(6, 'core', Tile.Rock, Mat.Rock, false),
+  def(4, 'magma', Tile.Magma, Mat.Magma, true),
+  def(5, 'ruins', Tile.Ruin, Mat.Ruin, true),
+  def(6, 'core', Tile.Core, Mat.Core, true),
 ];
 
 /** Index of the biome a row belongs to (rows above ground count as biome 0). */

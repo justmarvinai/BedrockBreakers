@@ -31,10 +31,25 @@ export const RAMPS = {
   indigoWall: r('100c1c', '19132d', '231c3f', '2e2651', '3a3065'),
   crystalCyan: r('123a52', '1d6a82', '2fa2b4', '58d2d6', 'a2f4ee', 'eafffb'),
   crystalMagenta: r('3a1240', '6a1d6e', '9c2f98', 'cc58c0', 'f09ae0', 'ffe0f6'),
+  // ---- Magma: charcoal basalt, dark maroon wall, lava
+  magma: r('140f13', '211819', '302222', '412e2b', '553c35', '6b4b40', '85604f'),
+  magmaWall: r('16080a', '210c0e', '2e1112', '3c1717', '4c1d1c'),
+  lava: r('3a0a04', '7a1a06', 'c03a0a', 'f06a10', 'ff9a28', 'ffd060', 'fff4c0'),
+  slag: r('100c12', '1c161e', '2a212c', '3a2e3c', '4d3e4e', '635262'),
+  // ---- Ancient Ruins: moss teal stone, deep teal wall, cut masonry, rune green
+  ruin: r('102220', '18322d', '22433c', '2e554c', '3d685d', '4f7c6e', '689483'),
+  ruinWall: r('08130f', '0c1b17', '11241f', '172e28', '1e3932'),
+  masonry: r('1c2622', '293631', '374740', '485a51', '5c6e63', '738578', '8e9f8f'),
+  rune: r('0c2a14', '17502a', '22803e', '3cb85a', '78e890', 'c8ffd4'),
+  // ---- Core: plum-violet rock, void purple wall, hot pink light
+  core: r('1c0b1e', '2c1132', '3e1946', '53235c', '6a2f72', '843d8a', 'a352a8'),
+  coreWall: r('0b050f', '130919', '1b0d23', '23112d', '2d1739'),
+  corePink: r('4a0c2e', '8a1850', 'c82a6e', 'f04c8e', 'ff8ab8', 'ffd0e4', 'fff4fa'),
   // ---- Slabs
   hardpan: r('211915', '3a2c23', '574333', '755b42', '937553', 'b19268', 'c9ad80'),
   granite: r('1c1820', '332c36', '4e434e', '6d5f68', '8f7d83', 'b29fa0', 'd4c3bd'),
   basalt: r('0c0b10', '17151d', '24212b', '33303b', '46424e'),
+  bedrock: r('09050b', '110913', '1a0d1c', '231126', '2e1630', '3b1c3c'),
   mirror: r('05060c', '0b0e1a', '131a2c', '1d2a44', '2e4466', '4f78a0', '9ed6f0'),
   // ---- Finds
   chestWood: r('24140f', '3e2216', '5e361c', '7e4c24', 'a0682e'),

@@ -104,6 +104,19 @@ export const CACHE_EVERY = 380;
 export const GEODE_EVERY = 330;
 export const FOSSIL_EVERY = 200;
 export const CRYSTAL_BLOCK_CHANCE = 0.45;
+/** Magma: one chance for a lava pocket per block of this many cells square, taken this often. */
+export const LAVA_POCKET_BLOCK = 7;
+export const LAVA_POCKET_CHANCE = 0.3;
+/** Ruins: rune stones scattered in the stone (one cell in this many), besides the ones in room walls. */
+export const RUNE_STONE_EVERY = 300;
+/** Ruins: chances that a block beside the shaft holds a room, or an arch. */
+export const RUIN_ROOM_CHANCE = 0.38;
+export const RUIN_ARCH_CHANCE = 0.3;
+/** Ruins: chance that a room has a relic chest on its floor. */
+export const RELIC_CHANCE = 0.6;
+/** The Sealed Floor's four rune locks sit in its top row at these columns. */
+export const RUNE_LOCK_COLS: readonly number[] = [3, 9, 14, 20];
+
 /** Finds stay out of the first rows of a biome, and caches out of the tutorial's ground. */
 export const FIND_MARGIN_ROWS = 3;
 export const CACHE_FIRST_ROW = 12;

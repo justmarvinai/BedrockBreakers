@@ -11,7 +11,21 @@ import { ihash } from './noise';
 import { Pix } from './pix';
 import type { Color } from './ramps';
 
-export type OreShape = 'chunk' | 'nugget' | 'band' | 'shard' | 'drop' | 'flake' | 'prism' | 'facet';
+export type OreShape =
+  | 'chunk'
+  | 'nugget'
+  | 'band'
+  | 'shard'
+  | 'drop'
+  | 'flake'
+  | 'prism'
+  | 'facet'
+  | 'blade'
+  | 'brilliant'
+  | 'pebble'
+  | 'sun'
+  | 'orb'
+  | 'star';
 
 /** The visual half of an ore definition (game/ores.ts adds the rules). */
 export interface OreLook {
@@ -45,6 +59,18 @@ export const ORE_LOOKS: readonly OreLook[] = [
   { id: 7, shape: 'prism', ramp: [0x241038, 0x55288a, 0x9758d2, 0xd8b0ff], glint: 0xfff0ff, glow: 0.65, light: [0.74, 0.46, 1.0] },
   // sapphire: deep blue stones with cut facets
   { id: 8, shape: 'facet', ramp: [0x0a123e, 0x1a3a9a, 0x3a7ce2, 0xa4d0ff], glint: 0xffffff, glow: 1, light: [0.35, 0.62, 1.0] },
+  // obsidian: black glass blades with a violet sheen
+  { id: 9, shape: 'blade', ramp: [0x0c0a18, 0x2c2250, 0x5a489a, 0xaa98ec], glint: 0xf0e8ff, glow: 0.55, light: [0.62, 0.52, 1.0] },
+  // ruby: round cut stones, deep red with a bright table
+  { id: 10, shape: 'brilliant', ramp: [0x3a0610, 0x8a0e24, 0xd82848, 0xff8098], glint: 0xffe8ee, glow: 1, light: [1.0, 0.3, 0.4] },
+  // jade: smooth green pebbles with a soft sheen
+  { id: 11, shape: 'pebble', ramp: [0x0a2a1a, 0x1a5a34, 0x34945a, 0x7ad49a], glint: 0xe6fff0, glow: 0.5, light: [0.4, 1.0, 0.6] },
+  // sun gold: nuggets with rays, bright as the sun
+  { id: 12, shape: 'sun', ramp: [0x5a3404, 0xb87a08, 0xf4c020, 0xfff07a], glint: 0xffffff, glow: 1, light: [1.0, 0.85, 0.35] },
+  // core ore: glowing pink orbs
+  { id: 13, shape: 'orb', ramp: [0x3a0a2a, 0x8a1a5a, 0xe0408a, 0xff9ac8], glint: 0xffffff, glow: 1, light: [1.0, 0.4, 0.75] },
+  // star diamond: four-pointed white stars
+  { id: 14, shape: 'star', ramp: [0x2a2a4a, 0x7a7ab8, 0xd0d8ff, 0xffffff], glint: 0xffffff, glow: 1, light: [0.85, 0.9, 1.0] },
 ];
 
 /** Result of the last successful `blob()` / `oreAt()` call. */
@@ -98,6 +124,60 @@ function blob(look: OreLook, dx: number, dy: number, size: number, bits: number)
       d = Math.max((ax + ay) / (size * 1.35), Math.max(ax, ay) / size);
       face = d > 0.82 ? 0 : ax + ay < size * 0.45 ? 3 : dx < 0 && dy < 0 ? 3 : dx > 0 && dy > 0 ? 1 : 2;
       glint = Math.abs(dx + size * 0.2) < 0.55 && Math.abs(dy + size * 0.2) < 0.55;
+      break;
+    }
+    case 'blade': {
+      // a long, thin, sharp blade of glass, one side catching the light
+      const a = SHARD_ANGLES[bits & 3] + 0.4;
+      const along = dx * Math.cos(a) + dy * Math.sin(a);
+      const across = -dx * Math.sin(a) + dy * Math.cos(a);
+      const t = Math.abs(along) / (size * 1.9);
+      if (t >= 1) return false;
+      d = Math.abs(across) / (1.4 * (1 - t * 0.85));
+      face = d > 0.72 ? 0 : across < 0 ? 3 : 1;
+      glint = across < 0 && d < 0.6 && Math.abs(along + size * 0.6) < 0.7;
+      break;
+    }
+    case 'brilliant': {
+      // a round cut stone: a ring of facets around a bright table
+      const r = Math.hypot(dx, dy);
+      d = r / (size * 1.05);
+      const sector = Math.floor((Math.atan2(dy, dx) + Math.PI) / (Math.PI / 4)) & 1;
+      face = d > 0.8 ? 0 : d < 0.38 ? 3 : sector ? 2 : 1;
+      glint = Math.abs(dx + size * 0.3) < 0.55 && Math.abs(dy + size * 0.3) < 0.55;
+      break;
+    }
+    case 'pebble': {
+      // a smooth oval, soft light on its upper left
+      d = Math.hypot(dx / (size * 1.25), dy / (size * 0.85));
+      face = d > 0.82 ? 0 : dx + dy < -size * 0.4 ? 3 : dx + dy > size * 0.6 ? 1 : 2;
+      glint = Math.abs(dx + size * 0.45) < 0.55 && Math.abs(dy + size * 0.3) < 0.55;
+      break;
+    }
+    case 'sun': {
+      // a nugget with short rays all around
+      const a = Math.atan2(dy, dx) + (bits & 7) * 0.3;
+      const ray = Math.cos(a * 6) > 0.55 ? 1.35 : 0.82;
+      d = Math.hypot(dx, dy) / (size * ray);
+      face = d > 0.8 ? 0 : Math.hypot(dx, dy) < size * 0.45 ? 3 : dx + dy < 0 ? 2 : 1;
+      glint = Math.abs(dx + size * 0.25) < 0.55 && Math.abs(dy + size * 0.25) < 0.55;
+      break;
+    }
+    case 'orb': {
+      // a glowing sphere, brightest at its heart
+      const r = Math.hypot(dx, dy);
+      d = r / size;
+      face = d > 0.82 ? 0 : d < 0.4 ? 3 : dx + dy < 0 ? 2 : 1;
+      glint = Math.abs(dx + size * 0.35) < 0.55 && Math.abs(dy + size * 0.35) < 0.55;
+      break;
+    }
+    case 'star': {
+      // a four-pointed star: two crossed diamonds
+      const ax = Math.abs(dx);
+      const ay = Math.abs(dy);
+      d = Math.min((ax + ay * 2.4) / (size * 1.7), (ax * 2.4 + ay) / (size * 1.7));
+      face = d > 0.78 ? 0 : ax + ay < size * 0.35 ? 3 : dx < 0 || dy < 0 ? 2 : 1;
+      glint = ax < 0.6 && ay < 0.6;
       break;
     }
     case 'nugget':
@@ -212,6 +292,55 @@ function gemShade(shape: OreShape, variant: number, dx: number, dy: number): num
       if (dx === -1 && dy === -1) return 4;
       if (dy <= 0) return dx < 0 ? 3 : dx === 0 ? 3 : 2;
       return dx < 0 ? 2 : 1;
+    }
+    case 'blade': {
+      // obsidian: a sharp diagonal blade
+      const along = variant ? dx + dy : dx - dy;
+      const off = variant ? dx - dy : dx + dy;
+      if (Math.abs(along) > 6 || Math.abs(off) > 1 || (Math.abs(along) >= 5 && off !== 0)) return -1;
+      if (along === -2 && off === -1) return 4;
+      return off < 0 ? 3 : off === 0 ? 2 : 1;
+    }
+    case 'brilliant': {
+      // ruby: a round cut stone with a bright table
+      const r = Math.hypot(dx, dy);
+      if (r > 3.2) return -1;
+      if (dx === -1 && dy === -1) return 4;
+      if (r < 1.3) return 3;
+      return Math.floor((Math.atan2(dy, dx) + Math.PI) / (Math.PI / 4)) & 1 ? 2 : 1;
+    }
+    case 'pebble': {
+      // jade: a smooth oval
+      const px = variant ? dy : dx;
+      const py = variant ? dx : dy;
+      if ((px / 3.4) ** 2 + (py / 2.4) ** 2 > 1) return -1;
+      if (px === -1 && py === -1) return 4;
+      return px + py < -1 ? 3 : px + py > 2 ? 1 : 2;
+    }
+    case 'sun': {
+      // sun gold: a round nugget with rays
+      const core = Math.hypot(dx, dy) <= 2.2;
+      const ray = (dx === 0 && ay <= 3) || (dy === 0 && ax <= 3) || (variant ? ax === ay && ax <= 3 : false);
+      if (!core && !ray) return -1;
+      if (dx === -1 && dy === -1) return 4;
+      if (!core) return 2;
+      return dx + dy < 0 ? 3 : dx + dy > 1 ? 1 : 2;
+    }
+    case 'orb': {
+      // core ore: a glowing ball
+      const r = Math.hypot(dx, dy);
+      if (r > 3.1) return -1;
+      if ((dx === -1 && dy === -1) || r < 0.8) return 4;
+      if (r < 1.6) return 3;
+      return dx + dy < 0 ? 2 : 1;
+    }
+    case 'star': {
+      // star diamond: a four-pointed star
+      const inside = (dx === 0 && ay <= 3) || (dy === 0 && ax <= 3) || (ax <= 1 && ay <= 1);
+      if (!inside) return -1;
+      if (dx === 0 && dy === 0) return 4;
+      if (ax <= 1 && ay <= 1) return 3;
+      return dx < 0 || dy < 0 ? 2 : 1;
     }
     case 'band': {
       // a blocky piece of iron ore with rust-dark and bright layers

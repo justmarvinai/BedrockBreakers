@@ -30,6 +30,12 @@ const EN = {
   'ore.gold': 'Gold',
   'ore.amethyst': 'Amethyst',
   'ore.sapphire': 'Sapphire',
+  'ore.obsidian': 'Obsidian',
+  'ore.ruby': 'Ruby',
+  'ore.jade': 'Jade',
+  'ore.sunGold': 'Sun Gold',
+  'ore.coreOre': 'Core Ore',
+  'ore.starDiamond': 'Star Diamond',
 
   // heads-up display
   'hud.depth': 'Depth {0} m',
@@ -326,6 +332,8 @@ const EN = {
   'extra.luckyCrack.text': 'Geodes roll their rarity twice and keep the better.',
   'extra.cleanCut': 'Clean Cut',
   'extra.cleanCut.text': 'Fossils survive falls, blasts and machines as well as the pick.',
+  'extra.coolHead': 'Cool Head',
+  'extra.coolHead.text': 'An overheated pick cools down twice as fast.',
 
   // things that happen
   'unlock.toast': 'New in the shop: {0}',

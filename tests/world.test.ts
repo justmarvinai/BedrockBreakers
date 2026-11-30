@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BIOME_COUNT, DOCK_MAX_W, DOCK_MIN_W, RAIL_W, SHAFT_W, TILE, WORLD_COLS, WORLD_ROWS } from '../src/config';
 import { Display } from '../src/engine/display';
 import { hash01, hash2, mulberry32, valueNoise } from '../src/engine/rng';
-import { BASE_TILE_HP, BIOME_HARDNESS, tileHp, upgradeCost } from '../src/game/balance';
+import { BASE_TILE_HP, BIOME_HARDNESS, RUNE_LOCK_COLS, tileHp, upgradeCost } from '../src/game/balance';
 import { BIOMES, biomeIndexForRow } from '../src/game/biomes';
 import { digTargets } from '../src/game/digging';
 import { LightGrid, caveLight } from '../src/game/lightGrid';
@@ -197,7 +197,11 @@ describe('biomes of milestone 5', () => {
       expect(top).toBe(b * 100 + 97);
       for (let r = top; r < top + 3; r++) {
         expect(isSlabRow(r)).toBe(true);
-        for (let c = 0; c < w.cols; c++) expect(SLAB[w.tileAt(c, r)], `slab of biome ${b} at ${c},${r}`).toBe(1 + b);
+        for (let c = 0; c < w.cols; c++) {
+          // the Sealed Floor's rune locks sit in its top row
+          if (b === 5 && r === top && RUNE_LOCK_COLS.includes(c)) expect(w.tileAt(c, r)).toBe(Tile.RuneLock);
+          else expect(SLAB[w.tileAt(c, r)], `slab of biome ${b} at ${c},${r}`).toBe(1 + b);
+        }
       }
       expect(isSlabRow(top - 1)).toBe(false);
       expect(SLAB[w.tileAt(5, top - 1)]).toBe(0);

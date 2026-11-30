@@ -2,7 +2,23 @@ import { Mat, type MatId } from '../art/materials';
 import { ORE_LOOKS, type OreLook } from '../art/ore';
 import { oreValue } from './balance';
 
-export const Ore = { None: 0, Coal: 1, Copper: 2, Iron: 3, Silver: 4, Amber: 5, Gold: 6, Amethyst: 7, Sapphire: 8 } as const;
+export const Ore = {
+  None: 0,
+  Coal: 1,
+  Copper: 2,
+  Iron: 3,
+  Silver: 4,
+  Amber: 5,
+  Gold: 6,
+  Amethyst: 7,
+  Sapphire: 8,
+  Obsidian: 9,
+  Ruby: 10,
+  Jade: 11,
+  SunGold: 12,
+  CoreOre: 13,
+  StarDiamond: 14,
+} as const;
 export type OreId = number;
 
 /** An ore: how it looks (OreLook, defined with the art) plus what it is worth and where it lives. */
@@ -29,16 +45,29 @@ export const ORES: readonly OreDef[] = [
   { ...ORE_LOOKS[Ore.Gold], key: 'gold', biome: 2, rare: true, value: oreValue(2, true), host: Mat.Sandstone },
   { ...ORE_LOOKS[Ore.Amethyst], key: 'amethyst', biome: 3, rare: false, value: oreValue(3, false), host: Mat.Indigo },
   { ...ORE_LOOKS[Ore.Sapphire], key: 'sapphire', biome: 3, rare: true, value: oreValue(3, true), host: Mat.Indigo },
+  { ...ORE_LOOKS[Ore.Obsidian], key: 'obsidian', biome: 4, rare: false, value: oreValue(4, false), host: Mat.Magma },
+  { ...ORE_LOOKS[Ore.Ruby], key: 'ruby', biome: 4, rare: true, value: oreValue(4, true), host: Mat.Magma },
+  { ...ORE_LOOKS[Ore.Jade], key: 'jade', biome: 5, rare: false, value: oreValue(5, false), host: Mat.Ruin },
+  { ...ORE_LOOKS[Ore.SunGold], key: 'sunGold', biome: 5, rare: true, value: oreValue(5, true), host: Mat.Ruin },
+  { ...ORE_LOOKS[Ore.CoreOre], key: 'coreOre', biome: 6, rare: false, value: oreValue(6, false), host: Mat.Core },
+  { ...ORE_LOOKS[Ore.StarDiamond], key: 'starDiamond', biome: 6, rare: true, value: oreValue(6, true), host: Mat.Core },
 ];
 
 export function oreDef(id: OreId): OreDef {
   return ORES[id] ?? ORES[0];
 }
 
-/** The common and the rare ore of a biome. Biomes without art yet (milestone 6) borrow Stone's. */
+const BIOME_ORES: readonly (readonly [OreId, OreId])[] = [
+  [Ore.Coal, Ore.Copper],
+  [Ore.Iron, Ore.Silver],
+  [Ore.Amber, Ore.Gold],
+  [Ore.Amethyst, Ore.Sapphire],
+  [Ore.Obsidian, Ore.Ruby],
+  [Ore.Jade, Ore.SunGold],
+  [Ore.CoreOre, Ore.StarDiamond],
+];
+
+/** The common and the rare ore of a biome. */
 export function oresOfBiome(biome: number): readonly [OreId, OreId] {
-  if (biome === 0) return [Ore.Coal, Ore.Copper];
-  if (biome === 2) return [Ore.Amber, Ore.Gold];
-  if (biome === 3) return [Ore.Amethyst, Ore.Sapphire];
-  return [Ore.Iron, Ore.Silver];
+  return BIOME_ORES[Math.max(0, Math.min(BIOME_ORES.length - 1, biome))];
 }

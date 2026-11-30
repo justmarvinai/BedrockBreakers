@@ -9,8 +9,13 @@ import { TILE } from '../config';
 import { ihash } from './noise';
 import { RAMPS, type Color } from './ramps';
 
-/** Kinds of find, as tile definitions name them. */
-export const Find = { None: 0, Cache: 1, Geode: 2, Fossil: 3, Crystal: 4 } as const;
+/**
+ * Kinds of find, as tile definitions name them. From milestone 6 also the
+ * special tiles of the deep biomes that are opened by breaking them: rune
+ * stones and relic chests (Ruins), lava pockets (Magma), the keystone of an
+ * arch, and the rune locks of the Sealed Floor.
+ */
+export const Find = { None: 0, Cache: 1, Geode: 2, Fossil: 3, Crystal: 4, Rune: 5, Relic: 6, Lava: 7, Keystone: 8, Lock: 9 } as const;
 export type FindKind = (typeof Find)[keyof typeof Find];
 
 /** Result of the last successful `findAt()` call. */
@@ -133,6 +138,72 @@ function crystal(lx: number, ly: number, h: number): boolean {
   return false;
 }
 
+/** The four rune glyphs, 5x5, carved into rune stones and locks. */
+const GLYPHS = [
+  ['..#..', '.###.', '#.#.#', '..#..', '..#..'],
+  ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+  ['.###.', '#...#', '#.#.#', '#...#', '.###.'],
+  ['#.#.#', '#.#.#', '#####', '..#..', '.###.'],
+];
+
+/** A carved stone tablet with a rune that glows green. */
+function runeStone(lx: number, ly: number, h: number): boolean {
+  if (lx < 3 || lx > 12 || ly < 2 || ly > 13) return false;
+  if ((lx === 3 || lx === 12) && (ly === 2 || ly === 13)) return false;
+  const stone = RAMPS.masonry;
+  const glyph = GLYPHS[h & 3];
+  const gx = lx - 5;
+  const gy = ly - 5;
+  if (gx >= 0 && gx < 5 && gy >= 0 && gy < 5 && glyph[gy][gx] === '#') return out(RAMPS.rune[(gx + gy) % 3 === 0 ? 5 : 4], 0.45, 1);
+  if (lx === 3 || lx === 12 || ly === 2 || ly === 13) return out(stone[1], 0.55);
+  return out(stone[ly < 5 ? 4 : 3], 0.7);
+}
+
+/** A relic chest from the Ruins: stone-teal, gold trim, a gem in its lock. */
+function relic(lx: number, ly: number, h: number): boolean {
+  const y = ly - (h & 1);
+  if (y < 4 || y > 12 || lx < 2 || lx > 13) return false;
+  if (y === 4 && (lx < 3 || lx > 12)) return false;
+  const body = RAMPS.ruin;
+  const gold = RAMPS.brass;
+  if (y === 4 || lx === 2 || lx === 13 || y === 12) return out(gold[y === 4 ? 4 : 3], 0.8);
+  if (y === 7) return out(gold[2], 0.7);
+  if ((lx === 7 || lx === 8) && (y === 8 || y === 9)) return out(RAMPS.rune[y === 8 ? 5 : 4], 0.9, 0.8);
+  return out(body[y < 7 ? 5 : (lx + y) % 4 === 0 ? 4 : 3], 0.72);
+}
+
+/** The keystone at the top of an arch: a wedge of dressed stone with a gold rim. */
+function keystone(lx: number, ly: number): boolean {
+  if (ly < 1 || ly > 14) return false;
+  const half = 7 - (ly - 1) * 0.28;
+  const dx = Math.abs(lx + 0.5 - 8);
+  if (dx > half) return false;
+  const gold = RAMPS.brass;
+  const stone = RAMPS.masonry;
+  if (dx > half - 1 || ly === 1 || ly === 14) return out(gold[ly === 1 ? 4 : 3], 0.8);
+  // a carved mark in the middle
+  if (lx >= 7 && lx <= 8 && ly >= 5 && ly <= 10) return out(stone[1], 0.4);
+  return out(stone[ly < 6 ? 5 : 4], 0.75);
+}
+
+/** A rune lock of the Sealed Floor: a stone disc with a ring of glowing runes. */
+function lock(lx: number, ly: number, h: number): boolean {
+  const dx = lx + 0.5 - 8;
+  const dy = ly + 0.5 - 8;
+  const r = Math.hypot(dx, dy);
+  if (r > 7.4) return false;
+  const stone = RAMPS.masonry;
+  if (r > 6.6) return out(stone[1], 0.55);
+  if (r > 4.6) {
+    // the ring: marks of light all around
+    const mark = (Math.floor((Math.atan2(dy, dx) + Math.PI) * 2.6 + (h & 3)) & 1) === 0;
+    return mark ? out(RAMPS.rune[4], 0.5, 1) : out(stone[2], 0.6);
+  }
+  // the keyhole
+  if (Math.abs(dx) < 1 && dy > -2.5 && dy < 2.5) return out(RAMPS.rune[1], 0.3, 0.5);
+  return out(stone[dx + dy < 0 ? 5 : 4], 0.78);
+}
+
 /**
  * Is pixel (lx, ly) of the find at (col, row) part of its picture? Fills
  * `findPix` when it is. The same tile always looks the same.
@@ -149,6 +220,17 @@ export function findAt(kind: number, seed: number, col: number, row: number, lx:
       return fossilShape(row) === 'ammonite' ? ammonite(lx, ly, h) : bone(lx, ly, h);
     case Find.Crystal:
       return crystal(lx, ly, h);
+    case Find.Rune:
+      return runeStone(lx, ly, h);
+    case Find.Relic:
+      return relic(lx, ly, h);
+    // a lava pocket is drawn by its material (art/materials.ts lavaCrust), so neighbors read as one pool
+    case Find.Lava:
+      return false;
+    case Find.Keystone:
+      return keystone(lx, ly);
+    case Find.Lock:
+      return lock(lx, ly, h);
     default:
       return false;
   }

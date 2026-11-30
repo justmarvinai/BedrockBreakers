@@ -41,6 +41,12 @@ export const Tile = {
   Geode: 41,
   Fossil: 42,
   Crystal: 43,
+  /** Special tiles of the deep biomes, opened by breaking them (see art/finds.ts `Find`). */
+  RuneStone: 44,
+  Relic: 45,
+  LavaPocket: 46,
+  Keystone: 47,
+  RuneLock: 48,
   /** The slab at the bottom of each biome: one shared HP pool, never falls (game/slabs.ts). */
   SlabHardpan: 50,
   SlabGranite: 51,
@@ -49,6 +55,30 @@ export const Tile = {
   SlabBasalt: 54,
   SlabSealed: 55,
   SlabBedrock: 56,
+  /** Magma: charcoal basalt, its ores, cooled lava (slag) and its rubble. */
+  Magma: 60,
+  Obsidian: 61,
+  Ruby: 62,
+  Slag: 63,
+  RubbleMagma: 64,
+  RubbleObsidian: 65,
+  RubbleRuby: 66,
+  /** Ancient Ruins: natural stone, its ores, built masonry and arch stones, rubble. */
+  Ruin: 70,
+  Jade: 71,
+  SunGold: 72,
+  Masonry: 73,
+  Arch: 74,
+  RubbleRuin: 75,
+  RubbleJade: 76,
+  RubbleSunGold: 77,
+  /** Core: plum rock with glowing veins, its ores and rubble. */
+  Core: 80,
+  CoreOre: 81,
+  StarDiamond: 82,
+  RubbleCore: 83,
+  RubbleCoreOre: 84,
+  RubbleStarDiamond: 85,
   /** Indestructible: the shaft casing and everything outside the world. */
   Wall: 255,
 } as const;
@@ -75,6 +105,8 @@ export interface TileDef {
   slab: number;
   /** Factor on the chance to shatter when it falls (brittle rock shatters more). */
   brittle: number;
+  /** Factor on the impact of this tile when it lands (Magma rock is heavy). */
+  weight: number;
 }
 
 type Row = [TileId, string, MatId, number, OreId, TileId];
@@ -96,6 +128,18 @@ const ROCKS: Row[] = [
   [Tile.Indigo, 'Indigo rock', Mat.Indigo, 2.5, Ore.None, Tile.RubbleIndigo],
   [Tile.Amethyst, 'Amethyst', Mat.Indigo, 3.75, Ore.Amethyst, Tile.RubbleAmethyst],
   [Tile.Sapphire, 'Sapphire', Mat.Indigo, 3.75, Ore.Sapphire, Tile.RubbleSapphire],
+  [Tile.Magma, 'Basalt', Mat.Magma, 2.5, Ore.None, Tile.RubbleMagma],
+  [Tile.Obsidian, 'Obsidian', Mat.Magma, 3.75, Ore.Obsidian, Tile.RubbleObsidian],
+  [Tile.Ruby, 'Ruby', Mat.Magma, 3.75, Ore.Ruby, Tile.RubbleRuby],
+  [Tile.Ruin, 'Ruin stone', Mat.Ruin, 2.5, Ore.None, Tile.RubbleRuin],
+  [Tile.Jade, 'Jade', Mat.Ruin, 3.75, Ore.Jade, Tile.RubbleJade],
+  [Tile.SunGold, 'Sun gold', Mat.Ruin, 3.75, Ore.SunGold, Tile.RubbleSunGold],
+  // built stone is hard; the arches are what holds the ruins up
+  [Tile.Masonry, 'Masonry', Mat.Masonry, 8, Ore.None, Tile.RubbleRuin],
+  [Tile.Arch, 'Arch stone', Mat.Masonry, 8, Ore.None, Tile.RubbleRuin],
+  [Tile.Core, 'Core rock', Mat.Core, 2.5, Ore.None, Tile.RubbleCore],
+  [Tile.CoreOre, 'Core ore', Mat.Core, 3.75, Ore.CoreOre, Tile.RubbleCoreOre],
+  [Tile.StarDiamond, 'Star diamond', Mat.Core, 3.75, Ore.StarDiamond, Tile.RubbleStarDiamond],
 ];
 
 // id, name, material, hardness, find, rubble it leaves (a find that falls always cracks open instead)
@@ -104,6 +148,13 @@ const FINDS: [TileId, string, MatId, number, number, TileId][] = [
   [Tile.Geode, 'Geode', Mat.Rock, 5, Find.Geode, Tile.RubbleRock],
   [Tile.Fossil, 'Fossil', Mat.Sandstone, 3, Find.Fossil, Tile.RubbleSandstone],
   [Tile.Crystal, 'Crystal cluster', Mat.Indigo, 3, Find.Crystal, Tile.RubbleIndigo],
+  [Tile.RuneStone, 'Rune stone', Mat.Ruin, 4, Find.Rune, Tile.RubbleRuin],
+  [Tile.Relic, 'Relic chest', Mat.Ruin, 3, Find.Relic, Tile.RubbleRuin],
+  [Tile.LavaPocket, 'Lava pocket', Mat.LavaCrust, 1.5, Find.Lava, Tile.Slag],
+  // the weak point of an arch
+  [Tile.Keystone, 'Keystone', Mat.Masonry, 2, Find.Keystone, Tile.RubbleRuin],
+  // a lock of the Sealed Floor: tough, and the plate takes no damage while one is left
+  [Tile.RuneLock, 'Rune lock', Mat.Sealed, 12, Find.Lock, Tile.RubbleRuin],
 ];
 
 // id, name, material, biome, rubble its unbroken part leaves when it breaks
@@ -112,9 +163,9 @@ const SLABS: [TileId, string, MatId, number, TileId][] = [
   [Tile.SlabGranite, 'Granite Shelf', Mat.Granite, 1, Tile.RubbleRock],
   [Tile.SlabBone, 'Bone Plate', Mat.Bone, 2, Tile.RubbleSandstone],
   [Tile.SlabMirror, 'Mirror Plate', Mat.Mirror, 3, Tile.RubbleIndigo],
-  [Tile.SlabBasalt, 'Basalt Cap', Mat.Basalt, 4, Tile.RubbleRock],
-  [Tile.SlabSealed, 'Sealed Floor', Mat.Basalt, 5, Tile.RubbleRock],
-  [Tile.SlabBedrock, 'The Bedrock', Mat.Basalt, 6, Tile.RubbleRock],
+  [Tile.SlabBasalt, 'Basalt Cap', Mat.Basalt, 4, Tile.RubbleMagma],
+  [Tile.SlabSealed, 'Sealed Floor', Mat.Sealed, 5, Tile.RubbleRuin],
+  [Tile.SlabBedrock, 'The Bedrock', Mat.Bedrock, 6, Tile.RubbleCore],
 ];
 
 /** The slab tile of each biome, by biome index. */
@@ -134,26 +185,42 @@ const RUBBLE: [TileId, string, MatId, number, OreId][] = [
   [Tile.RubbleIndigo, 'Indigo rubble', Mat.IndigoRubble, 2.5, Ore.None],
   [Tile.RubbleAmethyst, 'Indigo rubble with amethyst', Mat.IndigoRubble, 3.75, Ore.Amethyst],
   [Tile.RubbleSapphire, 'Indigo rubble with sapphire', Mat.IndigoRubble, 3.75, Ore.Sapphire],
+  [Tile.Slag, 'Slag', Mat.Slag, 2.5, Ore.None],
+  [Tile.RubbleMagma, 'Basalt rubble', Mat.MagmaRubble, 2.5, Ore.None],
+  [Tile.RubbleObsidian, 'Basalt rubble with obsidian', Mat.MagmaRubble, 3.75, Ore.Obsidian],
+  [Tile.RubbleRuby, 'Basalt rubble with ruby', Mat.MagmaRubble, 3.75, Ore.Ruby],
+  [Tile.RubbleRuin, 'Ruin rubble', Mat.RuinRubble, 2.5, Ore.None],
+  [Tile.RubbleJade, 'Ruin rubble with jade', Mat.RuinRubble, 3.75, Ore.Jade],
+  [Tile.RubbleSunGold, 'Ruin rubble with sun gold', Mat.RuinRubble, 3.75, Ore.SunGold],
+  [Tile.RubbleCore, 'Core rubble', Mat.CoreRubble, 2.5, Ore.None],
+  [Tile.RubbleCoreOre, 'Core rubble with core ore', Mat.CoreRubble, 3.75, Ore.CoreOre],
+  [Tile.RubbleStarDiamond, 'Core rubble with star diamond', Mat.CoreRubble, 3.75, Ore.StarDiamond],
 ];
 
 /** Fossil Beds rock is brittle: it shatters twice as often when it falls. */
 const BRITTLE = new Set<number>([Tile.Sandstone, Tile.Amber, Tile.Gold, Tile.Fossil]);
+/** Magma rock is heavy: it hits harder when it lands. */
+const HEAVY = new Set<number>([Tile.Magma, Tile.Obsidian, Tile.Ruby, Tile.RubbleMagma, Tile.RubbleObsidian, Tile.RubbleRuby, Tile.Slag]);
+const HEAVY_WEIGHT = 1.5;
 
-const plain = { find: Find.None, slab: -1, brittle: 1 };
+const plain = { find: Find.None, slab: -1, brittle: 1, weight: 1 };
 const DEFS: TileDef[] = [
   { id: Tile.Air, name: 'Air', material: Mat.Soil, hp: 0, breakable: false, ore: Ore.None, loose: false, rubble: Tile.Air, ...plain },
   ...ROCKS.map(([id, name, material, hp, ore, rubble]) => ({
-    id, name, material, hp, breakable: true, ore, loose: false, rubble, ...plain, brittle: BRITTLE.has(id) ? 2 : 1,
+    id, name, material, hp, breakable: true, ore, loose: false, rubble, ...plain,
+    brittle: BRITTLE.has(id) ? 2 : 1, weight: HEAVY.has(id) ? HEAVY_WEIGHT : 1,
   })),
   ...RUBBLE.map(([id, name, material, hp, ore]) => ({
     id, name, material, hp: hp * RUBBLE_HP, breakable: true, ore, loose: true, rubble: id, ...plain,
+    weight: HEAVY.has(id) ? HEAVY_WEIGHT : 1,
   })),
   ...FINDS.map(([id, name, material, hp, find, rubble]) => ({
-    id, name, material, hp, breakable: true, ore: Ore.None, loose: false, rubble, find, slab: -1, brittle: BRITTLE.has(id) ? 2 : 1,
+    id, name, material, hp, breakable: true, ore: Ore.None, loose: false, rubble, find, slab: -1,
+    brittle: BRITTLE.has(id) ? 2 : 1, weight: 1,
   })),
   // a slab's own HP is never used: damage to it goes into the shared pool
   ...SLABS.map(([id, name, material, biome, rubble]) => ({
-    id, name, material, hp: 1, breakable: true, ore: Ore.None, loose: false, rubble, find: Find.None, slab: biome, brittle: 1,
+    id, name, material, hp: 1, breakable: true, ore: Ore.None, loose: false, rubble, find: Find.None, slab: biome, brittle: 1, weight: 1,
   })),
   { id: Tile.Wall, name: 'Casing', material: Mat.Rock, hp: Infinity, breakable: false, ore: Ore.None, loose: false, rubble: Tile.Wall, ...plain },
 ];
@@ -168,6 +235,12 @@ export const ORE_TILE: Readonly<Record<OreId, TileId>> = {
   [Ore.Gold]: Tile.Gold,
   [Ore.Amethyst]: Tile.Amethyst,
   [Ore.Sapphire]: Tile.Sapphire,
+  [Ore.Obsidian]: Tile.Obsidian,
+  [Ore.Ruby]: Tile.Ruby,
+  [Ore.Jade]: Tile.Jade,
+  [Ore.SunGold]: Tile.SunGold,
+  [Ore.CoreOre]: Tile.CoreOre,
+  [Ore.StarDiamond]: Tile.StarDiamond,
 };
 
 const BY_ID = new Map<TileId, TileDef>(DEFS.map((d) => [d.id, d]));
