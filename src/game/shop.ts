@@ -171,7 +171,9 @@ export type ExtraId =
   | 'echoCharge'
   | 'fallNumbers'
   | 'richVeins'
-  | 'brightLantern';
+  | 'brightLantern'
+  | 'luckyCrack'
+  | 'cleanCut';
 
 export interface Milestone {
   level: number;
@@ -291,8 +293,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
   ),
   ...group('kit', [
     ['lanternOil', 'lantern', 2000, LANTERN_MAX_LEVEL, depth(200), lanternRadius, [at(25, 'brightLantern')]],
-    ['geodeCracker', 'geode', 1500, Infinity, later('geodes'), (l) => l, []],
-    ['fossilBrush', 'fossil', 9000, 30, later('fossils'), (l) => 1 + 0.1 * l, []],
+    ['geodeCracker', 'geode', 1500, Infinity, depth(100), (l) => l, [at(25, 'luckyCrack')]],
+    ['fossilBrush', 'fossil', 9000, 30, depth(200), (l) => 1 + 0.1 * l, [at(25, 'cleanCut')]],
     ['heatShield', 'heat', 1e6, 30, later('heat'), (l) => Math.pow(0.95, l), []],
   ]),
   ...group('ledger', [

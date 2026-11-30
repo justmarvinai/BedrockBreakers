@@ -2,7 +2,7 @@ import type { AtlasRect } from '../art/atlas';
 import { GEM_VARIANTS } from '../art/sprites';
 import { SHAFT_W } from '../config';
 import { GemState } from '../game/gems';
-import { Ore, oreDef } from '../game/ores';
+import { ORES, Ore, oreDef } from '../game/ores';
 import type { Sim } from '../game/sim';
 import type { Frame, Light } from '../render/frame';
 import type { Assets } from './assets';
@@ -27,7 +27,7 @@ export class EntityView {
   constructor(private readonly assets: Assets) {
     this.headframe = assets.rect('headframe');
     this.rope = assets.rect('rope');
-    for (let o = 1; o <= Ore.Silver; o++) {
+    for (let o = 1; o < ORES.length; o++) {
       for (let v = 0; v < GEM_VARIANTS; v++) this.gemRects[o * GEM_VARIANTS + v] = assets.rect(`gem_${o}_${v}`);
     }
   }

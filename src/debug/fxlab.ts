@@ -4,19 +4,24 @@
  * the two open style choices. Use it to judge effects at each quality level
  * (docs/RENDERING.md, sections 6 and 9).
  */
-import { Mat } from '../art/materials';
+import { Mat, type MatId } from '../art/materials';
+import { RAMPS, RARITY_COLORS, rgb01 } from '../art/ramps';
 import { boot } from '../app/boot';
 import { TILE } from '../config';
+import { BIOMES } from '../game/biomes';
 import { ORES } from '../game/ores';
+import { BLUEPRINTS } from '../game/workshop';
 import { QUALITY_ORDER } from '../render/quality';
+import { biomeName, biomeText, blueprintName, blueprintText, fossilName, rarityName, setName, slabName, t } from '../ui/strings';
 
 export function mountFxLab(root: HTMLElement): void {
   const game = boot(root, { persist: false });
   if (!game) return;
   document.title = 'BEDROCK Breakers - effects lab';
 
-  // a cave in the Stone biome with a gallery and a pit, so light has corners to turn
+  // a cave in the Stone biome with a gallery and a pit, so light has corners to turn (the Hardpan is out of the way)
   const world = game.world;
+  game.sim.slabs.breakSlab(0);
   const mid = Math.floor(world.cols / 2);
   const top = 108;
   for (let r = 0; r < top + 12; r++) {
@@ -215,6 +220,126 @@ export function mountFxLab(root: HTMLElement): void {
     game.ui.toast('New in the shop: Drill Power', 'drill');
     game.audio.chime();
   });
+
+  // milestone 5: the bare effects and sounds of slabs, finds, the Workshop and the biomes
+  const slabs = section('Slabs, finds and biomes');
+  const plates: [string, MatId][] = [
+    ['Hardpan', Mat.Hardpan],
+    ['Granite', Mat.Granite],
+    ['Bone', Mat.Bone],
+    ['Mirror', Mat.Mirror],
+  ];
+  for (const [name, mat] of plates) {
+    button(slabs, `${name}: pick hit`, () => {
+      game.fx.slabHit(...at(), mat, false);
+      game.audio.slabHit(false);
+    });
+  }
+  button(slabs, 'Slab hit by falling rock', () => {
+    const [x, y] = at();
+    game.fx.slabHit(x, y, Mat.Granite, true);
+    game.audio.slabHit(true);
+    game.floaters.add('3.1K', x, y - 12, undefined, true, true);
+  });
+  button(slabs, 'Armored (Bone Plate)', () => {
+    const [x, y] = at();
+    game.fx.slabHit(x, y, Mat.Bone, false);
+    game.fx.deflect(x, y, false);
+    game.audio.deflect(false);
+    game.floaters.add(t('slab.armor'), x, y - 24, undefined, true);
+  });
+  button(slabs, 'Unlit (Mirror Plate)', () => {
+    const [x, y] = at();
+    game.fx.deflect(x, y, true);
+    game.audio.deflect(true);
+    game.floaters.add(t('slab.unlit'), x, y - 24, undefined, true);
+  });
+  button(slabs, 'Granite regrows', () => {
+    const [x, y] = at();
+    for (let i = 0; i < 8; i++) setTimeout(() => game.fx.regrow(x + (Math.random() - 0.5) * 120, y), i * 60);
+  });
+  button(slabs, 'Mirror glints', () => {
+    const [x, y] = at();
+    for (let i = 0; i < 16; i++) setTimeout(() => game.fx.glint(Math.round(x + (Math.random() - 0.5) * 90), Math.round(y + Math.random() * 30)), i * 40);
+  });
+  button(slabs, 'A slab is met', () => {
+    game.floaters.showBanner(slabName('granite'), t('slab.met'), BIOMES[1].color, 3.4);
+    game.audio.slabMet();
+    game.fx.shake(0.4);
+  });
+  button(slabs, 'A slab breaks', () => {
+    const [x, y] = at();
+    game.fx.slabBreak(x - 80, x + 80, y, Mat.Granite);
+    game.fx.coins(x, y - 8, 90000);
+    game.fx.cores(x, y, 3);
+    game.audio.slabBreak();
+    game.floaters.shout(t('slab.broken', slabName('granite').toUpperCase()), t('slab.reward', '$93.6K', 3));
+    game.loop?.hitStop(0.15);
+  });
+  for (let r = 0; r < 4; r++) {
+    button(slabs, `${rarityName(r)} chest`, () => {
+      const [x, y] = at();
+      game.fx.chest(x, y, r);
+      game.fx.coins(x, y - 6, 500 * (r + 1));
+      game.audio.chest(r);
+      game.floaters.add(t('find.cache', rarityName(r)), x, y - 24, RARITY_COLORS[r], true, r >= 2);
+    });
+  }
+  for (let r = 0; r < 4; r++) {
+    button(slabs, `${rarityName(r)} geode`, () => {
+      const [x, y] = at();
+      game.fx.geode(x, y, r);
+      game.audio.geode(r);
+      game.floaters.add(t('find.geode', rarityName(r)), x, y - 18, RARITY_COLORS[r], true, r >= 2);
+      for (let i = 0; i < 6; i++) game.sim.gems.spawn(x, y, (Math.random() - 0.5) * 150, -70 - Math.random() * 120, ORES[4].id, 1, i % 2);
+    });
+  }
+  button(slabs, 'Fossil found', () => {
+    game.fx.fossil(...at());
+    game.audio.fossil(true);
+    game.floaters.showBanner(t('find.fossil', fossilName('trilobite')), t('find.fossil.set', setName('seaFloor'), 2, 4), RAMPS.bone[4]);
+  });
+  button(slabs, 'Fossil crumbles', () => {
+    const [x, y] = at();
+    game.audio.fossil(false);
+    game.floaters.add(t('find.dust'), x, y - 12, undefined, true);
+  });
+  button(slabs, 'Crystal cluster: cyan', () => {
+    game.fx.crystalBreak(...at(), false);
+    game.audio.crystal();
+  });
+  button(slabs, 'Crystal cluster: magenta', () => {
+    game.fx.crystalBreak(...at(), true);
+    game.audio.crystal();
+  });
+  button(slabs, 'Plate Cores', () => {
+    game.fx.cores(...at(), 3);
+    game.audio.cores();
+  });
+  button(slabs, 'Crystal Pick flash', () => {
+    const [r, g, b] = rgb01(RAMPS.crystalCyan[4]);
+    game.fx.crit(...at(), false);
+    game.fx.lamp(...at(), 72, r, g, b, 1.3, 3);
+    game.audio.crit(false);
+  });
+  button(slabs, 'Next pick tier', () => {
+    const next = BLUEPRINTS.find((bp) => !game.sim.blueprints.has(bp.id));
+    if (!next) return;
+    game.sim.blueprints.add(next.id);
+    game.sim.recompute();
+    game.audio.anvil();
+    game.floaters.showBanner(t('blueprint.built', blueprintName(next.id)), blueprintText(next.id));
+  });
+  button(slabs, 'Wooden pick again', () => {
+    game.sim.blueprints.clear();
+    game.sim.recompute();
+  });
+  for (let b = 0; b < 4; b++) {
+    button(slabs, `Biome banner: ${biomeName(BIOMES[b].id)}`, () => {
+      game.floaters.showBanner(biomeName(BIOMES[b].id), `${t('biome.depth', b * 100)}   ${biomeText(BIOMES[b].id)}`, BIOMES[b].color, 3.8);
+      game.audio.sting(b);
+    });
+  }
 
   const quality = section('Quality');
   for (const q of QUALITY_ORDER) button(quality, q, () => game.setQuality(q));

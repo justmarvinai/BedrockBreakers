@@ -14,8 +14,9 @@
  * tested and can run anywhere.
  */
 import { TILE, WORLD_COLS } from '../config';
-import { Mat, matRamp, material, pick, sample, type MatId } from './materials';
+import { Mat, isSlabMat, matRamp, material, pick, sample, wallRamp, type MatId } from './materials';
 import { ihash, rnd, smoothstep, vnoise } from './noise';
+import { findAt, findPix } from './finds';
 import { oreAt, orePix, type OreLook } from './ore';
 import { RAMPS, blue, green, red } from './ramps';
 
@@ -29,6 +30,10 @@ export interface BakeSource {
   wall(row: number): MatId;
   /** The ore embedded in a solid cell, or null. */
   ore(col: number, row: number): OreLook | null;
+  /** The find in a solid cell (art/finds.ts `Find`), or 0. */
+  find(col: number, row: number): number;
+  /** How cracked a slab cell is: 0 = whole, 1..4 = the damage levels of a fight. */
+  slabCrack(col: number, row: number): number;
 }
 
 const NORMAL_STRENGTH = 2.6;
@@ -187,8 +192,14 @@ function pixel(src: BakeSource, wx: number, wy: number): void {
       }
     }
 
-    // ore clusters sit inside the tile's outline and stand proud of the rock
+    // finds and ore clusters sit inside the tile's outline and stand proud of the rock
     if (edge >= 2.6 || sky) {
+      const kind = src.find(c, r);
+      if (kind && findAt(kind, seed, c, r, lx, ly)) {
+        put(findPix.color, findPix.height, 1);
+        pe = findPix.emissive;
+        return;
+      }
       const look = src.ore(c, r);
       if (look && oreAt(look, seed, c, r, lx, ly)) {
         put(orePix.color, orePix.height, 1);
@@ -203,14 +214,88 @@ function pixel(src: BakeSource, wx: number, wy: number): void {
       h *= 0.3;
     } else if (edge < 3.4 && !sky) {
       h *= 0.8;
+    } else if (isSlabMat(id)) {
+      // a slab is one plate: a pale lip along its top, a dark seam along its bottom
+      const lip = !isSlabMat(src.ground(c, r - 1)) && ly < 2;
+      const seam = !isSlabMat(src.ground(c, r + 1)) && ly >= TILE - 2;
+      if (lip) {
+        color = matRamp(id)[Math.min(matRamp(id).length - 1, ly === 0 ? 5 : 4)];
+        h = 0.85;
+      } else if (seam) {
+        color = matRamp(id)[ly === TILE - 1 ? 0 : 1];
+        h = 0.2;
+      }
+      const level = src.slabCrack(c, r);
+      if (level > 0 && slabCrackAt(wx, wy, level, seed)) {
+        if (id === Mat.Mirror) {
+          // cracked glass shows pale, and catches a little light of its own
+          color = matRamp(id)[6];
+          h = 0.3;
+          put(color, h * (0.45 + 0.55 * smoothstep(1, 6.5, edge)), 1);
+          pe = 0.3;
+          return;
+        }
+        color = matRamp(id)[0];
+        h = 0.04;
+      } else if (level > 0 && id !== Mat.Mirror && (slabCrackAt(wx - 1, wy, level, seed) || slabCrackAt(wx, wy - 1, level, seed))) {
+        // the far lip of a crack catches the light: a dark line alone gets lost in a speckled stone
+        const ramp = matRamp(id);
+        color = ramp[ramp.length - 2];
+        h = 0.7;
+      }
     }
     // bevel: the surface drops toward open space, so faces catch light from the cavity
     h *= 0.45 + 0.55 * smoothstep(1, 6.5, edge);
+    const glow = edge < 2.2 && !sky ? 0 : sample.emissive;
     put(color, h, 1);
+    pe = glow;
     return;
   }
 
   wallPixel(src, wx, wy, r, Math.max(0, 1 - d / 5.5), ly, false);
+}
+
+/** Each damage level of a slab adds a family of long cracks: its slope and how far apart its cracks run. */
+const CRACK_SLOPES = [0.25, -0.5, 0.8, -1.1];
+const CRACK_SPACING = [53, 61, 47, 67];
+
+/** How far a crack wanders from its straight line, at most (pixels). */
+const CRACK_WANDER = 4.8;
+
+/** Where crack `n` of family `k` crosses pixel row `wy`, before it wanders. */
+function crackBase(n: number, k: number, wy: number): number {
+  return (n + 0.5) * CRACK_SPACING[k] - wy * CRACK_SLOPES[k] + k * 19;
+}
+
+/** Where crack `n` of family `k` crosses pixel row `wy` (cracks run through the plate's thickness, jagged). */
+function crackX(n: number, k: number, wy: number, seed: number): number {
+  const wob = (vnoise(wy / 5, n * 5.3 + k * 31, seed + 301) - 0.5) * 7 + (vnoise(wy / 1.7, n * 9.1 + k * 17, seed + 311) - 0.5) * 2.4;
+  return crackBase(n, k, wy) + wob;
+}
+
+/**
+ * Is world pixel (wx, wy) on one of the cracks of a slab at damage level
+ * 1..4? Cracks are lines across tile borders, so the plate reads as one
+ * piece that is breaking, not as tiles that are. Older cracks widen as new
+ * ones appear.
+ */
+function slabCrackAt(wx: number, wy: number, level: number, seed: number): boolean {
+  const px = wx + 0.5;
+  for (let k = 0; k < Math.min(4, level); k++) {
+    const n0 = Math.floor((px + wy * CRACK_SLOPES[k] - k * 19) / CRACK_SPACING[k]);
+    const half = 0.5 + (level - 1 - k) * 0.35;
+    for (let n = n0 - 1; n <= n0 + 1; n++) {
+      // most pixels are nowhere near a crack: skip the noise for them (this bake runs in the middle of a fight)
+      if (Math.abs(px - crackBase(n, k, wy)) > CRACK_WANDER + Math.abs(CRACK_SLOPES[k]) + half + 1) continue;
+      // drawn between where it crosses this row and the next, so a steep jag stays one line
+      const a = crackX(n, k, wy, seed);
+      const b = crackX(n, k, wy + 1, seed);
+      if (px < Math.min(a, b) - half || px > Math.max(a, b) + half) continue;
+      // a crack comes in lengths, not one straight cut through the whole plate
+      if (vnoise(n * 3.7 + k * 13, wy / 13, seed + 331) > 0.3) return true;
+    }
+  }
+  return false;
 }
 
 /** A pixel of the back wall, darkened by how close it is to solid rock. */
@@ -221,7 +306,7 @@ function wallPixel(src: BakeSource, wx: number, wy: number, r: number, contact: 
   let ao = contact;
   if (!carved && r > 0 && src.solid(Math.floor(wx / TILE), r - 1)) ao = Math.max(ao, 1 - (ly + 0.5) / 8);
   if (ao > 0.05) {
-    const ramp = src.wall(r) === Mat.Rock ? RAMPS.rockWall : RAMPS.soilWall;
+    const ramp = wallRamp(src.wall(r));
     color = pick(ramp, 0.5 - ao * 0.55, wx, wy, 0.18);
   }
   put(color, sample.height, 0);

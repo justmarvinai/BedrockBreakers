@@ -1,9 +1,10 @@
+import { Find, crystalIsMagenta } from '../art/finds';
 import { isStone } from '../art/materials';
 import { ihash } from '../art/noise';
 import { oreAt } from '../art/ore';
-import { BIOME_LOOKS, COLORS } from '../art/ramps';
-import { CRACK_VARIANTS, PICK_ANGLES, PICK_PIVOT, PICK_TIP } from '../art/sprites';
-import { METERS_PER_TILE, SHAFT_W, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
+import { BIOME_LOOKS, COLORS, RAMPS, RARITY_COLORS, rgb01, type BiomeLook } from '../art/ramps';
+import { CRACK_VARIANTS, PICK_ANGLES, PICK_PIVOT, PICK_STYLES, PICK_TIP } from '../art/sprites';
+import { BIOME_COUNT, METERS_PER_TILE, SHAFT_W, SLAB_ROWS, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
 import { Audio } from '../engine/audio';
 import type { Display } from '../engine/display';
 import type { Device } from '../engine/gl/device';
@@ -11,8 +12,9 @@ import { createTexture, updateTexture } from '../engine/gl/target';
 import type { Input } from '../engine/input';
 import type { LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
-import { CAVE_IN_MIN_TILES, DYNAMITE_FUSE, FLAG_EVERY_M, flagReward, lanternRadius } from '../game/balance';
-import { biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
+import { CAVE_IN_MIN_TILES, CRYSTAL_LIGHT, DYNAMITE_FUSE, FLAG_EVERY_M, SLAB_REGROW_AFTER, flagReward, lanternRadius } from '../game/balance';
+import { BIOMES, biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
+import { fossilSetOf } from '../game/finds';
 import type { DigTarget } from '../game/digging';
 import { formatCash, formatNumber } from '../game/format';
 import { GemState } from '../game/gems';
@@ -22,15 +24,31 @@ import { oreDef } from '../game/ores';
 import { clearSave, serialize, writeSave } from '../game/save';
 import { UPGRADES, upgradeDef, type UpgradeId } from '../game/shop';
 import { Sim, type BuyOrder, type SimEvent } from '../game/sim';
-import { RIGID, tileDef } from '../game/tiles';
+import { SLAB_DEFS, SlabRule } from '../game/slabs';
+import { FIND, RIGID, SLAB_TILES, tileDef } from '../game/tiles';
+import { CRIT_FLASH_RADIUS, CRIT_FLASH_SECONDS, type BlueprintId } from '../game/workshop';
+import { slabTopRow } from '../game/worldgen';
 import type { World } from '../game/world';
 import type { KeyValueStore } from '../platform/storage';
 import { Frame, type Environment, type GridInfo, type Light } from '../render/frame';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { UICanvas } from '../ui/canvas';
 import { Floaters } from '../ui/floaters';
-import { Interface } from '../ui/interface';
-import { extraName, extraText, t, upgradeName } from '../ui/strings';
+import { BOSS_ROOM, Interface } from '../ui/interface';
+import {
+  biomeName,
+  biomeText,
+  blueprintName,
+  blueprintText,
+  extraName,
+  extraText,
+  fossilName,
+  rarityName,
+  setName,
+  slabName,
+  t,
+  upgradeName,
+} from '../ui/strings';
 import { Tutorial } from '../ui/tutorial';
 import { computeLayout, inside, type Layout } from '../ui/layout';
 import { Assets } from '../view/assets';
@@ -101,6 +119,14 @@ export class Session {
   readonly buyQueue: BuyOrder[] = [];
   /** Shop lines the player has seen: the others carry a NEW mark. Saved with the game. */
   readonly seen = new Set<UpgradeId>();
+  /** Crack level each slab is baked with (0..4); the plate is re-baked when it changes. */
+  private readonly slabLevels = new Uint8Array(BIOME_COUNT);
+  private readonly slabCrackOf = (b: number): number => this.slabLevels[b];
+  /** A blueprint the Workshop tab asked to build this tick. */
+  blueprintQueue: BlueprintId | null = null;
+  private lastSlabNumber = 0;
+  private lastSlabSound = 0;
+  private lastBlockNote = 0;
   /** Aiming a throw: the next click on the shaft throws dynamite there. */
   aim: 'dynamite' | null = null;
   /** The press that threw is still held: it must not start digging. */
@@ -158,7 +184,7 @@ export class Session {
     this.sim = sim;
     this.cashShown = sim.cash;
     this.camera = new Camera(sim.world);
-    this.terrain = new TerrainView(device.gl, sim.world);
+    this.terrain = new TerrainView(device.gl, sim.world, this.slabCrackOf);
     this.grid = new LightGrid(sim.world);
     this.gridTex = createTexture(device.gl, 'rg8', this.grid.w, this.grid.h, true);
     this.resize();
@@ -287,7 +313,8 @@ export class Session {
     this.seeOpenLines();
     this.camera = new Camera(this.world);
     this.terrain.reset();
-    this.terrain = new TerrainView(this.device.gl, this.world);
+    this.slabLevels.fill(0);
+    this.terrain = new TerrainView(this.device.gl, this.world, this.slabCrackOf);
     this.debris = new DebrisView(this.assets, this.world.cols, this.world.rows);
     this.falling = null;
     this.syncColumns();
@@ -336,6 +363,7 @@ export class Session {
     this.keys();
     this.buyQueue.length = 0;
     this.overdriveQueued = false;
+    this.blueprintQueue = null;
     this.ui.build(this);
     // the ability bar lies on the play area: the pointer over it is not over the ground
     const inPlay = input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
@@ -356,6 +384,7 @@ export class Session {
       buy: this.buyQueue,
       throwAt,
       overdrive: this.overdriveQueued,
+      blueprint: this.blueprintQueue,
     });
     this.react();
     this.tutorial.update(sim);
@@ -366,6 +395,8 @@ export class Session {
     this.cashPulse = Math.max(0, this.cashPulse - TICK_DT * 3);
 
     this.floaters.update();
+    this.fx.pickTint = sim.pickTier > 0 ? rgb01(PICK_STYLES[sim.pickTier].head[2]) : null;
+    this.slabCracks();
     this.fx.update(this.world);
     this.machines.update();
     this.ambient();
@@ -432,6 +463,11 @@ export class Session {
     if (input.keyPressed('BracketRight')) sim.cheatPower *= 2;
     if (input.keyPressed('BracketLeft')) sim.cheatPower = Math.max(1, sim.cheatPower / 2);
     if (input.keyPressed('Equal')) sim.cash += Math.max(100, sim.cash);
+    // a Plate Core, so the Workshop can be tried without breaking slabs first
+    if (input.keyPressed('KeyC')) {
+      sim.cores++;
+      sim.stats.cores++;
+    }
   }
 
   /** Is world y within the view, give or take a margin? Sounds far off screen are not played. */
@@ -456,6 +492,13 @@ export class Session {
     let impactX = 0;
     let impactY = 0;
     const opened: UpgradeId[] = [];
+    // slab hits come in bursts (the drill grinds every tick): summed, and only a few get effects
+    let slabFx = 0;
+    let slabDamage = 0;
+    let slabX = 0;
+    let slabY = 0;
+    let slabHeavy = false;
+    let blocked: 'armor' | 'unlit' | null = null;
     this.byHand.length = 0;
     for (const e of sim.events) {
       switch (e.type) {
@@ -634,6 +677,63 @@ export class Session {
         case 'molePlant':
           if (this.inView(e.y)) audio.tick();
           break;
+        case 'slabMet': {
+          const def = SLAB_DEFS[e.biome];
+          this.floaters.showBanner(slabName(def.id), t('slab.met'), BIOMES[e.biome].color, 3.4);
+          audio.slabMet();
+          fx.shake(0.4);
+          break;
+        }
+        case 'slabHit': {
+          const heavy = e.cause === 'impact' || e.cause === 'blast';
+          if (e.blocked === 'unlit') {
+            if (slabFx++ < 4) fx.deflect(e.x, e.y, true);
+            blocked = 'unlit';
+            break;
+          }
+          if (slabFx++ < 6) {
+            fx.slabHit(e.x, e.y, tileDef(SLAB_TILES[e.biome]).material, heavy);
+            if (e.blocked === 'armor') fx.deflect(e.x, e.y, false);
+          }
+          if (e.blocked === 'armor') blocked = 'armor';
+          slabDamage += e.damage;
+          slabX = e.x;
+          slabY = e.y;
+          slabHeavy = slabHeavy || heavy;
+          break;
+        }
+        case 'slabBreak': {
+          const def = SLAB_DEFS[e.biome];
+          const top = slabTopRow(e.biome);
+          const x0 = (e.cols[0] ?? sim.lift.col0) * TILE;
+          const x1 = ((e.cols[e.cols.length - 1] ?? sim.lift.col0 + 1) + 1) * TILE;
+          fx.slabBreak(x0, x1, (top + 1.5) * TILE, tileDef(SLAB_TILES[e.biome]).material);
+          fx.coins(e.x, e.y - 8, e.cash);
+          fx.cores(e.x, e.y, e.cores);
+          audio.slabBreak();
+          this.floaters.shout(t('slab.broken', slabName(def.id).toUpperCase()), t('slab.reward', formatCash(e.cash + 1e-6), e.cores), COLORS.gold);
+          this.loop?.hitStop(0.15);
+          this.cashPulse = 1;
+          break;
+        }
+        case 'find':
+          this.found(e);
+          break;
+        case 'blueprint':
+          audio.anvil();
+          this.floaters.showBanner(t('blueprint.built', blueprintName(e.id)), blueprintText(e.id));
+          break;
+        case 'biome': {
+          const b = BIOMES[e.biome];
+          this.floaters.showBanner(biomeName(b.id), `${t('biome.depth', e.biome * 100)}   ${biomeText(b.id)}`, b.color, 3.8);
+          audio.sting(e.biome);
+          break;
+        }
+        case 'critFlash': {
+          const [r, g, b] = rgb01(RAMPS.crystalCyan[4]);
+          fx.lamp(e.x, e.y, CRIT_FLASH_RADIUS, r, g, b, 1.3, CRIT_FLASH_SECONDS);
+          break;
+        }
         case 'molePop':
           fx.pop(e.x, e.y);
           audio.pop();
@@ -650,6 +750,21 @@ export class Session {
     if (broke) audio.crumble(hardest);
     else if (worked >= 0) audio.crumble(worked * 0.5);
     if (cracked) audio.splinter();
+    if (slabDamage > 0) {
+      if (slabHeavy || this.ticks - this.lastSlabSound > 4) {
+        this.lastSlabSound = this.ticks;
+        audio.slabHit(slabHeavy);
+      }
+      if (slabHeavy || this.ticks - this.lastSlabNumber > 12) {
+        this.lastSlabNumber = this.ticks;
+        this.floaters.add(formatNumber(Math.round(slabDamage)), slabX, slabY - 12, slabHeavy ? COLORS.gold : COLORS.cream, true, slabHeavy);
+      }
+    }
+    if (blocked && this.ticks - this.lastBlockNote > 90) {
+      this.lastBlockNote = this.ticks;
+      audio.deflect(blocked === 'unlit');
+      this.floaters.add(t(blocked === 'unlit' ? 'slab.unlit' : 'slab.armor'), slabX || sim.lift.centerX, (slabY || sim.lift.y) - 24, COLORS.cyan, true);
+    }
     if (impacts > 0) this.crashed(impactX / impacts, impactY / impacts);
     if (opened.length > 0) this.opened(opened);
     if (sim.sinceSwing === 0) this.camera.resetLook();
@@ -658,6 +773,72 @@ export class Session {
     }
     this.redraw();
     this.debris.track(sim.collapse, this.terrain);
+  }
+
+  /**
+   * The slab in the fight shows its lost HP as cracks baked into the plate,
+   * a level per fifth of the pool. A new level re-bakes its three rows (in
+   * the background, like the rows of a cave-in); a regrowing Granite Shelf
+   * heals the same way.
+   */
+  private slabCracks(): void {
+    const b = this.sim.slabs.current;
+    if (b < 0) return;
+    const level = Math.min(4, Math.floor(this.sim.slabs.lost(b) * 5 + 1e-9));
+    if (level === this.slabLevels[b]) return;
+    this.slabLevels[b] = level;
+    const top = slabTopRow(b);
+    for (let r = top; r < top + SLAB_ROWS; r++) this.terrain.markStale(r);
+  }
+
+  /** A find opened: its show, its sound, its numbers. */
+  private found(e: Extract<SimEvent, { type: 'find' }>): void {
+    const { fx, audio } = this;
+    const color = RARITY_COLORS[e.rarity] ?? RARITY_COLORS[0];
+    switch (e.kind) {
+      case Find.Cache:
+        fx.chest(e.x, e.y, e.rarity);
+        fx.coins(e.x, e.y - 6, e.cash);
+        audio.chest(e.rarity);
+        // three lines, stacked so the big one in the middle does not cover the others
+        this.floaters.add(t('find.cache', rarityName(e.rarity)), e.x, e.y - 26, color, true, e.rarity >= 2);
+        this.floaters.add(t('hud.gain', formatCash(e.cash + 1e-6)), e.x, e.y - 6, COLORS.gold, true);
+        if (e.cores > 0) {
+          fx.cores(e.x, e.y, e.cores);
+          audio.cores();
+          this.floaters.add(t(e.cores === 1 ? 'find.core' : 'find.cores', e.cores), e.x, e.y - 46, RAMPS.plateCore[4], true);
+        }
+        this.cashPulse = 1;
+        break;
+      case Find.Geode:
+        fx.geode(e.x, e.y, e.rarity);
+        audio.geode(e.rarity);
+        this.floaters.add(t('find.geode', rarityName(e.rarity)), e.x, e.y - 18, color, true, e.rarity >= 2);
+        break;
+      case Find.Fossil:
+        if (e.piece && !e.duplicate) {
+          fx.fossil(e.x, e.y);
+          audio.fossil(true);
+          const set = fossilSetOf(e.piece);
+          const have = set.pieces.filter((id) => (this.sim.collection.get(id) ?? 0) > 0).length;
+          this.floaters.showBanner(t('find.fossil', fossilName(e.piece)), t('find.fossil.set', setName(set.id), have, set.pieces.length), RAMPS.bone[4]);
+        } else if (e.piece) {
+          fx.fossil(e.x, e.y);
+          audio.fossil(true);
+          this.floaters.add(t('find.duplicate', fossilName(e.piece), formatCash(e.cash + 1e-6)), e.x, e.y - 14, COLORS.gold, true);
+        } else {
+          audio.fossil(false);
+          this.floaters.add(t('find.dust'), e.x, e.y - 12, COLORS.dim, true);
+        }
+        break;
+      case Find.Crystal: {
+        const col = Math.floor(e.x / TILE);
+        const row = Math.floor(e.y / TILE);
+        fx.crystalBreak(e.x, e.y, crystalIsMagenta(this.world.seed, col, row));
+        audio.crystal();
+        break;
+      }
+    }
   }
 
   /** New shop lines opened this tick: one toast for all of them. */
@@ -791,7 +972,35 @@ export class Session {
       const y = Math.random() * this.display.h + this.camera.y;
       const col = Math.floor(x / TILE);
       const row = Math.floor(y / TILE);
-      if (row >= 0 && col >= 0 && col < world.cols && world.isOpen(col, row)) this.fx.motes(x, y);
+      if (row >= 0 && col >= 0 && col < world.cols && world.isOpen(col, row)) this.fx.motes(x, y, biomeIndexForRow(row));
+    }
+    const viewRow = Math.floor((this.camera.y + this.display.h / 2) / TILE);
+    const viewBiome = biomeIndexForRow(Math.max(0, viewRow));
+    this.audio.ambience(viewBiome, Math.max(0, viewRow));
+    // water drips from the ceilings of the Stone biome
+    if (viewBiome === 1 && this.ticks % 11 === 0) {
+      const col = Math.floor(Math.random() * world.cols);
+      const row = Math.floor((this.camera.y + Math.random() * this.display.h) / TILE);
+      if (row > 0 && world.isOpen(col, row) && world.isSolid(col, row - 1)) this.fx.drip(col * TILE + 2 + Math.random() * 12, row * TILE);
+    }
+    const slab = this.sim.slabs.current;
+    // the Mirror Plate glints where light falls on it: that is where it can be hurt
+    if (slab >= 0 && SLAB_DEFS[slab].rule === SlabRule.Mirror && this.sim.slabs.met & (1 << slab)) {
+      const top = slabTopRow(slab);
+      for (let i = 0; i < 3; i++) {
+        const x = Math.random() * world.cols * TILE;
+        const y = (top + Math.random() * SLAB_ROWS) * TILE;
+        if (this.inView(y, 0) && world.tileAt(Math.floor(x / TILE), Math.floor(y / TILE)) === SLAB_TILES[slab] && this.sim.litAt(x, y)) {
+          this.fx.glint(Math.floor(x), Math.floor(y));
+        }
+      }
+    }
+    // a resting Granite Shelf grows back where you can see it
+    if (slab >= 0 && SLAB_DEFS[slab].rule === SlabRule.Regrows && this.ticks % 2 === 0) {
+      const slabs = this.sim.slabs;
+      if (slabs.idle[slab] * TICK_DT >= SLAB_REGROW_AFTER && slabs.hp[slab] < slabs.max[slab]) {
+        this.fx.regrow(Math.random() * world.cols * TILE, slabTopRow(slab) * TILE + 2);
+      }
     }
     const sim = this.sim;
     // grit trickles from the underside of rock that is about to fall
@@ -892,6 +1101,7 @@ export class Session {
     }
     // the lamp in the lift cage: the second light that is always there, and it travels
     this.entities.light(frame, sim, alpha, liftY, lights);
+    this.crystalLights(camY, lights);
     this.machines.light(frame, sim, alpha, lights);
     // the work lamp on the headframe
     lights.push({ x: SHAFT_W / 2 - 17, y: -44, radius: 64, r: 1, g: 0.8, b: 0.5, intensity: 0.5, height: 24, shadow: false });
@@ -899,9 +1109,9 @@ export class Session {
     frame.lights(lights);
 
     const midRow = Math.floor((camY + display.h * 0.5) / TILE);
-    const look = BIOME_LOOKS[biomeIndexForRow(midRow)];
+    const look = this.lookAt((camY + display.h * 0.5) / TILE);
     // the floor ambient fades toward the Crystal Caves, where darkness is the mechanic
-    const dim = Math.min(1, Math.max(0.15, 1 - (midRow - 250) / 80));
+    const dim = Math.min(1, Math.max(0.35, 1 - (midRow - 250) / 80));
     const env: Environment = { day: look.day, cave: look.cave, ambient: [0.25 * dim, 0.26 * dim, 0.33 * dim] };
     const grid = this.gridInfo();
     frame.resolve(grid, env);
@@ -933,7 +1143,7 @@ export class Session {
     this.ui.draw(this.canvas, input.x, input.y, display.w, display.h);
     this.drawLiftArrow(liftY - camY);
     this.drawGuides(camX, camY, inPlay);
-    this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2));
+    this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2), this.ui.bossShown ? BOSS_ROOM : 0);
     if (this.showOverlay) this.drawOverlay();
     if (input.inside) {
       if (inPlay && this.aim) this.drawStick(input.x, input.y);
@@ -941,6 +1151,58 @@ export class Session {
       else this.canvas.sprite('cursor_arrow', input.x, input.y);
     }
     frame.endUI();
+  }
+
+  /**
+   * The color script for a row, blended over the twenty rows around a
+   * biome border so the light and grade change while the slab passes by.
+   */
+  private lookAt(row: number): BiomeLook {
+    const b = biomeIndexForRow(Math.max(0, Math.floor(row)));
+    const edge = b * 100;
+    const d = row - edge;
+    const here = BIOME_LOOKS[b];
+    if (b === 0 || d > 10) return here;
+    const prev = BIOME_LOOKS[b - 1];
+    const k = Math.min(1, Math.max(0, (d + 10) / 20));
+    const t = k * k * (3 - 2 * k);
+    const mix = (a: readonly number[], c: readonly number[]): [number, number, number] => [
+      a[0] + (c[0] - a[0]) * t,
+      a[1] + (c[1] - a[1]) * t,
+      a[2] + (c[2] - a[2]) * t,
+    ];
+    return { key: here.key, day: mix(prev.day, here.day), cave: mix(prev.cave, here.cave), grade: mix(prev.grade, here.grade) };
+  }
+
+  /**
+   * Exposed crystal clusters in view are lights in their own color: the
+   * Crystal Caves have no daylight. The few nearest the middle of the view
+   * cast shadows (as many as the quality allows).
+   */
+  private crystalLights(camY: number, out: Light[]): void {
+    const w = this.world;
+    const r0 = Math.max(0, Math.floor(camY / TILE) - 2);
+    const r1 = Math.min(w.rows - 1, Math.floor((camY + this.display.h) / TILE) + 2);
+    if (biomeIndexForRow(r1) < 3) return;
+    const found: { x: number; y: number; magenta: boolean; d: number }[] = [];
+    const mid = camY + this.display.h / 2;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = 0; c < w.cols; c++) {
+        if (FIND[w.tiles[r * w.cols + c]] !== Find.Crystal || !w.isExposed(c, r)) continue;
+        // the light sits in front of the cluster, on the side it is open to
+        const dx = w.isOpen(c - 1, r) ? -6 : w.isOpen(c + 1, r) ? 6 : 0;
+        const dy = w.isOpen(c, r - 1) ? -6 : w.isOpen(c, r + 1) ? 6 : 0;
+        const x = c * TILE + 8 + dx;
+        const y = r * TILE + 8 + dy;
+        found.push({ x, y, magenta: crystalIsMagenta(w.seed, c, r), d: Math.abs(y - mid) });
+      }
+    }
+    found.sort((a, b) => a.d - b.d);
+    const flicker = 0.92 + Math.sin(this.seconds * 2.3) * 0.08;
+    found.slice(0, 14).forEach((f, i) => {
+      const [r, g, b] = rgb01((f.magenta ? RAMPS.crystalMagenta : RAMPS.crystalCyan)[4]);
+      out.push({ x: f.x, y: f.y, radius: CRYSTAL_LIGHT, r, g, b, intensity: 0.85 * flicker, height: 14, shadow: i < 4 });
+    });
   }
 
   /** Lit things that are not terrain: headframe, lift, tile damage, loose ore, rock chips. */
@@ -957,6 +1219,7 @@ export class Session {
     const r1 = Math.min(world.rows - 1, Math.floor((oy + frame.th) / TILE));
     for (let r = r0; r <= r1; r++) {
       for (let c = 0; c < world.cols; c++) {
+        // a slab's cracks are baked into the plate (see slabCracks)
         const stage = world.crackStage(c, r);
         if (stage === 0) continue;
         const s = assets.rect(`crack_${stage - 1}_${ihash(c, r, world.seed) % CRACK_VARIANTS}`);
@@ -998,8 +1261,8 @@ export class Session {
     const lift = this.sim.lift;
     const x = lift.centerX - this.camX;
     const bob = Math.round(Math.sin(this.seconds * 5));
-    // pointing down, it sits above the ability bar
-    const y = up ? 62 + bob : this.display.h - 12 - this.ui.barRoom - bob;
+    // pointing down, it sits above the ability bar; pointing up, under the boss bar when there is one
+    const y = up ? (this.ui.bossShown ? 70 : 62) + bob : this.display.h - 12 - this.ui.barRoom - bob;
     c.sprite(up ? 'arrow_up' : 'arrow_down', x - 5, y);
     c.text(t('hud.load', lift.load, this.sim.capacity), x, up ? y + 11 : y - 11, { outline: true, align: 'center', color: COLORS.gold });
   }
@@ -1032,7 +1295,7 @@ export class Session {
     const sx = x - (PICK_PIVOT.x + PICK_TIP.x);
     const sy = y - (PICK_PIVOT.y + PICK_TIP.y) + (t >= 0.5 ? Math.round(Math.sin(this.seconds * 2.6) * 0.8) : 0);
     if (t < 0.075) this.canvas.sprite('pick_swoosh', sx, sy, COLORS.white, 1 - t / 0.075);
-    this.canvas.sprite(`pick_${best}`, sx, sy);
+    this.canvas.sprite(sim.pickTier > 0 ? `pick_t${sim.pickTier}_${best}` : `pick_${best}`, sx, sy);
   }
 
   /** Brackets on what the next hit will damage. Drawn over the lit scene so they always read. */

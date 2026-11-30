@@ -3,7 +3,7 @@ import { CHUNK_ROWS, OUTER_COLS, TILE, WORLD_COLS } from '../config';
 import { createTexture, updateTexture } from '../engine/gl/target';
 import { biomeForRow } from '../game/biomes';
 import { oreDef } from '../game/ores';
-import { Tile, tileDef } from '../game/tiles';
+import { FIND, SLAB, Tile, tileDef } from '../game/tiles';
 import type { World } from '../game/world';
 import { generateTile } from '../game/worldgen';
 import type { Frame } from '../render/frame';
@@ -23,8 +23,11 @@ interface Chunk {
   lastUsed: number;
 }
 
-/** How the baker sees the world: every cell answers, also outside the shaft. */
-export function bakeSource(world: World): BakeSource {
+/**
+ * How the baker sees the world: every cell answers, also outside the shaft.
+ * `slabCrack(b)`: the crack level the view shows on slab `b` (see Session).
+ */
+export function bakeSource(world: World, slabCrack: (b: number) => number = () => 0): BakeSource {
   return {
     seed: world.seed,
     solid(col, row) {
@@ -46,6 +49,15 @@ export function bakeSource(world: World): BakeSource {
       if (col < 0 || col >= world.cols || row < 0 || row >= world.rows) return null;
       const id = tileDef(world.tiles[row * world.cols + col]).ore;
       return id ? oreDef(id) : null;
+    },
+    find(col, row) {
+      if (col < 0 || col >= world.cols || row < 0 || row >= world.rows) return 0;
+      return FIND[world.tiles[row * world.cols + col]];
+    },
+    slabCrack(col, row) {
+      if (col < 0 || col >= world.cols || row < 0 || row >= world.rows) return 0;
+      const b = SLAB[world.tiles[row * world.cols + col]];
+      return b ? slabCrack(b - 1) : 0;
     },
   };
 }
@@ -77,8 +89,9 @@ export class TerrainView {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     world: World,
+    slabCrack?: (b: number) => number,
   ) {
-    this.baker = new TerrainBaker(bakeSource(world));
+    this.baker = new TerrainBaker(bakeSource(world, slabCrack));
   }
 
   private chunk(index: number): Chunk {

@@ -26,6 +26,10 @@ const EN = {
   'ore.copper': 'Copper',
   'ore.iron': 'Iron',
   'ore.silver': 'Silver',
+  'ore.amber': 'Amber',
+  'ore.gold': 'Gold',
+  'ore.amethyst': 'Amethyst',
+  'ore.sapphire': 'Sapphire',
 
   // heads-up display
   'hud.depth': 'Depth {0} m',
@@ -67,6 +71,7 @@ const EN = {
   'tab.display.tip': 'Display, sound and the saved game',
   'tab.journal': 'Journal',
   'tab.crew': 'Crew',
+  'tab.workshop': 'Workshop',
 
   // shop
   'shop.level': 'Lv {0}',
@@ -317,6 +322,10 @@ const EN = {
   'extra.richVeins.text': 'Veins grow larger below the dig front.',
   'extra.brightLantern': 'Bright Lantern',
   'extra.brightLantern.text': 'The lantern throws a second, wider light.',
+  'extra.luckyCrack': 'Lucky Crack',
+  'extra.luckyCrack.text': 'Geodes roll their rarity twice and keep the better.',
+  'extra.cleanCut': 'Clean Cut',
+  'extra.cleanCut.text': 'Fossils survive falls, blasts and machines as well as the pick.',
 
   // things that happen
   'unlock.toast': 'New in the shop: {0}',
@@ -391,6 +400,120 @@ const EN = {
   'journal.lucky': 'Lucky finds',
   'journal.blasts': 'Blasts',
   'journal.galleries': 'Galleries cut by moles',
+  'journal.finds': 'Slabs and finds',
+  'journal.slabs': 'Slabs broken',
+  'journal.caches': 'Caches opened',
+  'journal.geodes': 'Geodes cracked',
+  'journal.fossils': 'Fossils found',
+  'journal.crystals': 'Crystal clusters broken',
+  'journal.cores': 'Plate Cores earned',
+  'journal.collection': 'Fossil collection',
+  'journal.set': '{0}: {1} of {2}',
+
+  // ---- Workshop
+  'workshop.cores': 'Plate Cores: {0}',
+  'workshop.intro': 'Blueprints are built once, with Plate Cores. Every slab drops some, and so do the best chests.',
+  'workshop.build': 'Build',
+  'workshop.built': 'Built',
+  'workshop.needs': 'Needs the {0} first.',
+  'workshop.tip': '{0} Costs {1} Plate Cores.',
+  'workshop.picks': 'Picks',
+  'blueprint.copperPick.name': 'Copper Pick',
+  'blueprint.copperPick.text': 'x3 pick power. Ore gives way twice as fast.',
+  'blueprint.ironPick.name': 'Iron Pick',
+  'blueprint.ironPick.text': 'x3 pick power. A hit carries on into the tile behind.',
+  'blueprint.bonePick.name': 'Bone Pick',
+  'blueprint.bonePick.text': 'x3 pick power. Slabs take double from it.',
+  'blueprint.crystalPick.name': 'Crystal Pick',
+  'blueprint.crystalPick.text': 'x3 pick power. Crits flash and light the rock for 3 s.',
+  'blueprint.obsidianPick.name': 'Obsidian Pick',
+  'blueprint.obsidianPick.text': 'x3 pick power. Crits hit half again as hard.',
+  'blueprint.runePick.name': 'Rune Pick',
+  'blueprint.runePick.text': 'x3 pick power. Every 20th hit is a small blast.',
+  'blueprint.corePick.name': 'Core Pick',
+  'blueprint.corePick.text': 'x3 pick power. Rock you bring down hits twice as hard.',
+  'blueprint.built': '{0} built',
+  'blueprint.copperPick.short': 'Ore gives way twice as fast',
+  'blueprint.ironPick.short': 'Hits carry into the next tile',
+  'blueprint.bonePick.short': 'Double damage to slabs',
+  'blueprint.crystalPick.short': 'Crits light up the rock',
+  'blueprint.obsidianPick.short': 'Crits half again as hard',
+  'blueprint.runePick.short': 'Every 20th hit blasts',
+  'blueprint.corePick.short': 'Your falls hit twice as hard',
+  'journal.page.records': 'Records',
+  'journal.page.finds': 'Collection',
+  'fossil.unknown': 'Not found yet.',
+
+  // ---- slabs
+  'slab.hardpan': 'Hardpan',
+  'slab.hardpan.rule': 'Falling rock hits it three times as hard.',
+  'slab.granite': 'Granite Shelf',
+  'slab.granite.rule': 'Grows back unless hit every few seconds.',
+  'slab.bone': 'Bone Plate',
+  'slab.bone.rule': 'Armored: only falling rock hits in full.',
+  'slab.mirror': 'Mirror Plate',
+  'slab.mirror.rule': 'Only cracks where lit. Lanterns bounce off.',
+  'slab.basalt': 'Basalt Cap',
+  'slab.basalt.rule': 'Break it to go on.',
+  'slab.sealed': 'Sealed Floor',
+  'slab.sealed.rule': 'Break it to go on.',
+  'slab.bedrock': 'The Bedrock',
+  'slab.bedrock.rule': 'Break it to go on.',
+  'slab.met': 'A slab blocks the way down. Break it!',
+  'slab.broken': '{0} BROKEN',
+  'slab.reward': '+{0}   +{1} Plate Cores',
+  'slab.hp': '{0} / {1}',
+  'slab.unlit': 'Unlit!',
+  'slab.armor': 'Armored',
+  'hud.cores.tip': 'Plate Cores: the Workshop builds with them. Slabs drop them.',
+
+  // ---- finds
+  'rarity.common': 'Common',
+  'rarity.rare': 'Rare',
+  'rarity.epic': 'Epic',
+  'rarity.legendary': 'Legendary',
+  'find.cache': '{0} cache',
+  'find.geode': '{0} geode',
+  'find.cores': '+{0} Plate Cores',
+  'find.core': '+1 Plate Core',
+  'find.gems': '{0} gems',
+  'find.fossil': 'Fossil found: {0}',
+  'find.fossil.set': '{0}, {1} of {2}',
+  'find.duplicate': 'A second {0}: sold for {1}',
+  'find.dust': 'The fossil crumbled',
+  'find.crystal': 'Crystal cluster',
+  'set.seaFloor': 'Sea Floor',
+  'set.thunderLizard': 'Thunder Lizard',
+  'fossil.ammonite': 'Ammonite',
+  'fossil.ammonite.text': 'A coiled shell from a sea that dried up long ago.',
+  'fossil.trilobite': 'Trilobite',
+  'fossil.trilobite.text': 'It crawled the sea floor before there were fish.',
+  'fossil.crinoid': 'Sea Lily',
+  'fossil.crinoid.text': 'Not a plant at all: an animal on a stalk.',
+  'fossil.sharkTooth': 'Shark Tooth',
+  'fossil.sharkTooth.text': 'Sharks lose thousands of these. This one stayed.',
+  'fossil.skull': 'Lizard Skull',
+  'fossil.skull.text': 'Too many teeth for a lizard, too big for a bird.',
+  'fossil.claw': 'Hooked Claw',
+  'fossil.claw.text': 'The thunder lizard kept it sharp.',
+  'fossil.vertebra': 'Vertebra',
+  'fossil.vertebra.text': 'One of more than two hundred.',
+  'fossil.rib': 'Rib',
+  'fossil.rib.text': 'As long as a miner is tall.',
+  'fossil.femur': 'Thigh Bone',
+  'fossil.femur.text': 'It carried an animal the size of a house.',
+  'fossil.egg': 'Stone Egg',
+  'fossil.egg.text': 'It never hatched. Something is still inside.',
+
+  // ---- biomes reached
+  'biome.topsoil.text': 'Soft ground, and whatever people buried in it.',
+  'biome.stone.text': 'The ground turns to stone. Look for geodes.',
+  'biome.fossil.text': 'Old seas and older bones. The rock here is brittle.',
+  'biome.crystal.text': 'No daylight reaches this far. Bring your own light.',
+  'biome.magma.text': 'It gets warm down here.',
+  'biome.ruins.text': 'Someone built here, long before you.',
+  'biome.core.text': 'The heart of the world is close.',
+  'biome.depth': '{0} m',
   'journal.mine': 'The mine',
   'journal.depth': 'Depth',
   'journal.dug': 'Tiles broken',
@@ -564,6 +687,46 @@ export function extraName(extra: ExtraId): string {
 
 export function extraText(extra: ExtraId): string {
   return lookup(`extra.${extra}.text`);
+}
+
+export function blueprintName(id: string): string {
+  return lookup(`blueprint.${id}.name`);
+}
+
+export function blueprintShort(id: string): string {
+  return lookup(`blueprint.${id}.short`);
+}
+
+export function blueprintText(id: string): string {
+  return lookup(`blueprint.${id}.text`);
+}
+
+export function slabName(id: string): string {
+  return lookup(`slab.${id}`);
+}
+
+export function slabRule(id: string): string {
+  return lookup(`slab.${id}.rule`);
+}
+
+export function fossilName(id: string): string {
+  return lookup(`fossil.${id}`);
+}
+
+export function fossilText(id: string): string {
+  return lookup(`fossil.${id}.text`);
+}
+
+export function setName(id: string): string {
+  return lookup(`set.${id}`);
+}
+
+export function rarityName(r: number): string {
+  return lookup(`rarity.${['common', 'rare', 'epic', 'legendary'][r] ?? 'common'}`);
+}
+
+export function biomeText(id: string): string {
+  return lookup(`biome.${id}.text`);
 }
 
 export function moleName(index: number): string {

@@ -224,12 +224,36 @@ const HANDLE = 16;
 const ARM = 9;
 const CURVE = 2.6;
 
+/** The colors of one pick tier: head (shade, base, light), collar (lit, dark), handle (lit, dark, butt) and glow. */
+interface PickStyle {
+  head: readonly [Color, Color, Color];
+  collar: readonly [Color, Color];
+  handle: readonly [Color, Color, Color];
+  /** Emissive of the head's light side (crystal, runes, core). */
+  glow: number;
+  /** Rune Pick: glowing marks along the head. */
+  runes?: Color;
+}
+
+/** Tier 0 is the wooden pick the game starts with; 1-7 are the Workshop's (game/workshop.ts). */
+export const PICK_STYLES: readonly PickStyle[] = [
+  { head: [RAMPS.steel[3], RAMPS.steel[4], RAMPS.steel[5]], collar: [RAMPS.brass[4], RAMPS.brass[2]], handle: [RAMPS.wood[4], RAMPS.wood[2], RAMPS.wood[1]], glow: 0 },
+  { head: [0x9a4a22, 0xd27836, 0xf4a85c], collar: [RAMPS.steel[5], RAMPS.steel[3]], handle: [RAMPS.wood[4], RAMPS.wood[2], RAMPS.wood[1]], glow: 0 },
+  { head: [0x2e3240, 0x5a6070, 0x9aa3b8], collar: [RAMPS.brass[4], RAMPS.brass[2]], handle: [0x6e4428, 0x4a2c22, 0x2a1a1c], glow: 0 },
+  { head: [0x9c8a72, 0xc9b996, 0xfbf4de], collar: [0x8a5a3a, 0x5a3a2a], handle: [0xd8c8a0, 0xb8a47a, 0x8a7a58], glow: 0 },
+  { head: [0x2fa2b4, 0x58d2d6, 0xeafffb], collar: [RAMPS.steel[5], RAMPS.steel[3]], handle: [0x4a3a5a, 0x2a2238, 0x1a1428], glow: 0.7 },
+  { head: [0x0b0c14, 0x2a2440, 0x9a7ae0], collar: [0xffd66b, 0xc89a48], handle: [0x4a2c22, 0x2a1a1c, 0x1a1012], glow: 0.15 },
+  { head: [0x1e3a38, 0x3a7a70, 0x7fe0b0], collar: [0xc89a48, 0x8a5a2a], handle: [RAMPS.wood[4], RAMPS.wood[2], RAMPS.wood[1]], glow: 0.2, runes: 0x8bffb0 },
+  { head: [0x9a2f6a, 0xff9a8a, 0xffe2c4], collar: [0xffffff, 0xd4c3bd], handle: [0x5a2a4a, 0x3a1a3a, 0x2a0f2a], glow: 0.85 },
+];
+
 /**
  * The pickaxe at one swing angle. It is not a rotated bitmap: every frame is
  * drawn from the pick's geometry (handle, curved head tapering to two tips,
- * brass collar, wrapped grip), so each one is clean pixel art.
+ * collar, wrapped grip), so each one is clean pixel art. `style` gives the
+ * colors of a Workshop tier.
  */
-function pickFrame(degrees: number): Pix {
+function pickFrame(degrees: number, style: PickStyle = PICK_STYLES[0]): Pix {
   const p = new Pix(30, 38);
   const a = (degrees * Math.PI) / 180;
   // local axes: u runs from the hand along the handle, v across it (down when level)
@@ -239,8 +263,8 @@ function pickFrame(degrees: number): Pix {
   const vy = Math.cos(a);
   const gx = PICK_PIVOT.x - 1;
   const gy = PICK_PIVOT.y - 1;
-  const steel = RAMPS.steel;
-  const wood = RAMPS.wood;
+  const [dark, base, light] = style.head;
+  const [handleLit, handleDark, butt] = style.handle;
   for (let y = 0; y < p.h; y++) {
     for (let x = 0; x < p.w; x++) {
       const dx = x + 0.5 - gx;
@@ -256,22 +280,28 @@ function pickFrame(degrees: number): Pix {
         const off = along - spine;
         if (Math.abs(off) <= half) {
           const tip = side > ARM - 1.6;
-          p.set(x, y, tip || off > half * 0.35 ? steel[5] : off < -half * 0.35 ? steel[3] : steel[4], 0.9);
+          const lit = tip || off > half * 0.35;
+          // Rune Pick: marks glowing along the head
+          if (style.runes && !tip && Math.abs(off) < half * 0.5 && Math.round(across) % 3 === 0) {
+            p.set(x, y, style.runes, 0.9, 1);
+            continue;
+          }
+          p.set(x, y, lit ? light : off < -half * 0.35 ? dark : base, 0.9, lit ? style.glow : style.glow * 0.4);
           continue;
         }
       }
       // collar where the head is wedged onto the handle
       if (Math.abs(along - HANDLE) <= 2.3 && side <= 2.5) {
-        p.set(x, y, across < -0.8 ? RAMPS.brass[4] : RAMPS.brass[2], 0.95);
+        p.set(x, y, across < -0.8 ? style.collar[0] : style.collar[1], 0.95);
         continue;
       }
       // handle, with a wrapped grip near the hand
       if (along >= 0.4 && along < HANDLE && side <= 1.2) {
         if (along < 5.5) p.set(x, y, Math.floor(along) % 2 === 0 ? 0x4a3228 : 0x2e1f1c, 0.7);
-        else p.set(x, y, across < -0.15 ? wood[4] : wood[2], 0.7);
+        else p.set(x, y, across < -0.15 ? handleLit : handleDark, 0.7);
         continue;
       }
-      if (along >= -1 && along < 0.9 && side <= 1.8) p.set(x, y, wood[1], 0.7);
+      if (along >= -1 && along < 0.9 && side <= 1.8) p.set(x, y, butt, 0.7);
     }
   }
   return p.padded(1).outline(OUTLINE, true);
@@ -812,6 +842,9 @@ export function buildSprites(atlas: AtlasBuilder, ores: readonly OreLook[]): voi
   atlas.add('sun', sun());
   atlas.add('headframe', headframe());
   PICK_ANGLES.forEach((deg, i) => atlas.add(`pick_${i}`, pickFrame(deg)));
+  for (let tier = 1; tier < PICK_STYLES.length; tier++) {
+    PICK_ANGLES.forEach((deg, i) => atlas.add(`pick_t${tier}_${i}`, pickFrame(deg, PICK_STYLES[tier])));
+  }
   atlas.add('pick_swoosh', pickSwoosh());
   atlas.add('cage', cage(0, 'all'));
   for (let tier = 0; tier < CAGE_TIERS; tier++) {

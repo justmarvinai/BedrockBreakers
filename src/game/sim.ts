@@ -1,6 +1,7 @@
-import { BIOME_COUNT, CLICK_MIN_INTERVAL, METERS_PER_TILE, TICK_DT, TILE } from '../config';
+import { BIOME_COUNT, CLICK_MIN_INTERVAL, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE } from '../config';
+import { Find } from '../art/finds';
 import type { MatId } from '../art/materials';
-import { mulberry32 } from '../engine/rng';
+import { hash2, mulberry32 } from '../engine/rng';
 import {
   BLAST_RIM,
   BONUS_TRIP_EVERY,
@@ -8,6 +9,19 @@ import {
   BURN_SHARE,
   CAVE_IN_BOUNTY,
   CAVE_IN_MIN_TILES,
+  BLAST_LIGHT_SCALE,
+  BLAST_LIGHT_SECONDS,
+  CRYSTAL_GEMS,
+  CRYSTAL_LIGHT,
+  LIFT_LAMP_RADIUS,
+  MOLE_LAMP_RADIUS,
+  OVERDRIVE_LIGHT_RADIUS,
+  RIG_LAMP_RADIUS,
+  FOSSIL_DUPLICATE_TILES,
+  FOSSIL_DUST_TILES,
+  FOSSIL_FIND_CHANCE,
+  SLAB_BOUNTY,
+  SLAB_LIT_SHARE,
   CHAIN_MAX_LINKS,
   CRACKLE_DAMAGE,
   CRACK_SUPPORTS_REACH,
@@ -78,13 +92,27 @@ import { Collapse, type CaveIn, type CollapseHost } from './collapse';
 import { digTargets, type DigTarget } from './digging';
 import { Drill, type DrillHost } from './drill';
 import { Explosives, type Blast } from './dynamite';
+import { Rarity, cacheCores, cacheTiles, fossilPiece, geodeGems, rollRarity, type RarityId } from './finds';
 import { GemState, Gems } from './gems';
 import { Lift } from './lift';
 import { Crew, type CrewHost, type CrewSkills, type MoleEvent } from './moles';
-import { oreDef, type OreId } from './ores';
+import { oreDef, oresOfBiome, type OreId } from './ores';
 import { UPGRADES, bulkCost, costOf, freshLevels, upgradeDef, type ExtraId, type Levels, type UpgradeId } from './shop';
-import { LOOSE, tileDef, type TileId } from './tiles';
+import { SLAB_DEFS, Slabs, slabHitResult, type SlabBlock, type SlabCause, type SlabHost } from './slabs';
+import { FIND, LOOSE, SLAB, tileDef, type TileId } from './tiles';
+import {
+  CRIT_FLASH_RADIUS,
+  CRIT_FLASH_SECONDS,
+  IRON_BEHIND,
+  PICK_TIER_MULT,
+  RUNE_EVERY,
+  blueprintDef,
+  canBuild,
+  pickTier,
+  type BlueprintId,
+} from './workshop';
 import { World } from './world';
+import { slabTopRow } from './worldgen';
 
 /** Levels to buy of one line. `count` Infinity buys as many as the cash allows. */
 export interface BuyOrder {
@@ -105,6 +133,8 @@ export interface SimInput {
   throwAt?: { x: number; y: number } | null;
   /** Start an Overdrive. */
   overdrive?: boolean;
+  /** Build a Workshop blueprint. */
+  blueprint?: BlueprintId | null;
 }
 
 /** What destroyed a tile. */
@@ -138,7 +168,8 @@ export type SimEvent =
   /** `y`: where the cage sold (above 0 with Express Sale); `bonus`: a Bonus Trip at double. */
   | { type: 'sale'; amount: number; gems: number; y: number; express: boolean; bonus: boolean }
   | { type: 'buy'; id: UpgradeId; level: number; count: number }
-  | { type: 'denied'; id: UpgradeId }
+  /** A purchase was refused (a shop line or a blueprint). */
+  | { type: 'denied'; id: string }
   | { type: 'milestone'; id: UpgradeId; level: number; extra: ExtraId }
   /** A shop line became available. */
   | { type: 'unlock'; id: UpgradeId }
@@ -158,6 +189,33 @@ export type SimEvent =
   | { type: 'chargeReady' }
   /** Deep Magnet: the magnet pulled a rubble tile apart at (x, y). */
   | { type: 'magnetPull'; x: number; y: number }
+  /** A slab was uncovered for the first time: the fight begins. */
+  | { type: 'slabMet'; biome: number }
+  /** A hit on a slab: what its pool took, and whether its rule held part of it back. */
+  | { type: 'slabHit'; biome: number; x: number; y: number; damage: number; blocked: SlabBlock; cause: SlabCause }
+  /** A slab broke. `cols`: where it opened. */
+  | { type: 'slabBreak'; biome: number; x: number; y: number; cash: number; cores: number; cols: number[] }
+  /**
+   * A find opened: a cache (cash, maybe Plate Cores), a geode (gems), a
+   * fossil (its piece, a duplicate that sold, or dust) or a crystal cluster.
+   */
+  | {
+      type: 'find';
+      kind: number;
+      rarity: RarityId;
+      x: number;
+      y: number;
+      cash: number;
+      cores: number;
+      gems: number;
+      piece: string | null;
+      duplicate: boolean;
+    }
+  | { type: 'blueprint'; id: BlueprintId }
+  /** The dig front reached a biome for the first time. */
+  | { type: 'biome'; biome: number }
+  /** Crystal Pick: a crit flashed and lights its surroundings for a while. */
+  | { type: 'critFlash'; x: number; y: number }
   | MoleEvent;
 
 /** Records for the journal. */
@@ -175,6 +233,13 @@ export interface Stats {
   lucky: number;
   /** Galleries the moles finished. */
   galleries: number;
+  slabs: number;
+  caches: number;
+  geodes: number;
+  fossils: number;
+  crystals: number;
+  /** Plate Cores earned in all. */
+  cores: number;
 }
 
 export function freshStats(): Stats {
@@ -190,6 +255,12 @@ export function freshStats(): Stats {
     blasts: 0,
     lucky: 0,
     galleries: 0,
+    slabs: 0,
+    caches: 0,
+    geodes: 0,
+    fossils: 0,
+    crystals: 0,
+    cores: 0,
   };
 }
 
@@ -213,7 +284,7 @@ const ORE_LINES: readonly UpgradeId[] = ['valueTopsoil', 'valueStone', 'valueFos
  * events behind. The game, the unit tests and (later) the balance simulator
  * all drive this same class.
  */
-export class Sim implements CollapseHost, CrewHost, DrillHost {
+export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   readonly world: World;
   readonly gems = new Gems();
   readonly lift: Lift;
@@ -221,6 +292,17 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
   readonly drill = new Drill();
   readonly crew: Crew;
   readonly explosives = new Explosives();
+  readonly slabs: Slabs;
+  /** Plate Cores in hand: the Workshop's currency. */
+  cores = 0;
+  /** Workshop blueprints owned. */
+  readonly blueprints = new Set<BlueprintId>();
+  /** Fossil pieces found, by id (more than 1: duplicates that sold). */
+  readonly collection = new Map<string, number>();
+  /** Biomes (bit per index) the dig front has reached: each is announced once. */
+  biomesSeen = 1;
+  /** Pick tier from the Workshop (0 = the wooden pick). */
+  pickTier = 0;
   cash = 0;
   /** Lifetime cash earned from sales and rewards. */
   earned = 0;
@@ -303,6 +385,13 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
   private sweepTimer = 0;
   private crackBudget = CRACK_BUDGET;
   private readonly known = new Set<UpgradeId>();
+  /** Lights that last a while: blasts and Crystal Pick flashes. */
+  private readonly flashes: { x: number; y: number; radius: number; ticks: number }[] = [];
+  /** Exposed crystal clusters near the current slab (cell indices), and the world version they are for. */
+  private crystalCells: number[] = [];
+  private crystalVersion = -1;
+  /** Pick hits so far (Rune Pick). */
+  private hits = 0;
   private readonly rng: () => number;
 
   constructor(seed: number, world?: World) {
@@ -311,6 +400,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
     this.rng = mulberry32(this.world.seed ^ 0x5bd1e995);
     this.collapse = new Collapse(this.world, this, this.lift.col0);
     this.crew = new Crew(this.world);
+    this.slabs = new Slabs(this.world);
     this.recompute();
     this.acknowledgeUnlocks();
   }
@@ -322,11 +412,12 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
     x.clear();
     for (const u of UPGRADES) for (const m of u.milestones) if (l[u.id] >= m.level) x.add(m.extra);
 
-    this.power = pickPower(l.pickPower);
+    this.pickTier = pickTier(this.blueprints);
+    this.power = pickPower(l.pickPower) * Math.pow(PICK_TIER_MULT, this.pickTier);
     this.reach = pickReach(l.reach);
     this.rate = holdRate(l.swingSpeed);
     this.critChance = critChance(l.critChance);
-    this.critMult = critMultiplier(l.critDamage);
+    this.critMult = critMultiplier(l.critDamage) * (this.blueprints.has('obsidianPick') ? 1.5 : 1);
     this.splinterChance = splinterChance(l.splinter);
     this.luckChance = luckChance(l.luck);
 
@@ -345,7 +436,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
       if (l[id] >= 25) this.world.enrich(biome, RICH_VEIN_BONUS);
     });
 
-    this.collapsePower = collapsePower(l.collapsePower);
+    this.collapsePower = collapsePower(l.collapsePower) * (this.blueprints.has('corePick') ? 2 : 1);
     this.world.setLooseScale(looseGround(l.looseGround));
     this.gravityBonus = 1 + gravityDividend(l.dividend);
     this.aftershock = aftershockRadius(l.aftershock);
@@ -474,12 +565,16 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
       if (typeof order === 'string') this.buy(order, 1);
       else this.buy(order.id, order.count);
     }
+    if (input.blueprint) this.build(input.blueprint);
+    for (let i = this.flashes.length - 1; i >= 0; i--) if (--this.flashes[i].ticks <= 0) this.flashes.splice(i, 1);
     if (input.overdrive && this.drill.activate(this.overdriveSeconds)) this.events.push({ type: 'overdrive', on: true });
     if (input.throwAt) this.throwDynamite(input.throwAt.x, input.throwAt.y);
     this.dig(input);
     if (this.quakeTicks > 0) this.quake();
     this.machines();
     this.collapse.update();
+    const met = this.slabs.update();
+    if (met >= 0) this.events.push({ type: 'slabMet', biome: met });
     this.updateGems(input.pointer);
     const fast = this.extras.has('overdriveLift') && this.drill.overdriving ? 2 : 1;
     const e = this.lift.update(this.world, this.liftPxPerSec * fast, this.capacity);
@@ -500,11 +595,31 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
       this.events.push({ type: 'flag', depth: this.nextFlag, reward });
       this.nextFlag += FLAG_EVERY_M;
     }
+    const biome = biomeIndexForRow(Math.max(0, this.world.deepestDug));
+    if (!(this.biomesSeen & (1 << biome))) {
+      this.biomesSeen |= 1 << biome;
+      this.events.push({ type: 'biome', biome });
+    }
     for (const u of UPGRADES) {
       if (this.known.has(u.id) || !this.unlocked(u.id)) continue;
       this.known.add(u.id);
       this.events.push({ type: 'unlock', id: u.id });
     }
+  }
+
+  // ---------------------------------------------------------- workshop
+
+  /** Builds a blueprint with Plate Cores (each needs the one before it). */
+  private build(id: BlueprintId): void {
+    const def = blueprintDef(id);
+    if (!canBuild(id, this.blueprints) || this.cores < def.cost) {
+      this.events.push({ type: 'denied', id });
+      return;
+    }
+    this.cores -= def.cost;
+    this.blueprints.add(id);
+    this.recompute();
+    this.events.push({ type: 'blueprint', id });
   }
 
   // ------------------------------------------------------------ digging
@@ -574,10 +689,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
     const hover = this.hover;
     if (this.targets.length === 0 || !hover) return;
     this.sinceSwing = 0;
+    this.hits++;
     const base = this.power * this.cheatPower;
     for (const t of this.targets) {
-      const def = tileDef(this.world.tileAt(t.col, t.row));
+      const tile = this.world.tileAt(t.col, t.row);
+      const def = tileDef(tile);
       let damage = base * t.power;
+      // Copper Pick: ore gives way twice as fast
+      if (def.ore && this.blueprints.has('copperPick')) damage *= 2;
       let crit = false;
       let twice = false;
       if (this.critChance > 0 && this.rng() < this.critChance) {
@@ -589,24 +708,54 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
           damage *= this.critMult;
         }
       }
-      const res = this.world.damage(t.col, t.row, damage);
-      if (!res.hit) continue;
       // sparks fly from where the pick actually landed
       const center = t.col === hover.col && t.row === hover.row;
       const x = center ? p.x : t.col * TILE + TILE / 2;
       const y = center ? p.y : t.row * TILE + TILE / 2;
-      if (crit) {
-        this.stats.crits++;
-        this.events.push({ type: 'crit', x, y, damage, double: twice });
+      if (SLAB[tile]) {
+        // Bone Pick: made for slabs
+        if (this.blueprints.has('bonePick')) damage *= 2;
+        if (crit) this.critHit(x, y, damage, twice);
+        this.slabHit(SLAB[tile] - 1, t.col, t.row, damage, 'pick', x, y);
+        continue;
       }
+      const res = this.world.damage(t.col, t.row, damage);
+      if (!res.hit) continue;
+      if (crit) this.critHit(x, y, damage, twice);
       if (res.broken) this.broke(t.col, t.row, res.tile, 'pick', 1, damage, 0);
       else this.events.push({ type: 'hit', col: t.col, row: t.row, x, y, mat: def.material });
       // Crackle: a crit cracks the tiles around it
       if (crit && this.extras.has('crackle')) {
         for (const [dc, dr] of NEIGHBORS) this.hitTile(t.col + dc, t.row + dr, damage * CRACKLE_DAMAGE, 'splinter');
       }
+      // Iron Pick: the blow carries on into the tile behind
+      if (this.blueprints.has('ironPick')) this.hitBehind(t.col, t.row, damage * IRON_BEHIND);
     }
     if (this.extras.has('sparkStrike')) this.spark(hover.col, hover.row, base * SPARK_DAMAGE, p);
+    // Rune Pick: every twentieth hit is a small blast
+    if (this.blueprints.has('runePick') && this.hits % RUNE_EVERY === 0) {
+      this.blastAt({ x: p.x, y: p.y, radius: 1.6, damage: base * 3, second: true });
+    }
+  }
+
+  private critHit(x: number, y: number, damage: number, twice: boolean): void {
+    this.stats.crits++;
+    this.events.push({ type: 'crit', x, y, damage, double: twice });
+    // Crystal Pick: a crit flashes and lights the place for a while
+    if (this.blueprints.has('crystalPick')) {
+      this.flashes.push({ x, y, radius: CRIT_FLASH_RADIUS, ticks: Math.round(CRIT_FLASH_SECONDS / TICK_DT) });
+      this.events.push({ type: 'critFlash', x, y });
+    }
+  }
+
+  /** Iron Pick: the tile on the far side of a hit tile, away from the open space it was hit from. */
+  private hitBehind(col: number, row: number, damage: number): void {
+    const w = this.world;
+    for (const [dc, dr] of NEIGHBORS) {
+      if (!w.isOpen(col + dc, row + dr)) continue;
+      if (w.isSolid(col - dc, row - dr)) this.hitTile(col - dc, row - dr, damage, 'splinter');
+      return;
+    }
   }
 
   /** Spark Strike: a spark jumps from the hit to another exposed tile nearby. */
@@ -629,8 +778,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
     this.hitTile(c, r, damage, 'spark');
   }
 
-  /** Damages a tile and handles its breaking. Returns true when it broke. */
+  /** Damages a tile and handles its breaking. Returns true when it broke. A slab tile passes the hit to its pool. */
   private hitTile(col: number, row: number, damage: number, by: BreakCause, mult = 1, generation = 0): boolean {
+    const slab = SLAB[this.world.tileAt(col, row)];
+    if (slab) {
+      const cause: SlabCause = by === 'blast' ? 'blast' : by === 'impact' ? 'impact' : by === 'pick' ? 'pick' : 'other';
+      this.slabHit(slab - 1, col, row, damage, cause, col * TILE + TILE / 2, row * TILE + TILE / 2);
+      return false;
+    }
     const res = this.world.damage(col, row, damage);
     if (!res.broken) return false;
     this.broke(col, row, res.tile, by, mult, damage, generation);
@@ -646,6 +801,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
     const x = col * TILE + TILE / 2;
     const y = row * TILE + TILE / 2;
     this.events.push({ type: 'break', col, row, x, y, mat: def.material, ore: def.ore, by });
+    if (def.find) this.openFind(def.find, col, row, by);
     if (def.ore) this.spill(def.ore, col, row, mult);
     // a tile that shattered on landing never occupied the cell it came down in
     if (by !== 'shatter') this.collapse.opened(col, row);
@@ -784,6 +940,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
     if (keystones) support.stress();
     if (!b.second) this.stats.blasts++;
     this.events.push({ type: 'blast', x: b.x, y: b.y, radius: b.radius, second: b.second });
+    this.flashes.push({ x: b.x, y: b.y, radius: b.radius * TILE * BLAST_LIGHT_SCALE, ticks: Math.round(BLAST_LIGHT_SECONDS / TICK_DT) });
     const col0 = Math.floor(b.x / TILE);
     const row0 = Math.floor(b.y / TILE);
     const reach = Math.ceil(b.radius);
@@ -793,7 +950,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
       for (let dx = -reach; dx <= reach; dx++) {
         const c = col0 + dx;
         const r = row0 + dy;
-        if (!w.inBounds(c, r) || w.isOpen(c, r)) continue;
+        if (!w.inBounds(c, r) || w.isOpen(c, r) || r > w.lockedBelow) continue;
         const d = Math.hypot((c + 0.5) * TILE - b.x, (r + 0.5) * TILE - b.y) / TILE;
         if (d > b.radius) continue;
         let damage = b.damage * (1 - ((1 - BLAST_RIM) * d) / b.radius);
@@ -929,6 +1086,157 @@ export class Sim implements CollapseHost, CrewHost, DrillHost {
 
   destroyed(col: number, row: number, tile: TileId, by: 'shatter' | 'impact', mult: number): void {
     this.broke(col, row, tile, by, mult);
+  }
+
+  /** Falling rock hit a slab: three times what it does to rock. */
+  slabStrike(col: number, row: number, damage: number): void {
+    const slab = SLAB[this.world.tileAt(col, row)];
+    if (slab) this.slabHit(slab - 1, col, row, damage, 'impact', col * TILE + TILE / 2, row * TILE + TILE / 2);
+  }
+
+  // -------------------------------------------------------------- slabs
+
+  private slabHit(b: number, col: number, row: number, damage: number, cause: SlabCause, x: number, y: number): void {
+    const d = this.slabs.hit(b, col, row, damage, cause, this);
+    const { blocked, broke } = slabHitResult;
+    this.events.push({ type: 'slabHit', biome: b, x, y, damage: d, blocked, cause });
+    if (broke) this.breakSlab(b);
+  }
+
+  /** A slab gives way: cash, Plate Cores, a chest, and the way down opens. */
+  private breakSlab(b: number): void {
+    const def = SLAB_DEFS[b];
+    const cash = this.slabs.max[b] * SLAB_BOUNTY;
+    const cols = this.slabs.breakSlab(b);
+    const top = slabTopRow(b);
+    for (const c of cols) for (let r = top; r < top + SLAB_ROWS; r++) this.collapse.opened(c, r);
+    // the rubble beside the breach may have lost its footing too
+    for (let c = 0; c < this.world.cols; c++) this.collapse.opened(c, top - 1);
+    this.pay(cash);
+    this.cores += def.cores;
+    this.stats.cores += def.cores;
+    this.stats.slabs++;
+    const mid = cols.length > 0 ? (cols[0] + cols[cols.length - 1] + 1) / 2 : this.lift.col0 + 1;
+    const x = mid * TILE;
+    const y = (top + 1) * TILE + TILE / 2;
+    this.events.push({ type: 'slabBreak', biome: b, x, y, cash, cores: def.cores, cols });
+    // every slab leaves a chest, at least a rare one
+    this.openCache(x, y, top, Rarity.Rare);
+  }
+
+  /**
+   * Is world pixel (x, y) in the bright part of a light the game knows of?
+   * The Mirror Plate asks. The lantern at the pointer is not one of them: its
+   * light bounces off the mirror, so the pick needs another light to bite.
+   */
+  litAt(x: number, y: number): boolean {
+    const near = (lx: number, ly: number, radius: number): boolean => {
+      const r = radius * SLAB_LIT_SHARE;
+      return (x - lx) * (x - lx) + (y - ly) * (y - ly) <= r * r;
+    };
+    if (near(this.lift.centerX, this.lift.y - 16, LIFT_LAMP_RADIUS)) return true;
+    if (this.drill.installed) {
+      const rx = this.lift.col0 * TILE + TILE;
+      if (near(rx, this.drill.y + 8, this.drill.overdriving ? OVERDRIVE_LIGHT_RADIUS : RIG_LAMP_RADIUS)) return true;
+    }
+    for (const f of this.flashes) if (near(f.x, f.y, f.radius)) return true;
+    for (const m of this.crew.moles) if (near(m.x + 8, m.y + 5, MOLE_LAMP_RADIUS)) return true;
+    const cols = this.world.cols;
+    for (const i of this.exposedCrystals()) {
+      const c = i % cols;
+      if (near(c * TILE + TILE / 2, ((i - c) / cols) * TILE + TILE / 2, CRYSTAL_LIGHT)) return true;
+    }
+    return false;
+  }
+
+  /** Exposed crystal clusters within reach of the current slab (they light it). */
+  exposedCrystals(): readonly number[] {
+    const w = this.world;
+    if (this.crystalVersion === w.version) return this.crystalCells;
+    this.crystalVersion = w.version;
+    const out: number[] = [];
+    const b = this.slabs.current;
+    if (b >= 0) {
+      const top = slabTopRow(b);
+      for (let r = Math.max(0, top - 24); r < top; r++) {
+        for (let c = 0; c < w.cols; c++) if (FIND[w.tiles[r * w.cols + c]] === Find.Crystal && w.isExposed(c, r)) out.push(r * w.cols + c);
+      }
+    }
+    this.crystalCells = out;
+    return out;
+  }
+
+  // -------------------------------------------------------------- finds
+
+  /** Worth of one tile of the common ore of the biome at `row`, with its Ore Value line. */
+  private tileWorth(row: number): number {
+    const biome = biomeIndexForRow(row);
+    const ore = oreDef(oresOfBiome(biome)[0]);
+    return oreTileValue(ore.value, ore.biome, row) * this.oreMult[biome];
+  }
+
+  /** A cache bursts open: cash and, if it is good, Plate Cores. */
+  private openCache(x: number, y: number, row: number, floor: RarityId): void {
+    const rarity = rollRarity(() => this.rng(), floor);
+    const cash = this.tileWorth(row) * cacheTiles(rarity);
+    const cores = cacheCores(rarity);
+    this.pay(cash);
+    this.cores += cores;
+    this.stats.cores += cores;
+    this.stats.caches++;
+    this.events.push({ type: 'find', kind: Find.Cache, rarity, x, y, cash, cores, gems: 0, piece: null, duplicate: false });
+  }
+
+  /** A find was broken (or cracked open by a fall): open it. */
+  private openFind(kind: number, col: number, row: number, by: BreakCause): void {
+    const x = col * TILE + TILE / 2;
+    const y = row * TILE + TILE / 2;
+    const biome = biomeIndexForRow(row);
+    const [commonOre, rareOre] = oresOfBiome(biome);
+    const spill = (ore: OreId, count: number, each: number): void => {
+      for (let i = 0; i < count; i++) {
+        this.addGem(x + (this.rng() - 0.5) * 8, y, (this.rng() - 0.5) * 170, -90 - this.rng() * 140, ore, each, Math.floor(this.rng() * 2));
+      }
+    };
+    switch (kind) {
+      case Find.Cache:
+        this.openCache(x, y, row, Rarity.Common);
+        return;
+      case Find.Geode: {
+        const rarity = rollRarity(() => this.rng(), Rarity.Common, this.extras.has('luckyCrack'));
+        const gems = geodeGems(rarity) + this.levels.geodeCracker;
+        const rare = oreDef(rareOre);
+        spill(rareOre, gems, (oreTileValue(rare.value, rare.biome, row) * this.oreMult[biome]) / GEMS_PER_RARE);
+        this.stats.geodes++;
+        this.events.push({ type: 'find', kind, rarity, x, y, cash: 0, cores: 0, gems, piece: null, duplicate: false });
+        return;
+      }
+      case Find.Fossil: {
+        const piece = fossilPiece(hash2(this.world.seed + 931, col, row), row);
+        const careful = by === 'pick' || this.extras.has('cleanCut');
+        const chance = Math.min(1, FOSSIL_FIND_CHANCE * upgradeDef('fossilBrush').stat(this.levels.fossilBrush)) * (careful ? 1 : 0.5);
+        if (this.rng() < chance) {
+          const had = this.collection.get(piece) ?? 0;
+          this.collection.set(piece, had + 1);
+          const cash = had > 0 ? this.tileWorth(row) * FOSSIL_DUPLICATE_TILES : 0;
+          this.pay(cash);
+          this.stats.fossils++;
+          this.events.push({ type: 'find', kind, rarity: had > 0 ? Rarity.Common : Rarity.Epic, x, y, cash, cores: 0, gems: 0, piece, duplicate: had > 0 });
+        } else {
+          const cash = this.tileWorth(row) * FOSSIL_DUST_TILES;
+          this.pay(cash);
+          this.events.push({ type: 'find', kind, rarity: Rarity.Common, x, y, cash, cores: 0, gems: 0, piece: null, duplicate: false });
+        }
+        return;
+      }
+      case Find.Crystal: {
+        const common = oreDef(commonOre);
+        spill(commonOre, CRYSTAL_GEMS, (oreTileValue(common.value, common.biome, row) * this.oreMult[biome]) / GEMS_PER_COMMON);
+        this.stats.crystals++;
+        this.events.push({ type: 'find', kind, rarity: Rarity.Common, x, y, cash: 0, cores: 0, gems: CRYSTAL_GEMS, piece: null, duplicate: false });
+        return;
+      }
+    }
   }
 
   // -------------------------------------------------------------- quake

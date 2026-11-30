@@ -9,6 +9,7 @@
  */
 import { AtlasBuilder, type Atlas } from '../art/atlas';
 import { TerrainBaker, type BakeSource } from '../art/bake';
+import { Find } from '../art/finds';
 import { FONTS, buildFonts, glyphName, resolveChar, type FontName } from '../art/font';
 import { Mat, material, rubble, sample, type MatId } from '../art/materials';
 import { RAMPS, blue, green, red, type Color } from '../art/ramps';
@@ -150,6 +151,36 @@ function materialLayers(draw: (wx: number, wy: number) => void, w = 112, h = 64)
   return { w, h, color, aux };
 }
 
+/** What a test scene of each biome is made of. */
+const SCENES: Record<number, { rubble: MatId; seam: MatId; ores: [number, number]; find: number; mixed: boolean }> = {
+  [Mat.Soil]: { rubble: Mat.SoilRubble, seam: Mat.Sand, ores: [1, 2], find: Find.Cache, mixed: true },
+  [Mat.Rock]: { rubble: Mat.Rubble, seam: Mat.Shale, ores: [3, 4], find: Find.Geode, mixed: false },
+  [Mat.Sandstone]: { rubble: Mat.SandstoneRubble, seam: Mat.Shale, ores: [5, 6], find: Find.Fossil, mixed: false },
+  [Mat.Indigo]: { rubble: Mat.IndigoRubble, seam: Mat.Shale, ores: [7, 8], find: Find.Crystal, mixed: false },
+};
+
+/** A shaft dug down onto a slab: the plate runs wall to wall under the biome's rock. `crack`: its damage level from the left to the right edge. */
+function slabSource(slab: MatId, ground: MatId, crack = false): BakeSource {
+  const open = (c: number, r: number): boolean => r < 4 && c >= 7 && c <= 12 && !(r === 3 && (c === 7 || c === 12));
+  return {
+    seed: 4242,
+    solid: (c, r) => r >= 0 && !open(c, r),
+    ground: (_c, r) => (r >= 4 && r <= 6 ? slab : ground),
+    wall: () => ground,
+    ore: () => null,
+    find: () => 0,
+    // four columns per level: whole on the left, about to break on the right
+    slabCrack: (c, r) => (crack && r >= 4 && r <= 6 ? Math.max(0, Math.min(4, Math.floor(c / 4))) : 0),
+  };
+}
+
+function slabLayers(slab: MatId, ground: MatId, crack = false): Layers {
+  const w = 20 * 16;
+  const h = 8 * 16;
+  const out = new TerrainBaker(slabSource(slab, ground, crack)).bake(0, 0, w, h);
+  return { w, h, color: out.color.slice(), aux: out.aux.slice() };
+}
+
 /** A hand-made cave, so the baker's edges, outlines and contact shadows can be judged. */
 function sceneSource(top: number, ground: MatId, caveIn = false): BakeSource {
   const open = (c: number, r: number): boolean => {
@@ -162,19 +193,23 @@ function sceneSource(top: number, ground: MatId, caveIn = false): BakeSource {
   };
   // "after a cave-in": the cavities are half full of rubble, heaped toward the middle
   const pile = (c: number, r: number): boolean => caveIn && open(c, r) && r - top >= 5 - Math.round(1.6 * Math.cos((c - 10) * 0.45));
-  const stone = ground === Mat.Rock;
+  const kind = SCENES[ground];
+  // a find in the rock, right next to the cave, and one deeper in
+  const isFind = (c: number, r: number): boolean => !pile(c, r) && ((c === 2 && r - top === 2) || (c === 17 && r - top === 1) || (c === 10 && r - top === 8));
   return {
     seed: 4242,
     solid: (c, r) => r >= 0 && (!open(c, r) || pile(c, r)),
     ground: (c, r) => {
-      if (pile(c, r)) return stone ? Mat.Rubble : Mat.SoilRubble;
+      if (pile(c, r)) return kind.rubble;
       // a soft seam runs through the scene
-      if (r - top === 7) return stone ? Mat.Shale : Mat.Sand;
-      return !stone && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground;
+      if (r - top === 7) return kind.seam;
+      return kind.mixed && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground;
     },
     wall: () => ground,
     // one of the biome's two ores on a scattering of tiles (rubble keeps its ore)
-    ore: (c, r) => (r - top !== 7 && (c * 5 + r * 11) % 9 === 0 ? ORES[(stone ? 3 : 1) + ((c + r) % 2)] : null),
+    ore: (c, r) => (r - top !== 7 && !isFind(c, r) && (c * 5 + r * 11) % 9 === 0 ? ORES[kind.ores[(c + r) % 2]] : null),
+    find: (c, r) => (isFind(c, r) ? kind.find : 0),
+    slabCrack: () => 0,
   };
 }
 
@@ -285,6 +320,8 @@ export function mountGallery(root: HTMLElement): void {
   for (const [name, top, ground] of [
     ['topsoil', 0, Mat.Soil],
     ['stone', 120, Mat.Rock],
+    ['fossil beds', 220, Mat.Sandstone],
+    ['crystal caves', 320, Mat.Indigo],
   ] as const) {
     const scene = sceneLayers(top, ground);
     const row = el('div', 'row');
@@ -300,6 +337,28 @@ export function mountGallery(root: HTMLElement): void {
     root.append(row3);
   }
 
+  // ---- slabs
+  root.append(el('h2', undefined, 'Slabs: a shaft dug down onto each plate (color, lit, emissive)'));
+  for (const [name, slab, ground] of [
+    ['Hardpan (Topsoil)', Mat.Hardpan, Mat.Soil],
+    ['Granite Shelf (Stone)', Mat.Granite, Mat.Rock],
+    ['Bone Plate (Fossil Beds)', Mat.Bone, Mat.Sandstone],
+    ['Mirror Plate (Crystal Caves)', Mat.Mirror, Mat.Indigo],
+    ['Basalt (deep slabs, for now)', Mat.Basalt, Mat.Rock],
+  ] as const) {
+    const l = slabLayers(slab, ground);
+    const cracked = slabLayers(slab, ground, true);
+    const row = el('div', 'row');
+    row.append(view(l, 'color', 2, name, true), view(l, 'lit', 2, 'lit', true));
+    root.append(row);
+    const row2 = el('div', 'row');
+    row2.append(
+      view(cracked, 'color', 2, `${name} under attack: crack levels 0 to 4, left to right`, true),
+      slab === Mat.Mirror ? view(l, 'emissive', 2, 'emissive') : view(cracked, 'lit', 2, 'lit', true),
+    );
+    root.append(row2);
+  }
+
   // ---- materials
   root.append(el('h2', undefined, 'Materials: color, lit, normal'));
   const mats: [string, (x: number, y: number) => void][] = [
@@ -311,6 +370,12 @@ export function mountGallery(root: HTMLElement): void {
     ['rubble (soil)', (x, y) => rubble(x, y, 7, Mat.Soil)],
     ['sand seam', (x, y) => material(Mat.Sand, x, y, 7, false)],
     ['shale seam', (x, y) => material(Mat.Shale, x, y, 7, false)],
+    ['sandstone', (x, y) => material(Mat.Sandstone, x, y, 7, false)],
+    ['sandstone back wall', (x, y) => material(Mat.Sandstone, x, y, 7, true)],
+    ['rubble (sandstone)', (x, y) => rubble(x, y, 7, Mat.Sandstone)],
+    ['indigo rock', (x, y) => material(Mat.Indigo, x, y, 7, false)],
+    ['indigo back wall', (x, y) => material(Mat.Indigo, x, y, 7, true)],
+    ['rubble (indigo)', (x, y) => rubble(x, y, 7, Mat.Indigo)],
   ];
   for (const [name, draw] of mats) {
     const l = materialLayers(draw);

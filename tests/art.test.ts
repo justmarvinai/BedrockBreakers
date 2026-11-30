@@ -30,6 +30,8 @@ function roomSource(): BakeSource {
     ground: (c) => (c % 5 === 0 ? Mat.Rock : Mat.Soil),
     wall: () => Mat.Soil,
     ore: (c, r) => ((c + r * 3) % 7 === 0 ? ORES[1 + ((c + r) % 4)] : null),
+    find: (c, r) => ((c * 3 + r) % 11 === 0 ? 1 + ((c + r) % 4) : 0),
+    slabCrack: () => 0,
   };
 }
 

@@ -1,6 +1,6 @@
 import { BIOME_ROWS, WORLD_COLS, WORLD_ROWS } from '../config';
 import { tileHp } from './balance';
-import { LOOSE, Tile, tileDef, type TileId } from './tiles';
+import { LOOSE, SLAB, Tile, tileDef, type TileId } from './tiles';
 import { generateTile } from './worldgen';
 
 export interface DamageResult {
@@ -39,6 +39,12 @@ export class World {
   looseScale = 1;
   /** Biomes (bit per index) whose untouched ground has been regrown with Rich Veins. */
   richMask = 0;
+  /**
+   * Nothing below this row can be damaged: the bottom of the first slab that
+   * is still whole (set by game/slabs.ts). A slab is broken from above, never
+   * dug around or blasted through.
+   */
+  lockedBelow: number;
 
   constructor(
     readonly seed: number,
@@ -47,6 +53,7 @@ export class World {
   ) {
     this.tiles = new Uint8Array(cols * rows);
     this.hp = new Float64Array(cols * rows);
+    this.lockedBelow = rows - 1;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const t = generateTile(seed, c, r);
@@ -117,12 +124,16 @@ export class World {
     else this.changesLost = true;
   }
 
-  /** Applies damage to a cell. Ignores open space and unbreakable tiles. */
+  /**
+   * Applies damage to a cell. Ignores open space, unbreakable tiles, slab
+   * tiles (their damage goes into the slab's pool, see game/slabs.ts) and
+   * everything below a whole slab.
+   */
   damage(col: number, row: number, amount: number): DamageResult {
-    if (!this.inBounds(col, row) || amount <= 0) return NO_HIT;
+    if (!this.inBounds(col, row) || amount <= 0 || row > this.lockedBelow) return NO_HIT;
     const i = row * this.cols + col;
     const tile = this.tiles[i];
-    if (tile === Tile.Air || !tileDef(tile).breakable) return NO_HIT;
+    if (tile === Tile.Air || SLAB[tile] || !tileDef(tile).breakable) return NO_HIT;
     this.hp[i] -= amount;
     if (this.hp[i] > 0) return { hit: true, broken: false, tile };
     this.hp[i] = 0;

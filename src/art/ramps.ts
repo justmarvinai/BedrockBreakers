@@ -22,6 +22,24 @@ export const RAMPS = {
   rockWall: r('131725', '1b2032', '252b41', '303851', '3c4662'),
   lichen: r('3c5650', '55766a', '7f9c82'),
   shale: r('15141c', '24212c', '363140', '4b4556', '655e70', '857d8c'),
+  // ---- Fossil Beds: ochre sandstone, burnt sienna wall, bone and amber accents
+  sandstone: r('2b2120', '4a3628', '6e5232', '94703e', 'b8914c', 'd4b064', 'ead08a'),
+  sandstoneWall: r('1d1218', '2b1a1c', '3a2420', '4b2f25', '5c3a2a'),
+  bone: r('3a302c', '6b5a4c', '9c8a72', 'c9b996', 'e8dcbc', 'fbf4de'),
+  // ---- Crystal Caves: deep indigo rock, violet-black wall, cyan and magenta crystal
+  indigo: r('16122e', '231d46', '342c62', '473f80', '5d559c', '7870b8', '9a94d2'),
+  indigoWall: r('100c1c', '19132d', '231c3f', '2e2651', '3a3065'),
+  crystalCyan: r('123a52', '1d6a82', '2fa2b4', '58d2d6', 'a2f4ee', 'eafffb'),
+  crystalMagenta: r('3a1240', '6a1d6e', '9c2f98', 'cc58c0', 'f09ae0', 'ffe0f6'),
+  // ---- Slabs
+  hardpan: r('211915', '3a2c23', '574333', '755b42', '937553', 'b19268', 'c9ad80'),
+  granite: r('1c1820', '332c36', '4e434e', '6d5f68', '8f7d83', 'b29fa0', 'd4c3bd'),
+  basalt: r('0c0b10', '17151d', '24212b', '33303b', '46424e'),
+  mirror: r('05060c', '0b0e1a', '131a2c', '1d2a44', '2e4466', '4f78a0', '9ed6f0'),
+  // ---- Finds
+  chestWood: r('24140f', '3e2216', '5e361c', '7e4c24', 'a0682e'),
+  geode: r('1e1d26', '343341', '4d4c5c', '6c6b7c', '908f9e'),
+  plateCore: r('2a0f2a', '5a1d4e', '9a2f6a', 'd8567a', 'ff9a8a', 'ffe2c4'),
   // ---- Built things
   steel: r('14151f', '262a3a', '3d4558', '5b667a', '8591a0', 'b9c3c7'),
   wood: r('2a1a1c', '4a2c22', '6e4428', '946033', 'b88448', 'd8ac68'),
@@ -56,6 +74,14 @@ export const COLORS = {
   cyan: 0x6fe3ff,
   white: 0xffffff,
 } as const;
+
+/** Colors of the four rarities: common, rare, epic, legendary (beams, labels, frames). */
+export const RARITY_COLORS: readonly Color[] = [0xdfe2ee, 0x5aaaff, 0xc472ff, 0xffb23e];
+
+/** A color as linear-ish 0..1 floats, for lights and particles. */
+export function rgb01(c: Color): [number, number, number] {
+  return [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+}
 
 /** Light and grade per biome ("color script"). Colors are linear multipliers. */
 export interface BiomeLook {

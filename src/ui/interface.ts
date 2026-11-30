@@ -1,21 +1,34 @@
 import { COLORS, RAMPS, type Color } from '../art/ramps';
+import { measure } from '../art/font';
 import { BIOME_COUNT, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
-import { OVERDRIVE_COOLDOWN } from '../game/balance';
+import { OVERDRIVE_COOLDOWN, SLAB_REGROW_AFTER } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
+import { FOSSIL_SETS } from '../game/finds';
 import { MoleAct, type Mole } from '../game/moles';
 import { GROUPS, UPGRADES, bulkCost, nextMilestone, offered, type UpgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
+import { SLAB_DEFS, SlabRule } from '../game/slabs';
+import { BLUEPRINTS, canBuild } from '../game/workshop';
+import { slabTopRow } from '../game/worldgen';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
-import type { UICanvas } from './canvas';
+import { wrapText, type UICanvas } from './canvas';
 import type { Rect } from './layout';
 import {
   biomeName,
+  blueprintName,
+  blueprintShort,
+  blueprintText,
   extraName,
   extraText,
+  fossilName,
+  fossilText,
   groupName,
   moleName,
+  setName,
+  slabName,
+  slabRule,
   t,
   unlockText,
   upgradeBlurb,
@@ -25,8 +38,8 @@ import {
 } from './strings';
 
 type Cmd = (c: UICanvas) => void;
-type ButtonStyle = 'normal' | 'on' | 'off';
-type Tab = 'shop' | 'crew' | 'journal' | 'display';
+type ButtonStyle = 'normal' | 'on' | 'off' | 'go';
+type Tab = 'shop' | 'workshop' | 'crew' | 'journal' | 'display';
 
 const QUALITY_LABEL: Record<QualityName, StringId> = {
   low: 'display.quality.low',
@@ -47,6 +60,8 @@ const TOAST_SECONDS = 3.2;
 const ABILITY_SIZE = 26;
 /** Room the ability bar takes at the bottom of the play area. */
 const BAR_ROOM = 36;
+/** Height of the boss bar's plate; banners and toasts move down by this while it shows. */
+export const BOSS_ROOM = 36;
 const ROW_H = 30;
 const ROW_GAP = 3;
 /** Most lines one shop group has: the footer sits under that many rows, whatever the group. */
@@ -66,6 +81,13 @@ interface Toast {
  */
 export class Interface {
   tab: Tab = 'shop';
+  /** Which page of the Journal is open. */
+  journalPage: 'records' | 'finds' = 'records';
+  /** The Workshop tab appeared and has not been opened yet (it gets a mark). */
+  private workshopNew = false;
+  private workshopShown = false;
+  /** The boss bar's white chip: HP as it was a moment ago, catching up with the real value. */
+  private readonly bossChip = new Float64Array(BIOME_COUNT).fill(-1);
   /** Which group of the shop is open. */
   group: UpgradeGroup = 'pick';
   /** Levels one click on a price buys (Infinity: as many as the cash allows). */
@@ -86,6 +108,8 @@ export class Interface {
   private resetArmed = 0;
   /** Height the ability bar takes at the bottom of the play area (0 while there is none). */
   barRoom = 0;
+  /** The boss bar is up (banners make room for it). */
+  bossShown = false;
   /** Where every clickable thing was drawn this tick, by id (used by the smoke test). */
   readonly rects = new Map<string, Rect>();
   private input!: Input;
@@ -117,6 +141,9 @@ export class Interface {
     } else if (style === 'on') {
       sprite = hot ? 'ui_btn_on_hover' : 'ui_btn_on';
       color = COLORS.ink;
+    } else if (style === 'go') {
+      sprite = hot ? 'ui_btn_go_hover' : 'ui_btn_go';
+      color = COLORS.white;
     } else if (down) sprite = 'ui_btn_down';
     else if (hot) sprite = 'ui_btn_hover';
     this.push((c) => {
@@ -416,6 +443,10 @@ export class Interface {
     else if (depth * TILE - lift.restY(sim.world) > 7 * TILE) hint = t('hint.shaft');
     else if (sim.stats.caveIns > 0 && !s.usedStress) hint = t('stress.hint');
     const toast = this.toastNow ? { ...this.toastNow } : null;
+    const boss = this.bossBar();
+    this.bossShown = boss !== null;
+    const cores = sim.cores;
+    const showCores = sim.stats.cores > 0 || cores > 0;
 
     this.push((c) => {
       c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
@@ -428,6 +459,12 @@ export class Interface {
       c.nine('ui_tip', cx - Math.floor(w / 2) - 7, 1, w + 14, 26, 4, COLORS.white, 0.8);
       c.sprite('icon_coin', cx - Math.floor(w / 2), 6 + bump, COLORS.white, 1, pulse * 0.8);
       c.text(cash, cx - Math.floor(w / 2) + 21, 8 + bump, { font: 'display', outline: true, color: pulse > 0.6 ? COLORS.white : COLORS.gold });
+      // Plate Cores, once there are any, beside the cash
+      if (showCores) {
+        const kx = cx + Math.floor(w / 2) + 12;
+        c.sprite('icon_core', kx, 6);
+        c.text(String(cores), kx + 18, 10, { font: 'bold', outline: true, color: COLORS.cream });
+      }
 
       // lift cage, top right
       c.sprite('icon_lift', right - 16, 5);
@@ -437,13 +474,15 @@ export class Interface {
       c.text(state, right, 32, { outline: true, align: 'right', color: COLORS.dim });
       if (cheat !== 1) c.text(t('hud.debugPick', cheat), right, 44, { outline: true, align: 'right', color: COLORS.bad });
 
-      // what just opened in the shop: a plate that drops out from under the cash counter
+      // narrow enough to leave the depth on the left and the cage's state on the right in view
+      if (boss) this.drawBoss(c, boss, cx, Math.min(220, play.w - 100));
+      // what just opened in the shop: a plate that drops out from under the cash counter (or the boss bar)
       if (toast) {
         const drop = Math.max(0, 1 - toast.age / 0.12);
         const fade = Math.max(0, Math.min(1, (TOAST_SECONDS - toast.age) / 0.4, toast.age / 0.12));
         const tw = c.textWidth(toast.text) + 30;
         const tx = cx - Math.floor(tw / 2);
-        const ty = 30 - Math.round(drop * 6);
+        const ty = (boss ? BOSS_ROOM + 30 : 30) - Math.round(drop * 6);
         c.rect(tx + 2, ty + 2, tw, 19, COLORS.ink, 0.35 * fade);
         c.nine('ui_tip', tx, ty, tw, 19, 4, COLORS.white, fade);
         c.sprite(`icon_${toast.icon}`, tx + 4, ty + 2, COLORS.white, fade);
@@ -478,6 +517,48 @@ export class Interface {
     });
   }
 
+  /** What the boss bar shows this tick, or null when no slab is near the view. */
+  private bossBar(): { b: number; hp: number; max: number; chip: number; regrowing: boolean } | null {
+    const s = this.session;
+    const slabs = s.sim.slabs;
+    const b = slabs.current;
+    if (b < 0) {
+      this.bossChip.fill(-1);
+      return null;
+    }
+    const top = slabTopRow(b) * TILE - s.camera.y;
+    const near = top > -3 * TILE && top < s.display.h + 2 * TILE;
+    if (!(slabs.met & (1 << b)) || !near) return null;
+    const hp = slabs.hp[b];
+    let chip = this.bossChip[b];
+    if (chip < hp) chip = hp; // it grew back (or the bar just appeared)
+    else chip += (hp - chip) * 0.06;
+    this.bossChip[b] = chip;
+    const regrowing = SLAB_DEFS[b].rule === SlabRule.Regrows && slabs.idle[b] * TICK_DT >= SLAB_REGROW_AFTER && hp < slabs.max[b];
+    return { b, hp, max: slabs.max[b], chip, regrowing };
+  }
+
+  /** The slab's boss bar: its name, its pool with the white chip of what it just lost, its rule. */
+  private drawBoss(c: UICanvas, boss: { b: number; hp: number; max: number; chip: number; regrowing: boolean }, cx: number, bw: number): void {
+    const def = SLAB_DEFS[boss.b];
+    const color = BIOMES[boss.b].color;
+    const bx = cx - Math.floor(bw / 2);
+    const by = 32;
+    c.rect(bx - 4, by - 1, bw + 12, BOSS_ROOM, COLORS.ink, 0.35);
+    c.nine('ui_tip', bx - 6, by - 3, bw + 12, BOSS_ROOM, 4, COLORS.white, 0.92);
+    c.sprite('icon_slab', bx - 3, by - 4);
+    c.text(slabName(def.id), bx + 15, by, { font: 'bold', outline: true, color });
+    c.text(t('slab.hp', formatNumber(Math.ceil(boss.hp)), formatNumber(boss.max)), bx + bw, by, { align: 'right', color: COLORS.dim });
+    const inner = bw - 2;
+    c.rect(bx, by + 11, bw, 6, COLORS.ink);
+    c.rect(bx + 1, by + 12, Math.round((inner * boss.chip) / boss.max), 4, COLORS.white, 0.85);
+    const fill = Math.round((inner * boss.hp) / boss.max);
+    c.rect(bx + 1, by + 12, fill, 4, color);
+    c.rect(bx + 1, by + 12, fill, 1, COLORS.white, 0.3);
+    if (boss.regrowing && (this.session.ticks >> 3) % 2 === 0) c.rect(bx + fill - 2, by + 12, 3, 4, COLORS.good);
+    c.text(slabRule(def.id), cx, by + 20, { align: 'center', color: COLORS.dim });
+  }
+
   /** Is there ore lying around that nothing is going to collect by itself soon? */
   private strayGem(): boolean {
     const g = this.session.sim.gems;
@@ -492,16 +573,27 @@ export class Interface {
     const w = dock.w;
     this.push((c) => c.nine('ui_panel', x, 0, w, dock.h, 6));
 
-    // tabs: three with names, and the settings behind a gear
+    // tabs: Shop, Workshop (once there are Plate Cores), Crew, Journal, and the settings behind a gear
+    const sim = s.sim;
+    const workshop = sim.stats.cores > 0 || sim.cores > 0 || sim.blueprints.size > 0;
+    if (workshop && !this.workshopShown) {
+      this.workshopShown = true;
+      this.workshopNew = sim.blueprints.size === 0;
+    }
+    if (!workshop && this.tab === 'workshop') this.tab = 'shop';
     const tabs: { id: Tab; label: string; icon: string }[] = [
       { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
+      ...(workshop ? [{ id: 'workshop' as Tab, label: t('tab.workshop'), icon: 'icon_anvil' }] : []),
       { id: 'crew', label: t('tab.crew'), icon: 'icon_mole' },
       { id: 'journal', label: t('tab.journal'), icon: 'icon_journal' },
     ];
+    if (this.tab === 'workshop') this.workshopNew = false;
     const gearW = 22;
-    const tw = Math.floor((w - 16 - gearW) / tabs.length);
-    // labels with icons only fit a wide dock; a narrow one shows the label alone
-    const icons = tw >= 72;
+    const room = w - 16 - gearW - 2 * (tabs.length - 1);
+    // every tab shows its name when they all fit; otherwise only the open one does, the others their icon
+    const labels = tabs.every((tb) => measure(tb.label, 'bold') + 10 <= Math.floor(room / tabs.length));
+    const iconW = 26;
+    const openW = room - iconW * (tabs.length - 1);
     const fresh = this.tab !== 'shop' && this.anyNew();
     const blink = (s.ticks >> 4) % 2 === 0;
     const tab = (id: Tab, tx: number, width: number, draw: (c: UICanvas, on: boolean, hot: boolean) => void, tip = ''): void => {
@@ -518,24 +610,38 @@ export class Interface {
         draw(c, on, hot);
       });
     };
-    tabs.forEach((tb, i) => {
-      const tx = x + 7 + i * tw;
-      tab(tb.id, tx, tw - 2, (c, on, hot) => {
-        const color = on ? COLORS.gold : hot ? COLORS.cream : COLORS.dim;
-        if (icons) {
-          c.sprite(tb.icon, tx + 4, 8, on || hot ? COLORS.white : COLORS.muted);
-          c.text(tb.label, tx + 24, 13, { font: 'bold', color });
-        } else {
-          c.text(tb.label, tx + Math.floor((tw - 2) / 2), 13, { font: 'bold', align: 'center', color });
-        }
-        // something new waits in the shop
-        if (tb.id === 'shop' && fresh) c.rect(tx + tw - 8, 9, 4, 4, blink ? COLORS.gold : COLORS.amber);
-      });
-    });
+    let tx = x + 7;
+    for (const tb of tabs) {
+      const on = this.tab === tb.id;
+      const width = labels ? Math.floor(room / tabs.length) : on ? openW : iconW;
+      const showLabel = labels || on;
+      const left = tx;
+      const mark = (tb.id === 'shop' && fresh) || (tb.id === 'workshop' && this.workshopNew);
+      tab(
+        tb.id,
+        left,
+        width,
+        (c, isOn, hot) => {
+          const color = isOn ? COLORS.gold : hot ? COLORS.cream : COLORS.dim;
+          if (showLabel && !labels) {
+            c.sprite(tb.icon, left + 4, 8, COLORS.white);
+            c.text(tb.label, left + 23, 13, { font: 'bold', color });
+          } else if (showLabel) {
+            c.text(tb.label, left + Math.floor(width / 2), 13, { font: 'bold', align: 'center', color });
+          } else {
+            c.sprite(tb.icon, left + Math.floor((width - 16) / 2), 8, hot ? COLORS.white : COLORS.muted);
+          }
+          if (mark) c.rect(left + width - 7, 9, 4, 4, blink ? COLORS.gold : COLORS.amber);
+        },
+        showLabel ? '' : tb.label,
+      );
+      tx += width + 2;
+    }
     const gx = x + w - 7 - gearW;
     tab('display', gx, gearW, (c, on, hot) => c.sprite('icon_gear', gx + 3, 8, on || hot ? COLORS.white : COLORS.muted), t('tab.display.tip'));
 
     if (this.tab === 'shop') this.shopTab(x, 32, w);
+    else if (this.tab === 'workshop') this.workshopTab(x, 32, w);
     else if (this.tab === 'crew') this.crewTab(x, 32, w);
     else if (this.tab === 'journal') this.journalTab(x, 32, w);
     else this.displayTab(x, 32, w);
@@ -702,6 +808,58 @@ export class Interface {
     }
   }
 
+  /** The Workshop: pick blueprints bought once with Plate Cores. */
+  private workshopTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const left = x + 10;
+    const cores = sim.cores;
+    const intro = wrapText(t('workshop.intro'), w - 20);
+    this.push((c) => {
+      c.sprite('icon_core', left - 2, y);
+      c.text(t('workshop.cores', cores), left + 17, y + 4, { font: 'bold', color: COLORS.gold });
+      intro.forEach((line, i) => c.text(line, left, y + 20 + i * 10, { color: COLORS.faint }));
+    });
+    const rowsY = y + 20 + intro.length * 10 + 18;
+    this.push((c) => {
+      c.text(t('workshop.picks'), left, rowsY - 13, { font: 'bold', color: COLORS.dim });
+      c.rect(left, rowsY - 3, w - 20, 1, RAMPS.ui[5]);
+    });
+    BLUEPRINTS.forEach((bp, i) => {
+      const ry = rowsY + i * (ROW_H + ROW_GAP);
+      const owned = sim.blueprints.has(bp.id);
+      const ready = !owned && canBuild(bp.id, sim.blueprints);
+      const afford = ready && cores >= bp.cost;
+      const hot = this.input.over(x + 6, ry, w - 12, ROW_H);
+      const pulse = (this.pulses.get(bp.id as UpgradeId) ?? 0) / PULSE_TICKS;
+      if (hot) {
+        const need = bp.requires && !sim.blueprints.has(bp.requires) ? ' ' + t('workshop.needs', blueprintName(bp.requires)) : '';
+        this.tip = owned ? blueprintText(bp.id) : t('workshop.tip', blueprintText(bp.id), bp.cost) + need;
+      }
+      const name = blueprintName(bp.id);
+      const short = blueprintShort(bp.id);
+      this.push((c) => {
+        c.nine('ui_inset', x + 6, ry, w - 12, ROW_H, 4);
+        if (hot) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.white, 0.04);
+        if (pulse > 0) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.gold, 0.35 * pulse);
+        c.nine('ui_slot', x + 10, ry + 5, 20, 20, 4);
+        const lit = owned || ready;
+        c.sprite(`icon_pick_t${bp.tier}`, x + 12, ry + 7, lit ? COLORS.white : RAMPS.ui[5], lit ? 1 : 0.7);
+        c.text(name, x + 35, ry + 5, { font: 'bold', color: owned ? COLORS.gold : lit ? COLORS.cream : COLORS.faint });
+        // the line under the name runs the whole width: the button sits beside the name
+        c.text(short, x + 35, ry + 17, { color: lit ? COLORS.dim : COLORS.faint });
+      });
+      const bx = x + w - 52;
+      if (owned) {
+        this.button(`blueprint:${bp.id}`, bx, ry + 3, 42, 13, t('workshop.built'), 'off');
+        return;
+      }
+      // the price: a core and a number, on a green button when it can be built
+      if (this.button(`blueprint:${bp.id}`, bx + 12, ry + 3, 30, 13, String(bp.cost), afford ? 'go' : 'off')) s.blueprintQueue = bp.id;
+      this.push((c) => c.sprite('icon_core', bx - 6, ry + 1, afford ? COLORS.white : RAMPS.ui[6], afford ? 1 : 0.7));
+    });
+  }
+
   /** The machines and helpers: what each is doing right now. */
   private crewTab(x: number, y: number, w: number): void {
     const s = this.session;
@@ -810,6 +968,18 @@ export class Interface {
       row += 12;
     };
 
+    const pick = this.choice(
+      'journal', left, row, w - 20,
+      [t('journal.page.records'), t('journal.page.finds')],
+      this.journalPage === 'records' ? 0 : 1,
+    );
+    if (pick >= 0) this.journalPage = pick === 0 ? 'records' : 'finds';
+    row += 19;
+    if (this.journalPage === 'finds') {
+      this.journalFinds(left, row, w);
+      return;
+    }
+
     title(t('journal.records'));
     if (st.caveIns === 0) {
       const ty = row;
@@ -835,6 +1005,55 @@ export class Interface {
     line(t('journal.lucky'), formatNumber(st.lucky));
     line(t('journal.blasts'), formatNumber(st.blasts));
     line(t('journal.galleries'), formatNumber(st.galleries));
+  }
+
+  /** The Journal's second page: slabs, finds and the fossil collection. */
+  private journalFinds(left: number, top: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const st = sim.stats;
+    const right = left + w - 20;
+    let row = top;
+    const lines: [string, string][] = [
+      [t('journal.slabs'), formatNumber(st.slabs)],
+      [t('journal.cores'), formatNumber(st.cores)],
+      [t('journal.caches'), formatNumber(st.caches)],
+      [t('journal.geodes'), formatNumber(st.geodes)],
+      [t('journal.fossils'), formatNumber(st.fossils)],
+      [t('journal.crystals'), formatNumber(st.crystals)],
+    ];
+    const ty = row;
+    this.push((c) => {
+      c.text(t('journal.finds'), left, ty, { font: 'bold', color: COLORS.gold });
+      c.rect(left, ty + 10, w - 20, 1, RAMPS.ui[5]);
+      lines.forEach(([label, value], i) => {
+        c.text(label, left, ty + 16 + i * 12, { color: COLORS.dim });
+        c.text(value, right, ty + 16 + i * 12, { align: 'right', color: COLORS.cream, font: i === 0 ? 'bold' : 'body' });
+      });
+    });
+    row += 16 + lines.length * 12 + 8;
+    const cy = row;
+    this.push((c) => {
+      c.text(t('journal.collection'), left, cy, { font: 'bold', color: COLORS.gold });
+      c.rect(left, cy + 10, w - 20, 1, RAMPS.ui[5]);
+    });
+    row += 16;
+    for (const set of FOSSIL_SETS) {
+      const have = set.pieces.filter((id) => (sim.collection.get(id) ?? 0) > 0).length;
+      const sy = row;
+      this.push((c) => c.text(t('journal.set', setName(set.id), have, set.pieces.length), left, sy, { color: have === set.pieces.length ? COLORS.gold : COLORS.dim }));
+      set.pieces.forEach((id, i) => {
+        const px = left + i * 20;
+        const py = sy + 11;
+        const found = (sim.collection.get(id) ?? 0) > 0;
+        if (this.input.over(px, py, 18, 18)) this.tip = found ? `${fossilName(id)}: ${fossilText(id)}` : t('fossil.unknown');
+        this.push((c) => {
+          c.nine('ui_slot', px, py, 18, 18, 4);
+          c.sprite(`icon_fossil_${id}`, px + 1, py + 1, found ? COLORS.white : RAMPS.ui[2], found ? 1 : 0.9);
+        });
+      });
+      row += 35;
+    }
   }
 
   private displayTab(x: number, y: number, w: number): void {

@@ -24,7 +24,7 @@ const CAVE_LIGHT_TOP = 0.7;
 const CAVE_LIGHT_DEEP = 0.56;
 const CAVE_FADE_FROM_M = 270;
 const CAVE_FADE_TO_M = 330;
-const CAVE_LIGHT_DARK = 0.08;
+const CAVE_LIGHT_DARK = 0.3;
 
 /** Work-light level 0..1 for open cells at a depth in meters. */
 export function caveLight(depthM: number): number {

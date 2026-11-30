@@ -60,7 +60,12 @@ async function main() {
           preview: game.sim.preview.tiles,
           falling: game.sim.collapse.bodies.count,
           trembling: game.sim.collapse.unstableCount,
-          rubble: game.sim.world.tiles.reduce((n, t) => n + (t >= 20 && t < 30 ? 1 : 0), 0),
+          // rubble tiles are ids 20-39 (finds start at 40, slabs at 50)
+          rubble: game.sim.world.tiles.reduce((n, t) => n + (t >= 20 && t < 40 ? 1 : 0), 0),
+          boss: game.ui.bossShown,
+          slab: { current: game.sim.slabs.current, hp: game.sim.slabs.hp[0], met: game.sim.slabs.met },
+          cores: game.sim.cores,
+          tier: game.sim.pickTier,
           stressView: game.stressView,
           tutorial: game.tutorial.step,
           seismo: game.sim.seismo,
@@ -316,6 +321,51 @@ async function main() {
     assert.equal((await state()).tab, 'crew', 'the Crew tab opens');
     await press('tab:shop');
 
+    // ---- the first slab: the shaft is cut down onto the Hardpan (a debug edit), then
+    // real clicks go into its pool, break it, and its Plate Cores build a pick
+    step = 'slab';
+    assert.ok(!(await has('tab:workshop')), 'no Workshop tab before the first Plate Core');
+    await page.evaluate(() => {
+      const g = window.__bb.game;
+      const w = g.world;
+      for (let r = 0; r <= 96; r++) for (const c of [10, 11, 12]) if (w.isSolid(c, r)) w.damage(c, r, Infinity);
+      g.refresh();
+      g.sim.cheatPower = 1;
+    });
+    await page.waitForFunction(() => window.__bb.game.ui.bossShown, null, { timeout: 5000 });
+    s = await state();
+    assert.equal(s.slab.met & 1, 1, 'the Hardpan has been met');
+    const pool = s.slab.hp;
+    [x, y] = await cell(11, 97);
+    await moveTo(x, y);
+    await page.waitForTimeout(150);
+    await click();
+    s = await state();
+    assert.ok(s.slab.hp < pool, `a click on the plate goes into its pool (${pool} -> ${s.slab.hp})`);
+    assert.ok(s.depth <= 97, 'nothing is dug below the plate');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cheatPower = 1e9;
+    });
+    await click();
+    await page.waitForFunction(() => window.__bb.game.sim.slabs.current !== 0, null, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    s = await state();
+    assert.equal(s.stats.slabs, 1, 'the Hardpan broke');
+    assert.ok(s.cores >= 3, `and left Plate Cores (${s.cores})`);
+    assert.ok(s.stats.caches >= 1, 'and its chest');
+    assert.equal(s.boss, false, 'the boss bar is gone');
+    assert.equal(s.glError, '', 'a slab breaking renders without WebGL errors');
+    await press('tab:workshop');
+    assert.equal((await state()).tab, 'workshop', 'the Workshop tab opens');
+    await press('blueprint:copperPick');
+    s = await state();
+    assert.equal(s.tier, 1, 'Plate Cores build the Copper Pick');
+    assert.equal(s.cores, (await page.evaluate(() => window.__bb.game.sim.stats.cores)) - 2, 'for two of them');
+    await press('tab:shop');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cheatPower = 64;
+    });
+
     // ---- interface
     step = 'interface';
     await press('tab:display');
@@ -449,6 +499,11 @@ async function main() {
       await page.locator('.lab button', { hasText: 'Blast' }).first().click();
       await page.waitForTimeout(400);
       assert.equal((await state()).glError, '', 'a blast renders without WebGL errors');
+      await page.locator('.lab button', { hasText: 'A slab breaks' }).click();
+      await page.locator('.lab button', { hasText: 'Legendary chest' }).click();
+      await page.locator('.lab button', { hasText: 'Crystal cluster: magenta' }).click();
+      await page.waitForTimeout(400);
+      assert.equal((await state()).glError, '', 'slab and find effects render without WebGL errors');
       await page.locator('.lab button', { hasText: 'Hire two moles' }).click();
       await page.locator('.lab button', { hasText: 'Overdrive' }).click();
       await page.locator('.lab button', { hasText: 'Dynamite at the pointer' }).click();

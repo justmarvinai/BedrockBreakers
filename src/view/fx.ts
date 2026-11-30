@@ -1,5 +1,5 @@
 import { chipColors, isStone, Mat, type MatId } from '../art/materials';
-import { RAMPS } from '../art/ramps';
+import { RAMPS, RARITY_COLORS, rgb01 } from '../art/ramps';
 import { TICK_DT } from '../config';
 import { DustField } from '../render/dust';
 import type { Frame, Light } from '../render/frame';
@@ -17,6 +17,18 @@ interface Flash {
   intensity: number;
   age: number;
   life: number;
+}
+
+/** A column of light standing over an opened chest or geode. */
+interface Beam {
+  x: number;
+  y: number;
+  r: number;
+  g: number;
+  b: number;
+  age: number;
+  life: number;
+  height: number;
 }
 
 interface Ring {
@@ -51,6 +63,9 @@ export class Fx {
   flashScale = 1;
   private readonly flashes: Flash[] = [];
   private readonly rings: Ring[] = [];
+  private readonly beams: Beam[] = [];
+  /** Color of the current pick tier's sparks (null: the plain orange of the wooden pick). */
+  pickTint: readonly [number, number, number] | null = null;
   private seconds = 0;
 
   constructor(private readonly frame: Frame) {
@@ -93,9 +108,21 @@ export class Fx {
     }
   }
 
+  /** Sparks in the color of the pick's tier, on top of the usual ones. */
+  private tierSparks(x: number, y: number, count: number): void {
+    const t = this.pickTint;
+    if (!t) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(60, 170);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 30, rand(0.2, 0.45), 260, 1, t[0], t[1], t[2], rand(2, 3), 2.2, 0.4);
+    }
+  }
+
   /** A pick strike that did not break the tile. */
   hit(x: number, y: number, mat: MatId): void {
     this.sparks(x, y, 6, 120, 30);
+    this.tierSparks(x, y, 4);
     this.light(x, y, 44, 1, 0.82, 0.5, 0.8, 0.1);
     const colors = chipColors(mat);
     for (let i = 0; i < 2; i++) {
@@ -116,6 +143,7 @@ export class Fx {
       );
     }
     this.sparks(x, y, isStone(mat) ? 10 : 4, 150, 40);
+    this.tierSparks(x, y, 6);
     this.puff(x, y, mat, 1);
     this.light(x, y, 58, 1, 0.86, 0.6, 0.7, 0.14);
     this.trauma = Math.min(1, this.trauma + (isStone(mat) ? 0.14 : 0.1));
@@ -366,8 +394,165 @@ export class Fx {
   }
 
   /** A slow drift of motes in the air, so light has something to catch. */
-  motes(x: number, y: number): void {
-    this.particles.spawn(x, y, rand(-3, 3), rand(-4, 2), rand(4, 8), 0, 1, 1, 0.92, 0.75, 0.22, 0.2, 0.6);
+  /**
+   * The air of a biome: pollen near the surface, cold specks in Stone, amber
+   * dust in the Fossil Beds, slow colored sparkles in the Crystal Caves.
+   */
+  motes(x: number, y: number, biome = 0): void {
+    switch (biome) {
+      case 1:
+        this.particles.spawn(x, y, rand(-2, 2), rand(-2, 3), rand(4, 8), 0, 1, 0.75, 0.85, 1, 0.2, 0.2, 0.5);
+        return;
+      case 2:
+        this.particles.spawn(x, y, rand(-6, 6), rand(-3, 2), rand(5, 9), -2, 1, 1, 0.72, 0.36, 0.3, 0.2, 0.7);
+        return;
+      case 3: {
+        const [r, g, b] = Math.random() < 0.5 ? rgb01(RAMPS.crystalCyan[4]) : rgb01(RAMPS.crystalMagenta[4]);
+        this.particles.spawn(x, y, rand(-2, 2), rand(-5, -1), rand(3, 6), 0, 1, r, g, b, 0.55, 0.2, 0.9);
+        return;
+      }
+      default:
+        this.particles.spawn(x, y, rand(-3, 3), rand(-4, 2), rand(4, 8), 0, 1, 1, 0.92, 0.75, 0.22, 0.2, 0.6);
+    }
+  }
+
+  /** A glint on the Mirror Plate where light falls on it (where it can be hurt). */
+  glint(x: number, y: number): void {
+    const [r, g, b] = rgb01(RAMPS.crystalCyan[5]);
+    this.particles.spawn(x, y, 0, 0, rand(0.3, 0.6), 0, 1, r, g, b, 1.6, 1, 0.6, 0.4);
+  }
+
+  /** A drop of water falling from a ceiling in the Stone biome. */
+  drip(x: number, y: number): void {
+    this.particles.spawn(x, y, 0, 20, 1.1, 520, 1, 0.6, 0.78, 1, 0.5, 0.6, 0.1);
+  }
+
+  /** A light that lasts a while (a Crystal Pick's flash, the shafts through a broken slab). */
+  lamp(x: number, y: number, radius: number, r: number, g: number, b: number, intensity: number, life: number): void {
+    this.light(x, y, radius, r, g, b, intensity, life);
+  }
+
+  /** A hit on a slab: heavy chips in the plate's own colors; a fall or a blast throws dust as well. */
+  slabHit(x: number, y: number, mat: MatId, heavy: boolean): void {
+    const colors = chipColors(mat);
+    for (let i = 0; i < (heavy ? 7 : 3); i++) {
+      this.chips.spawn(x + rand(-5, 5), y + rand(-4, 2), rand(-90, 90), rand(-170, -50), rand(0.5, 1.1), heavy && i < 3 ? 2 : 1, colors[i % colors.length]);
+    }
+    this.sparks(x, y, heavy ? 10 : 4, heavy ? 200 : 130, 30);
+    this.light(x, y, heavy ? 70 : 46, 1, 0.85, 0.6, heavy ? 1.2 : 0.7, 0.12);
+    if (heavy) this.puff(x, y, mat, 0.8);
+    this.trauma = Math.min(1, this.trauma + (heavy ? 0.12 : 0.04));
+  }
+
+  /**
+   * A hit the slab's rule turned away: armor throws off dull sparks; an
+   * unlit Mirror Plate gives back a cold glint and nothing else.
+   */
+  deflect(x: number, y: number, unlit: boolean): void {
+    if (unlit) {
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + rand(-1.2, 1.2);
+        const v = rand(30, 90);
+        this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rand(0.25, 0.5), 0, 1, 0.6, 0.85, 1, 1.6, 2, 0.6);
+      }
+      return;
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI / 2 + rand(-1.4, 1.4);
+      const v = rand(80, 200);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rand(0.15, 0.3), 400, 1, 0.8, 0.8, 0.82, 1.2, 2.4, 0.2);
+    }
+  }
+
+  /** Granite Shelf growing back: green motes rising off the plate. */
+  regrow(x: number, y: number): void {
+    this.particles.spawn(x + rand(-6, 6), y, rand(-4, 4), rand(-30, -14), rand(0.7, 1.2), -10, 1, 0.55, 0.95, 0.45, 1.4, 0.5, 0.5);
+  }
+
+  /**
+   * A slab breaks: everything at once. A white-out, cracks racing to both
+   * walls, the plate bursting into chips along its whole width, dust, a
+   * shock ring and, for a moment, shafts of light through the breach.
+   */
+  slabBreak(x0: number, x1: number, y: number, mat: MatId): void {
+    const cx = (x0 + x1) / 2;
+    this.flash = Math.max(this.flash, 0.9 * this.flashScale);
+    this.chroma = 1;
+    this.trauma = 1;
+    this.rings.push({ x: cx, y, age: 0, life: 0.5, reach: 160, strength: 6 });
+    this.rings.push({ x: cx, y, age: -0.12, life: 0.6, reach: 240, strength: 3 });
+    const colors = chipColors(mat);
+    for (let x = x0 - 160; x <= x1 + 160; x += 10) {
+      for (let i = 0; i < 3; i++) {
+        this.chips.spawn(x + rand(-5, 5), y + rand(-16, 16), rand(-110, 110), rand(-220, -60), rand(0.7, 1.6), Math.random() < 0.4 ? 2 : 1, colors[i % colors.length]);
+      }
+      if ((x / 10) % 3 === 0) this.puff(x, y, mat, 1.1);
+    }
+    // the cracks racing along the plate to the walls
+    for (let i = 0; i < 60; i++) {
+      const dir = i % 2 === 0 ? 1 : -1;
+      const c = RAMPS.spark[2 + (i % 2)];
+      this.particles.spawn(cx, y + rand(-14, 14), dir * rand(220, 520), rand(-20, 20), rand(0.25, 0.55), 0, 1, ...rgb01(c), 2.6, 1.2, 0.3);
+    }
+    this.sparks(cx, y, 120, 360, 80);
+    this.light(cx, y, 260, 1, 0.9, 0.75, 3.2, 0.7, 30);
+    // shafts of light through the breach, fading over two seconds
+    const n = 3;
+    for (let k = 0; k < n; k++) this.light(x0 + ((x1 - x0) * (k + 0.5)) / n, y + 20, 110, 1, 0.92, 0.75, 1.5, 2.2);
+  }
+
+  /** A chest bursts open: a column of light in its rarity's color, sparkles, a warm light. */
+  chest(x: number, y: number, rarity: number): void {
+    const [r, g, b] = rgb01(RARITY_COLORS[rarity] ?? RARITY_COLORS[0]);
+    this.beams.push({ x, y, r, g, b, age: 0, life: 0.9 + rarity * 0.4, height: 60 + rarity * 30 });
+    for (let i = 0; i < 14 + rarity * 10; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(40, 140 + rarity * 40);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 80, rand(0.5, 1.1), 160, 1, r, g, b, rand(2, 3.4), 1.6, 0.6);
+    }
+    this.light(x, y, 70 + rarity * 30, r, g, b, 1.3 + rarity * 0.5, 0.8 + rarity * 0.3);
+    this.trauma = Math.min(1, this.trauma + 0.08 + rarity * 0.08);
+  }
+
+  /** A geode cracks: crystal shards fly, and a good one stands in a beam of its rarity. */
+  geode(x: number, y: number, rarity: number): void {
+    const shard = Math.random() < 0.5 ? RAMPS.crystalMagenta : RAMPS.crystalCyan;
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(60, 190);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 50, rand(0.3, 0.7), 300, 1, ...rgb01(shard[3 + (i % 3)]), rand(2, 3), 2, 0.5);
+    }
+    this.breakTile(x, y, Mat.Rock);
+    if (rarity > 0) this.chest(x, y, rarity);
+  }
+
+  /** A fossil comes free: dry golden dust rising, a soft light that lingers. */
+  fossil(x: number, y: number): void {
+    for (let i = 0; i < 22; i++) {
+      this.particles.spawn(x + rand(-7, 7), y + rand(-5, 5), rand(-12, 12), rand(-40, -10), rand(0.8, 1.6), -16, 1, 1, 0.86, 0.55, rand(1, 1.8), 0.6, 0.4);
+    }
+    this.light(x, y, 64, 1, 0.85, 0.55, 1.2, 1.4);
+  }
+
+  /** A crystal cluster shatters into shards of its color. */
+  crystalBreak(x: number, y: number, magenta: boolean): void {
+    const ramp = magenta ? RAMPS.crystalMagenta : RAMPS.crystalCyan;
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(50, 170);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.3, 0.8), 260, 1, ...rgb01(ramp[3 + (i % 3)]), rand(2, 3.2), 2, 0.6);
+    }
+    const [r, g, b] = rgb01(ramp[4]);
+    this.light(x, y, 90, r, g, b, 1.6, 0.35);
+  }
+
+  /** Plate Cores leave a find: pink sparks spiralling up. */
+  cores(x: number, y: number, count: number): void {
+    const [r, g, b] = rgb01(RAMPS.plateCore[4]);
+    for (let i = 0; i < 10 * count; i++) {
+      const a = (i / (10 * count)) * 6.283 * 2;
+      this.particles.spawn(x, y, Math.cos(a) * 50, -60 - i * 2, rand(0.6, 1.1), -20, 1, r, g, b, rand(2.4, 3.4), 1.2, 0.5);
+    }
   }
 
   /** One simulation tick. */
@@ -390,10 +575,28 @@ export class Fx {
       this.rings[i].age += TICK_DT;
       if (this.rings[i].age >= this.rings[i].life) this.rings.splice(i, 1);
     }
+    // a beam is a column of rising sparks, densest at its foot
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const b = this.beams[i];
+      b.age += TICK_DT;
+      if (b.age >= b.life) {
+        this.beams.splice(i, 1);
+        continue;
+      }
+      const k = 1 - b.age / b.life;
+      for (let n = 0; n < 3; n++) {
+        const h = Math.random() * Math.random() * b.height;
+        this.particles.spawn(b.x + rand(-3, 3) * (1 - h / b.height), b.y - h, 0, rand(-70, -30), rand(0.25, 0.5), -40, 1, b.r, b.g, b.b, 2.6 * k, 1, 0.3);
+      }
+    }
   }
 
   /** Adds this frame's transient lights to `out` and queues glows and shock rings. */
   emit(out: Light[]): void {
+    for (const b of this.beams) {
+      const k = 1 - b.age / b.life;
+      this.frame.glow(b.x, b.y - b.height * 0.35, 12 + b.height * 0.25, b.r, b.g, b.b, 0.5 * k);
+    }
     for (const f of this.flashes) {
       const k = 1 - f.age / f.life;
       out.push({ x: f.x, y: f.y, radius: f.radius, r: f.r, g: f.g, b: f.b, intensity: f.intensity * k * k, height: 22, shadow: f.radius > 100 });

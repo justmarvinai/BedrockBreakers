@@ -4,12 +4,14 @@
  * ores differ by silhouette as well as by color:
  *   chunk  angular lumps (coal)        nugget  round blobs (copper)
  *   band   flat lenses (iron)          shard   thin crystals (silver)
+ *   drop   teardrops (amber)           flake   flat wavy flakes (gold)
+ *   prism  hexagonal columns (amethyst) facet  cut stones (sapphire)
  */
 import { ihash } from './noise';
 import { Pix } from './pix';
 import type { Color } from './ramps';
 
-export type OreShape = 'chunk' | 'nugget' | 'band' | 'shard';
+export type OreShape = 'chunk' | 'nugget' | 'band' | 'shard' | 'drop' | 'flake' | 'prism' | 'facet';
 
 /** The visual half of an ore definition (game/ores.ts adds the rules). */
 export interface OreLook {
@@ -35,6 +37,14 @@ export const ORE_LOOKS: readonly OreLook[] = [
   { id: 3, shape: 'band', ramp: [0x3a1f24, 0x6e3530, 0xa2553f, 0xcf8a62], glint: 0xffc9a0, glow: 0.35, light: [1.0, 0.55, 0.4] },
   // silver: thin bright crystals
   { id: 4, shape: 'shard', ramp: [0x262c44, 0x8492ad, 0xbfcbdd, 0xf2f7ff], glint: 0xffffff, glow: 1, light: [0.7, 0.86, 1.0] },
+  // amber: honey-colored teardrops, lighter in the core where the light goes through
+  { id: 5, shape: 'drop', ramp: [0x4a1a0c, 0x9a4810, 0xe39022, 0xffcf66], glint: 0xfff3c0, glow: 0.55, light: [1.0, 0.62, 0.22] },
+  // gold: thin, bright, wavy flakes
+  { id: 6, shape: 'flake', ramp: [0x4a3008, 0xa8780e, 0xeec230, 0xfff28e], glint: 0xffffff, glow: 0.9, light: [1.0, 0.86, 0.4] },
+  // amethyst: violet hexagonal columns
+  { id: 7, shape: 'prism', ramp: [0x241038, 0x55288a, 0x9758d2, 0xd8b0ff], glint: 0xfff0ff, glow: 0.65, light: [0.74, 0.46, 1.0] },
+  // sapphire: deep blue stones with cut facets
+  { id: 8, shape: 'facet', ramp: [0x0a123e, 0x1a3a9a, 0x3a7ce2, 0xa4d0ff], glint: 0xffffff, glow: 1, light: [0.35, 0.62, 1.0] },
 ];
 
 /** Result of the last successful `blob()` / `oreAt()` call. */
@@ -53,6 +63,43 @@ function blob(look: OreLook, dx: number, dy: number, size: number, bits: number)
   /** Shade index when the shape decides it itself, otherwise -1. */
   let face = -1;
   switch (look.shape) {
+    case 'drop': {
+      // narrow at the top, round at the bottom; the light shines through its core
+      const t = dy / size;
+      const w = t < 0 ? 1 + t * 0.7 : 1;
+      d = Math.hypot(dx / (w * size * 0.95), dy / (size * 1.15));
+      face = d > 0.8 ? 0 : d < 0.42 ? 3 : dx < 0 ? 2 : 1;
+      glint = Math.abs(dx + size * 0.3) < 0.55 && Math.abs(dy - size * 0.05) < 0.55;
+      break;
+    }
+    case 'flake': {
+      const a = SHARD_ANGLES[bits & 3] * 0.5;
+      const along = dx * Math.cos(a) + dy * Math.sin(a);
+      const across = -dx * Math.sin(a) + dy * Math.cos(a) + Math.sin(along * 1.3 + bits) * 0.6;
+      d = Math.max(Math.abs(along) / (size * 1.45), Math.abs(across) / 1.15);
+      face = d > 0.78 ? 0 : across < -0.2 ? 3 : 2;
+      glint = Math.abs(across + 0.4) < 0.5 && Math.abs(along + size * 0.4) < 0.6;
+      break;
+    }
+    case 'prism': {
+      // a hexagonal column: straight sides, pointed ends
+      const a = SHARD_ANGLES[bits & 3] + 1.2;
+      const along = dx * Math.cos(a) + dy * Math.sin(a);
+      const across = -dx * Math.sin(a) + dy * Math.cos(a);
+      d = Math.max(Math.abs(across) / 1.55, (Math.abs(along) + Math.abs(across) * 0.55) / (size * 1.55));
+      face = d > 0.8 ? 0 : across < -0.45 ? 3 : across > 0.45 ? 1 : 2;
+      glint = across < -0.45 && Math.abs(along + size * 0.45) < 0.6;
+      break;
+    }
+    case 'facet': {
+      // a cut stone: an octagon with a flat table in the middle
+      const ax = Math.abs(dx);
+      const ay = Math.abs(dy);
+      d = Math.max((ax + ay) / (size * 1.35), Math.max(ax, ay) / size);
+      face = d > 0.82 ? 0 : ax + ay < size * 0.45 ? 3 : dx < 0 && dy < 0 ? 3 : dx > 0 && dy > 0 ? 1 : 2;
+      glint = Math.abs(dx + size * 0.2) < 0.55 && Math.abs(dy + size * 0.2) < 0.55;
+      break;
+    }
     case 'nugget':
       d = Math.hypot(dx, dy) / size;
       glint = Math.abs(dx + size * 0.38) < 0.55 && Math.abs(dy + size * 0.38) < 0.55;
@@ -128,6 +175,43 @@ function gemShade(shape: OreShape, variant: number, dx: number, dy: number): num
       if (dx === -1 && dy === -2) return 4;
       if (dx + dy <= -2) return 3;
       return dx + dy >= 3 ? 1 : 2;
+    }
+    case 'drop': {
+      // amber: a teardrop, point up, with a light core
+      const half = [0, 1, 1, 2, 2, 2, 1][dy + 3];
+      if (ay > 3 || ax > half) return -1;
+      if (dx === -1 && dy === 0) return 4;
+      if (ax <= 1 && dy >= 0 && dy <= 1) return 3;
+      return ax === half || dy === 3 ? 1 : 2;
+    }
+    case 'flake': {
+      // gold: a flat flake with ragged edges, bright in the middle
+      const fx = variant ? -dx : dx;
+      const rows = [
+        [-1, 2],
+        [-2, 2],
+        [-3, 1],
+        [-2, 2],
+        [-1, 0],
+      ];
+      if (ay > 2 || fx < rows[dy + 2][0] || fx > rows[dy + 2][1]) return -1;
+      if (fx === -1 && dy === -1) return 4;
+      return fx + dy <= -1 ? 3 : fx + dy >= 2 ? 1 : 2;
+    }
+    case 'prism': {
+      // amethyst: a hexagonal column, slightly tilted, pointed top
+      const px = variant ? dx - (dy < 0 ? 1 : 0) : dx;
+      if (ay > 3 || Math.abs(px) > 1 || (dy === -3 && px !== 0)) return -1;
+      if (px === -1 && dy === -1) return 4;
+      return px < 0 ? 3 : px === 0 ? 2 : 1;
+    }
+    case 'facet': {
+      // sapphire: a cut stone, flat table on top, pointed below
+      const half = [0, 2, 3, 3, 2, 1, 0][dy + 3];
+      if (dy === -3 || ay > 3 || ax > half) return -1;
+      if (dx === -1 && dy === -1) return 4;
+      if (dy <= 0) return dx < 0 ? 3 : dx === 0 ? 3 : 2;
+      return dx < 0 ? 2 : 1;
     }
     case 'band': {
       // a blocky piece of iron ore with rust-dark and bright layers

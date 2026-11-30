@@ -1,7 +1,13 @@
 import { BIOME_ROWS, SLAB_ROWS, WORLD_COLS, WORLD_ROWS } from '../config';
 import { hash2, valueNoise } from '../engine/rng';
 import {
+  CACHE_EVERY,
+  CACHE_FIRST_ROW,
+  CRYSTAL_BLOCK_CHANCE,
+  FIND_MARGIN_ROWS,
   FIRST_SEAM_ROW,
+  FOSSIL_EVERY,
+  GEODE_EVERY,
   ORE_COMMON_AT,
   ORE_RARE_AT,
   ORE_RICHER_BELOW,
@@ -10,7 +16,7 @@ import {
   SEAM_VEIN_BONUS,
   SEAM_VEIN_ROWS,
 } from './balance';
-import { biomeForRow, biomeIndexForRow } from './biomes';
+import { BIOMES, biomeForRow, biomeIndexForRow } from './biomes';
 import { oresOfBiome } from './ores';
 import { ORE_TILE, Tile, tileDef, type TileId } from './tiles';
 
@@ -70,6 +76,44 @@ function ground(seed: number, col: number, row: number): TileId {
   return biomeForRow(row).baseTile;
 }
 
+/** Is this row part of a slab? The last SLAB_ROWS rows of every biome are its slab. */
+export function isSlabRow(row: number): boolean {
+  return row >= 0 && row < WORLD_ROWS && row % BIOME_ROWS >= BIOME_ROWS - SLAB_ROWS;
+}
+
+/** First row of the slab that ends biome `biome`. */
+export function slabTopRow(biome: number): number {
+  return biome * BIOME_ROWS + BIOME_ROWS - SLAB_ROWS;
+}
+
+/**
+ * A find, if the ground at this cell holds one: a buried cache in Topsoil
+ * dirt, a geode in Stone, a fossil in the Fossil Beds, a crystal cluster in
+ * the Crystal Caves. 0 for none. `base` is the ground the cell would be.
+ */
+function findTile(seed: number, col: number, row: number, biome: number, base: TileId): TileId {
+  const inBiome = row % BIOME_ROWS;
+  if (inBiome < FIND_MARGIN_ROWS || inBiome >= BIOME_ROWS - SLAB_ROWS - FIND_MARGIN_ROWS) return 0;
+  switch (biome) {
+    case 0:
+      return row >= CACHE_FIRST_ROW && base === Tile.Dirt && hash2(seed + 501, col, row) % CACHE_EVERY === 0 ? Tile.Cache : 0;
+    case 1:
+      return base === Tile.Rock && hash2(seed + 511, col, row) % GEODE_EVERY === 0 ? Tile.Geode : 0;
+    case 2:
+      return base === Tile.Sandstone && hash2(seed + 521, col, row) % FOSSIL_EVERY === 0 ? Tile.Fossil : 0;
+    case 3: {
+      // one chance per block of 4 x 5 cells, at a place of its own: the light is spread over the biome
+      const bx = Math.floor(col / 4);
+      const by = Math.floor(row / 5);
+      const h = hash2(seed + 541, bx, by);
+      if ((h % 1000) / 1000 >= CRYSTAL_BLOCK_CHANCE) return 0;
+      return col === bx * 4 + ((h >>> 10) & 3) && row === by * 5 + ((h >>> 12) % 5) ? Tile.Crystal : 0;
+    }
+    default:
+      return 0;
+  }
+}
+
 /**
  * The tile that naturally exists at (col, row) for a seed. Pure and
  * deterministic.
@@ -83,10 +127,13 @@ function ground(seed: number, col: number, row: number): TileId {
 export function generateTile(seed: number, col: number, row: number, rich = 0): TileId {
   if (row === 0) return Tile.Grass;
   const biome = biomeIndexForRow(row);
+  if (isSlabRow(row)) return BIOMES[biome].slabTile;
   const seamRows = seams(seed);
   if (row < WORLD_ROWS && inSeam(seamRows[row], col)) return biome === 0 ? Tile.Sand : Tile.Shale;
 
   const base = ground(seed, col, row);
+  const find = findTile(seed, col, row, biome, base);
+  if (find) return find;
   const [common, rare] = oresOfBiome(biome);
   const host = tileDef(base).material;
   const deep = (row % BIOME_ROWS) / BIOME_ROWS; // 0 at the top of the biome, 1 at the bottom

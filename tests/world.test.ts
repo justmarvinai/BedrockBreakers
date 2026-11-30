@@ -6,8 +6,10 @@ import { BASE_TILE_HP, tileHp, upgradeCost } from '../src/game/balance';
 import { BIOMES, biomeIndexForRow } from '../src/game/biomes';
 import { digTargets } from '../src/game/digging';
 import { LightGrid, caveLight } from '../src/game/lightGrid';
-import { Tile } from '../src/game/tiles';
+import { ORES, oreDef, oresOfBiome } from '../src/game/ores';
+import { FIND, SLAB, SLAB_TILES, Tile, tileDef } from '../src/game/tiles';
 import { World } from '../src/game/world';
+import { isSlabRow, slabTopRow } from '../src/game/worldgen';
 import { computeLayout } from '../src/ui/layout';
 
 describe('display scale', () => {
@@ -177,6 +179,69 @@ describe('world', () => {
     expect(w.damage(4, 0, 1).hit).toBe(false); // open space
     expect(w.damage(-1, 0, 1).hit).toBe(false); // casing
     expect(w.damage(4, -3, 1).hit).toBe(false); // sky
+  });
+});
+
+describe('biomes of milestone 5', () => {
+  const w = new World(12345);
+  const count = (row0: number, row1: number, pred: (t: number) => boolean): number => {
+    let n = 0;
+    for (let r = row0; r <= row1; r++) for (let c = 0; c < w.cols; c++) if (pred(w.tileAt(c, r))) n++;
+    return n;
+  };
+
+  it('ends every biome with a three-row slab from wall to wall', () => {
+    for (let b = 0; b < BIOME_COUNT; b++) {
+      const top = slabTopRow(b);
+      expect(top).toBe(b * 100 + 97);
+      for (let r = top; r < top + 3; r++) {
+        expect(isSlabRow(r)).toBe(true);
+        for (let c = 0; c < w.cols; c++) expect(SLAB[w.tileAt(c, r)], `slab of biome ${b} at ${c},${r}`).toBe(1 + b);
+      }
+      expect(isSlabRow(top - 1)).toBe(false);
+      expect(SLAB[w.tileAt(5, top - 1)]).toBe(0);
+    }
+    expect(SLAB_TILES).toHaveLength(BIOME_COUNT);
+  });
+
+  it('builds the Fossil Beds from sandstone with amber and gold, the Crystal Caves from indigo with amethyst and sapphire', () => {
+    expect(BIOMES[2].baseTile).toBe(Tile.Sandstone);
+    expect(BIOMES[3].baseTile).toBe(Tile.Indigo);
+    expect(oresOfBiome(2).map((o) => oreDef(o).key)).toEqual(['amber', 'gold']);
+    expect(oresOfBiome(3).map((o) => oreDef(o).key)).toEqual(['amethyst', 'sapphire']);
+    expect(count(200, 296, (t) => t === Tile.Sandstone)).toBeGreaterThan(1500);
+    expect(count(200, 296, (t) => t === Tile.Amber)).toBeGreaterThan(40);
+    expect(count(200, 296, (t) => t === Tile.Gold)).toBeGreaterThan(5);
+    expect(count(300, 396, (t) => t === Tile.Indigo)).toBeGreaterThan(1500);
+    expect(count(300, 396, (t) => t === Tile.Amethyst)).toBeGreaterThan(40);
+    expect(count(300, 396, (t) => t === Tile.Sapphire)).toBeGreaterThan(5);
+    // an ore keeps its worth: 12 times the one a biome above
+    expect(ORES[5].value).toBe(ORES[3].value * 12);
+    expect(ORES[7].value).toBe(ORES[5].value * 12);
+  });
+
+  it('hides finds in each biome: caches, geodes, fossils and a spread of crystal clusters', () => {
+    const finds = (b: number, tile: number): number => count(b * 100, b * 100 + 99, (t) => t === tile);
+    expect(finds(0, Tile.Cache)).toBeGreaterThanOrEqual(2);
+    expect(finds(0, Tile.Cache)).toBeLessThanOrEqual(12);
+    expect(finds(1, Tile.Geode)).toBeGreaterThanOrEqual(3);
+    expect(finds(1, Tile.Geode)).toBeLessThanOrEqual(14);
+    expect(finds(2, Tile.Fossil)).toBeGreaterThanOrEqual(5);
+    expect(finds(2, Tile.Fossil)).toBeLessThanOrEqual(20);
+    expect(finds(3, Tile.Crystal)).toBeGreaterThanOrEqual(30);
+    expect(finds(3, Tile.Crystal)).toBeLessThanOrEqual(70);
+    // none in the tutorial's ground, none in another biome's rock
+    expect(count(0, 11, (t) => FIND[t] !== 0)).toBe(0);
+    expect(finds(1, Tile.Cache) + finds(2, Tile.Geode) + finds(0, Tile.Fossil)).toBe(0);
+    expect(tileDef(Tile.Fossil).brittle).toBe(2);
+  });
+
+  it('takes no damage on a slab tile and nothing below a whole slab', () => {
+    const v = new World(3);
+    v.lockedBelow = 99;
+    expect(v.damage(5, 97, 1e9).hit).toBe(false);
+    expect(v.damage(5, 120, 1e9).hit).toBe(false);
+    expect(v.damage(5, 96, 1e9).broken).toBe(true);
   });
 });
 

@@ -1,7 +1,7 @@
 import { Mat, type MatId } from '../art/materials';
 import { BIOME_LOOKS, type Color } from '../art/ramps';
 import { BIOME_COUNT, BIOME_ROWS } from '../config';
-import { Tile, type TileId } from './tiles';
+import { SLAB_TILES, Tile, type TileId } from './tiles';
 
 export interface BiomeDef {
   /** Stable id; its name is `biome.<id>` in the string table. */
@@ -14,6 +14,8 @@ export interface BiomeDef {
   wall: MatId;
   /** False while the biome still borrows Stone art (until its milestone). */
   artReady: boolean;
+  /** The slab that ends the biome. */
+  slabTile: TileId;
 }
 
 const def = (i: number, id: string, baseTile: TileId, wall: MatId, artReady: boolean): BiomeDef => ({
@@ -22,13 +24,14 @@ const def = (i: number, id: string, baseTile: TileId, wall: MatId, artReady: boo
   baseTile,
   wall,
   artReady,
+  slabTile: SLAB_TILES[i],
 });
 
 export const BIOMES: ReadonlyArray<BiomeDef> = [
   def(0, 'topsoil', Tile.Dirt, Mat.Soil, true),
   def(1, 'stone', Tile.Rock, Mat.Rock, true),
-  def(2, 'fossil', Tile.Rock, Mat.Rock, false),
-  def(3, 'crystal', Tile.Rock, Mat.Rock, false),
+  def(2, 'fossil', Tile.Sandstone, Mat.Sandstone, true),
+  def(3, 'crystal', Tile.Indigo, Mat.Indigo, true),
   def(4, 'magma', Tile.Rock, Mat.Rock, false),
   def(5, 'ruins', Tile.Rock, Mat.Rock, false),
   def(6, 'core', Tile.Rock, Mat.Rock, false),

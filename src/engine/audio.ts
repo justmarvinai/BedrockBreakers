@@ -301,6 +301,148 @@ export class Audio {
     n.noise.gain.setTargetAtTime(level > 0.75 ? 0.9 : 0.5, t, 0.15);
   }
 
+  /** A hit on a slab: a deep, dull blow (heavier for falling rock and blasts). */
+  slabHit(heavy: boolean): void {
+    this.burst(heavy ? 160 : 240, 1.2, 0.002, heavy ? 0.28 : 0.12, heavy ? 0.7 : 0.35, 'lowpass');
+    this.tone(heavy ? 70 : 95, heavy ? 45 : 70, heavy ? 0.3 : 0.14, heavy ? 0.4 : 0.22);
+  }
+
+  /** A hit the slab's rule turned away: a short ring of metal, or a cold glassy ping. */
+  deflect(unlit: boolean): void {
+    if (unlit) this.tone(2600, 2400, 0.25, 0.06, 'sine');
+    else this.tone(900, 840, 0.12, 0.08, 'triangle');
+  }
+
+  /** A slab is uncovered: a low horn and a rumble. */
+  slabMet(): void {
+    this.tone(110, 104, 1.1, 0.22, 'sawtooth');
+    this.tone(165, 156, 1.1, 0.12, 'sawtooth');
+    this.burst(90, 0.8, 0.2, 1.2, 0.35, 'lowpass');
+  }
+
+  /** A slab breaks: the loudest moment of a biome. */
+  slabBreak(): void {
+    this.burst(120, 0.7, 0.001, 1.4, 1.2, 'lowpass');
+    this.burst(1400, 0.6, 0.001, 0.6, 0.5);
+    this.tone(60, 28, 1.2, 0.6);
+    [392, 523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.6, 0.12, 'square'), 380 + i * 90));
+    setTimeout(() => {
+      this.tone(1047, 1047, 1.2, 0.1, 'triangle');
+      this.tone(784, 784, 1.2, 0.09, 'triangle');
+    }, 760);
+  }
+
+  /** A chest opens: a creak, then a jingle that grows with its rarity. */
+  chest(rarity: number): void {
+    this.tone(220, 330, 0.18, 0.08, 'sawtooth');
+    const notes = [659, 784, 988, 1319, 1568].slice(0, 2 + rarity);
+    notes.forEach((f, i) => setTimeout(() => this.tone(f, f, 0.25 + rarity * 0.08, 0.1, 'triangle'), 120 + i * 70));
+    if (rarity >= 3) setTimeout(() => this.tone(2093, 2093, 1, 0.08, 'sine'), 120 + notes.length * 70);
+  }
+
+  /** A geode cracks: stone, then crystal. */
+  geode(rarity: number): void {
+    this.burst(700, 1, 0.001, 0.12, 0.5, 'lowpass');
+    [1760, 2217, 2637].forEach((f, i) => setTimeout(() => this.tone(f, f * 1.01, 0.4, 0.05, 'sine'), 60 + i * 45));
+    if (rarity > 0) this.chest(rarity);
+  }
+
+  /** A crystal cluster shatters. */
+  crystal(): void {
+    this.burst(4200, 1.5, 0.001, 0.25, 0.3, 'highpass');
+    [2349, 2793, 3136].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.5, 0.04, 'sine'), i * 35));
+  }
+
+  /** A fossil is found: a soft, warm discovery. */
+  fossil(found: boolean): void {
+    if (!found) {
+      this.burst(500, 0.8, 0.01, 0.3, 0.25, 'lowpass');
+      return;
+    }
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.7, 0.09, 'sine'), i * 110));
+  }
+
+  /** Plate Cores: a deep shimmer. */
+  cores(): void {
+    this.tone(330, 660, 0.5, 0.1, 'sine');
+    setTimeout(() => this.tone(495, 990, 0.6, 0.08, 'sine'), 90);
+  }
+
+  /** A blueprint is built: hammer on anvil. */
+  anvil(): void {
+    for (let i = 0; i < 3; i++) {
+      setTimeout(() => {
+        this.burst(3000, 3, 0.001, 0.05, 0.3);
+        this.tone(1480, 1460, 0.5, 0.12, 'triangle');
+        this.tone(2220, 2200, 0.35, 0.05, 'sine');
+      }, i * 160);
+    }
+  }
+
+  /** A new biome: a short sting in its own key. */
+  sting(biome: number): void {
+    const root = [262, 220, 247, 294, 196, 233, 277][biome % 7];
+    [1, 1.26, 1.5, 2].forEach((m, i) => setTimeout(() => this.tone(root * m, root * m, 0.9 - i * 0.1, 0.1, 'triangle'), i * 140));
+  }
+
+  private bed: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+  private bedBiome = -1;
+
+  /**
+   * The air of the biome the view is in, called every tick: a quiet bed of
+   * filtered noise and now and then a sound of the place (birds near the
+   * surface, drips in Stone, a gust of dry wind in the Fossil Beds, a
+   * chime of crystal in the Caves).
+   */
+  ambience(biome: number, depthM: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noise || this.muted) return;
+    if (!this.bed) {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 400;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      src.connect(filter).connect(gain);
+      src.start();
+      this.bed = { gain, filter };
+    }
+    const t = ctx.currentTime;
+    if (biome !== this.bedBiome) {
+      this.bedBiome = biome;
+      const [freq, q, level] = [
+        [500, 0.4, 0.035],
+        [260, 0.7, 0.03],
+        [900, 0.5, 0.025],
+        [180, 1.2, 0.04],
+        [140, 0.6, 0.05],
+        [320, 0.6, 0.03],
+        [110, 1.5, 0.05],
+      ][biome % 7];
+      this.bed.filter.frequency.setTargetAtTime(freq, t, 0.8);
+      this.bed.filter.Q.setTargetAtTime(q, t, 0.8);
+      this.bed.gain.gain.setTargetAtTime(level, t, 1.5);
+    }
+    const roll = Math.random();
+    if (biome === 0 && depthM < 12 && roll < 1 / 160) {
+      const f = 2600 + Math.random() * 900;
+      this.tone(f, f * 1.25, 0.06, 0.03, 'sine');
+      setTimeout(() => this.tone(f * 1.1, f * 0.9, 0.08, 0.03, 'sine'), 90);
+    } else if (biome === 1 && roll < 1 / 100) {
+      const f = 1700 + Math.random() * 900;
+      this.tone(f, f * 1.4, 0.09, 0.05, 'sine');
+    } else if (biome === 2 && roll < 1 / 260) {
+      this.burst(600, 0.4, 0.6, 1.6, 0.12, 'lowpass');
+    } else if (biome === 3 && roll < 1 / 120) {
+      const f = [1175, 1319, 1568, 1760, 2093][Math.floor(Math.random() * 5)];
+      this.tone(f, f, 1.6, 0.025, 'sine');
+    }
+  }
+
   /** A large explosion (effects lab now, dynamite later). */
   boom(): void {
     this.burst(220, 0.5, 0.005, 0.7, 1, 'lowpass');

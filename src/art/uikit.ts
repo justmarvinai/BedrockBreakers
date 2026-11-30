@@ -471,6 +471,160 @@ const ICONS: Record<string, (p: Pix) => void> = {
   },
 };
 
+/** The pick of each Workshop tier: head, its highlight, and the handle. */
+const PICK_TIERS: readonly { head: Color; lit: Color; dark: Color; handle: Color; glow?: Color }[] = [
+  { head: 0xc8722e, lit: 0xf4a85c, dark: 0x7a3a1e, handle: wood[3] },
+  { head: 0x5a6070, lit: 0x9aa3b8, dark: 0x2e3240, handle: 0x5a3a2a },
+  { head: 0xd8c8a0, lit: 0xfbf4de, dark: 0x8a7a58, handle: 0xb8a47a },
+  { head: 0x58d2d6, lit: 0xeafffb, dark: 0x1d6a82, handle: 0x3a3048, glow: 0xa2f4ee },
+  { head: 0x2a2440, lit: 0x9a7ae0, dark: 0x0b0c14, handle: 0x5a3a2a },
+  { head: 0x3a7a70, lit: 0x7fe0b0, dark: 0x1e3a38, handle: wood[2], glow: 0x8bffb0 },
+  { head: 0xff9a8a, lit: 0xffe2c4, dark: 0x9a2f6a, handle: 0x3a1a3a, glow: 0xffe2c4 },
+];
+
+function tierPick(t: number): (p: Pix) => void {
+  const k = PICK_TIERS[t];
+  return (p) => {
+    p.line(3, 11, 9, 5, k.handle, 2);
+    p.line(3, 11, 8, 6, wood[5], 1);
+    p.line(5, 3, 10, 3, k.head, 2);
+    p.line(10, 3, 12, 5, k.head, 2);
+    p.line(12, 5, 12, 10, k.dark, 2);
+    p.line(6, 3, 10, 3, k.lit, 1);
+    p.set(4, 3, k.dark);
+    p.set(13, 11, k.dark);
+    if (k.glow) {
+      p.set(9, 3, k.glow, 0.6, 1);
+      p.set(12, 7, k.glow, 0.6, 1);
+    }
+  };
+}
+
+const BONE = 0xd8c8a0;
+const BONE_LIT = 0xf4ead0;
+const BONE_DARK = 0x8a7a58;
+
+/** Fossil pieces, for the Journal's collection. */
+const FOSSIL_ICONS: Record<string, (p: Pix) => void> = {
+  ammonite(p) {
+    p.ring(8, 8, 4.4, 6.4, BONE);
+    p.ring(8.5, 8.5, 2, 3.4, 0xb8a47a);
+    p.disc(8.6, 8.6, 1, BONE_LIT);
+    for (const [x, y] of [[3, 7], [5, 3], [10, 3], [13, 7], [11, 12], [5, 12]] as const) p.set(x, y, BONE_DARK);
+  },
+  trilobite(p) {
+    for (let y = 2; y < 14; y++) {
+      const half = y < 4 ? 3 : y < 11 ? 5 - Math.floor((y - 4) / 3) : 2;
+      for (let x = 8 - half; x < 8 + half; x++) p.set(x, y, (y & 1) === 0 ? BONE : 0xc4b28a);
+    }
+    p.rect(7, 2, 2, 12, BONE_LIT);
+    p.set(5, 3, BONE_DARK);
+    p.set(10, 3, BONE_DARK);
+  },
+  crinoid(p) {
+    // a sea lily: a stalk and a fan of arms
+    p.line(8, 14, 8, 7, 0xc4b28a, 2);
+    for (let y = 8; y < 14; y += 2) p.rect(7, y, 2, 1, BONE_DARK);
+    for (const dx of [-5, -3, 0, 3, 5]) p.line(8, 7, 8 + dx, 1 + Math.abs(dx) * 0.4, BONE, 1);
+    p.disc(8, 6.5, 1.6, BONE_LIT);
+  },
+  sharkTooth(p) {
+    for (let y = 2; y < 14; y++) {
+      const half = Math.min(5, (y - 1) * 0.55);
+      for (let x = Math.round(8 - half); x < Math.round(8 + half); x++) p.set(x, y, y > 11 ? 0x6b5a4c : x < 8 ? 0xe8dcbc : BONE);
+    }
+    p.line(8, 3, 8, 11, BONE_LIT, 1);
+  },
+  skull(p) {
+    p.disc(8, 7, 5.5, BONE);
+    p.rect(4, 9, 10, 4, BONE);
+    p.disc(6, 7, 1.6, 0x3a302c);
+    p.disc(10.5, 7, 1.6, 0x3a302c);
+    for (const x of [5, 7, 9, 11]) p.rect(x, 12, 1, 2, BONE_LIT);
+    p.rect(4, 3, 4, 1, BONE_LIT);
+  },
+  claw(p) {
+    for (let k = 0; k < 9; k++) {
+      const a = 0.5 + k * 0.28;
+      const r = 6.5 - k * 0.45;
+      p.disc(4 + Math.cos(a) * r * 0.9 + k * 0.6, 13 - Math.sin(a) * r * 1.4, 1.8 - k * 0.15, k < 3 ? BONE : BONE_LIT);
+    }
+    p.set(12, 2, BONE_DARK);
+  },
+  vertebra(p) {
+    p.disc(8, 9, 4, BONE);
+    p.disc(8, 9, 1.6, 0x6b5a4c);
+    p.line(2, 7, 14, 7, BONE, 2);
+    p.line(8, 2, 8, 6, BONE_LIT, 2);
+  },
+  rib(p) {
+    for (let k = 0; k < 11; k++) {
+      const a = 0.3 + k * 0.22;
+      p.disc(4 + Math.sin(a) * 9, 14 - Math.cos(a) * 9 - (k > 6 ? 0 : 0), 1.4, k < 5 ? BONE : BONE_LIT);
+    }
+  },
+  femur(p) {
+    p.line(4, 12, 12, 4, BONE, 2);
+    p.disc(3.5, 12, 2, BONE);
+    p.disc(5, 13.5, 1.8, BONE);
+    p.disc(12.5, 4, 2, BONE_LIT);
+    p.disc(11, 2.5, 1.8, BONE_LIT);
+    p.line(5, 11, 11, 5, BONE_LIT, 1);
+  },
+  egg(p) {
+    for (let y = 2; y < 15; y++) {
+      const t = (y - 8.5) / 6.5;
+      const half = Math.sqrt(Math.max(0, 1 - t * t)) * (t < 0 ? 4.2 : 5);
+      for (let x = Math.round(8 - half); x < Math.round(8 + half); x++) p.set(x, y, x < 7 && y < 8 ? BONE_LIT : BONE);
+    }
+    p.line(6, 9, 9, 11, BONE_DARK, 1);
+    p.line(9, 11, 11, 9, BONE_DARK, 1);
+  },
+};
+
+const MORE_ICONS: Record<string, (p: Pix) => void> = {
+  core(p) {
+    // a Plate Core: a hexagonal seed of the plate, glowing in its middle
+    const pc = RAMPS.plateCore;
+    for (let y = 1; y < 15; y++) {
+      const half = y < 5 ? 2 + (y - 1) : y > 10 ? 2 + (14 - y) : 6;
+      for (let x = 8 - half; x < 8 + half; x++) p.set(x, y, y < 8 ? pc[2] : pc[1]);
+    }
+    p.disc(8, 8, 3.4, pc[3], 0.7, 0.6);
+    p.disc(7.5, 7.5, 1.6, pc[5], 0.8, 1);
+    p.line(4, 3, 7, 1, pc[4], 1);
+  },
+  anvil(p) {
+    p.rect(2, 4, 12, 3, steel[4]);
+    p.rect(2, 4, 12, 1, steel[5]);
+    p.rect(12, 5, 3, 1, steel[4]);
+    p.rect(5, 7, 6, 3, steel[3]);
+    p.rect(3, 10, 10, 3, steel[3]);
+    p.rect(3, 10, 10, 1, steel[4]);
+    p.set(1, 4, steel[3]);
+  },
+  chest(p) {
+    const cw = RAMPS.chestWood;
+    p.rect(2, 4, 12, 4, cw[3]);
+    p.rect(2, 4, 12, 1, cw[4]);
+    p.rect(2, 8, 12, 6, cw[2]);
+    p.rect(2, 8, 12, 1, cw[0]);
+    for (const x of [2, 13]) p.rect(x, 4, 1, 10, BRASS[3]);
+    p.rect(7, 8, 2, 3, BRASS[5], 0.8, 0.5);
+  },
+  slab(p) {
+    p.rect(1, 6, 14, 6, 0x8f7d83);
+    p.rect(1, 6, 14, 1, 0xd4c3bd);
+    p.rect(1, 11, 14, 1, 0x332c36);
+    p.line(5, 7, 8, 10, 0x1c1820, 1);
+    p.line(8, 10, 11, 7, 0x1c1820, 1);
+    for (const [x, y] of [[3, 8], [11, 9], [13, 8]] as const) p.set(x, y, 0x1c1820);
+  },
+};
+for (let t = 0; t < PICK_TIERS.length; t++) MORE_ICONS[`pick_t${t + 1}`] = tierPick(t);
+for (const [name, draw] of Object.entries(FOSSIL_ICONS)) MORE_ICONS[`fossil_${name}`] = draw;
+Object.assign(ICONS, MORE_ICONS);
+
 export const ICON_NAMES = Object.keys(ICONS);
 
 /** Registers all interface sprites. Frames are named `ui_*`, icons `icon_*`. */

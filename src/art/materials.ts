@@ -9,7 +9,23 @@
 import { bayer, cell, clamp01, fbm, rnd, smoothstep, vnoise, worley } from './noise';
 import { RAMPS, type Color, type Ramp } from './ramps';
 
-export const Mat = { Soil: 0, Rock: 1, Rubble: 2, SoilRubble: 3, Sand: 4, Shale: 5 } as const;
+export const Mat = {
+  Soil: 0,
+  Rock: 1,
+  Rubble: 2,
+  SoilRubble: 3,
+  Sand: 4,
+  Shale: 5,
+  Sandstone: 6,
+  Indigo: 7,
+  SandstoneRubble: 8,
+  IndigoRubble: 9,
+  Hardpan: 10,
+  Granite: 11,
+  Bone: 12,
+  Mirror: 13,
+  Basalt: 14,
+} as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
 /** Output of the last material call (module-level to avoid allocation). */
@@ -111,6 +127,239 @@ export function rock(wx: number, wy: number, seed: number, wall: boolean): void 
   sample.emissive = 0;
 }
 
+function frac(x: number): number {
+  return x - Math.floor(x);
+}
+
+/**
+ * Fossil Beds: ochre sandstone laid down in strata of uneven thickness.
+ * Neighboring strata share their tone more often than not, so the visible
+ * bands come in irregular widths, and a line shows only where the tone
+ * jumps. Wind-worn hollows, a few long cracks and fragments of shell
+ * break it up. The back wall is broad, smooth bands of burnt sienna.
+ */
+export function sandstone(wx: number, wy: number, seed: number, wall: boolean): void {
+  if (wall) {
+    const t = fbm(wx / 60, wy / 30, seed + 131, 3);
+    const wave = (vnoise(wx / 40, 1, seed + 132) - 0.5) * 14;
+    const band = Math.sin((wy + wave) / 9) * 0.5 + 0.5;
+    const w = 0.47 + (t - 0.5) * 0.6 + (band - 0.5) * 0.22;
+    sample.color = pick(RAMPS.sandstoneWall, clamp01(w), wx, wy, 0.1);
+    sample.height = 0.1 + band * 0.08;
+    sample.emissive = 0;
+    return;
+  }
+  const y = wy + (vnoise(wx / 50, 3, seed + 121) - 0.5) * 9 + (vnoise(wx / 13, 7, seed + 122) - 0.5) * 1.6;
+  const li = Math.floor(y / 3.5);
+  const toneOf = (k: number): number => vnoise(k * 0.42, 0.5, seed + 123);
+  const layerTone = toneOf(li);
+  const step = layerTone - toneOf(li - 1);
+  const band = y / 3.5 - li;
+  const tone = fbm(wx / 44, wy / 22, seed + 124, 2);
+  // sandy grain, in specks of a few pixels
+  const grit = vnoise(wx / 2.3, wy / 2.3, seed + 128) - 0.5;
+  let s = 0.22 + layerTone * 0.6 + (tone - 0.5) * 0.22 + grit * 0.14;
+  let h = 0.4 + (layerTone - 0.5) * 0.35;
+  // a line between strata only where the tone really changes
+  if (band < 0.3 && Math.abs(step) > 0.11) {
+    s -= 0.16;
+    h -= 0.14;
+  }
+  // cross-bedding: faint slanted laminae in some strata
+  if (rnd(li, 5, seed + 127) > 0.55 && (Math.floor(wx + y * 1.7) & 7) < 2) s -= 0.05;
+  // wind-worn hollows
+  worley(wx / 13, wy / 11, seed + 125, 0.9);
+  if (cell.f1 < 0.2 && (cell.id & 15) === 0) {
+    s = Math.min(s, 0.3) - (cell.f1 < 0.12 ? 0.1 : 0);
+    h = 0.12 + cell.f1;
+  }
+  // a few long cracks
+  worley(wx / 41, wy / 27, seed + 126, 0.9);
+  if (cell.f2 - cell.f1 < 0.02 && (cell.id & 7) === 0) {
+    s = 0.08;
+    h = 0.06;
+  }
+  // shell fragments, a few pixels each
+  worley(wx / 19, wy / 19, seed + 129, 0.8);
+  if (cell.f1 < 0.065 && (cell.id & 7) === 0) {
+    sample.color = pick(RAMPS.bone, 0.55 + (-cell.dy - cell.dx) * 2, wx, wy, 0.2);
+    sample.height = clamp01(h + 0.25);
+    sample.emissive = 0;
+    return;
+  }
+  sample.color = pick(RAMPS.sandstone, clamp01(s), wx, wy, 0.25);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * Crystal Caves: massive indigo rock with large glassy facets. A facet is
+ * told from its neighbor by the way it leans, not by an outline (outlined
+ * cells read as cobblestone): a moving lantern catches them one at a time,
+ * and some facet edges catch it as a pale ridge. Thin pale veins cross it.
+ * The back wall is big dark panes, almost black.
+ */
+export function indigo(wx: number, wy: number, seed: number, wall: boolean): void {
+  if (wall) {
+    const t = fbm(wx / 56, wy / 56, seed + 141, 3);
+    worley(wx / 31, wy / 23, seed + 142, 0.9);
+    const joint = cell.f2 - cell.f1;
+    let w = 0.45 + (t - 0.5) * 0.6 + (((cell.id >>> 8) & 255) / 255 - 0.5) * 0.25;
+    if (joint < 0.04) w -= 0.3;
+    sample.color = pick(RAMPS.indigoWall, clamp01(w), wx, wy, 0.1);
+    sample.height = joint < 0.04 ? 0.05 : 0.15 + t * 0.06;
+    sample.emissive = 0;
+    return;
+  }
+  const warp = (vnoise(wx / 29, wy / 29, seed + 143) - 0.5) * 8;
+  worley((wx + warp) / 19, (wy + warp) / 17, seed + 144, 1);
+  const edge = cell.f2 - cell.f1;
+  const id = cell.id;
+  const ang = (((id >>> 4) & 255) / 255) * Math.PI * 2;
+  const lean = cell.dx * Math.cos(ang) + cell.dy * Math.sin(ang);
+  const tone = fbm(wx / 70, wy / 40, seed + 145, 2);
+  let s = 0.44 + (((id >>> 12) & 255) / 255 - 0.5) * 0.16 + (tone - 0.5) * 0.3 + lean * 0.18;
+  let h = 0.45 + lean * 0.55;
+  if (edge < 0.05 && (id & 3) === 0) {
+    s += 0.16; // an edge that catches the light
+    h += 0.08;
+  }
+  // thin pale veins
+  const vein = Math.abs(frac((wx * 0.8 - wy + (vnoise(wx / 21, wy / 21, seed + 146) - 0.5) * 18) / 53) - 0.5);
+  if (vein < 0.012) {
+    s = 0.62;
+    h += 0.05;
+  }
+  const grain = rnd(wx, wy, seed + 147);
+  if (grain < 0.02) s -= 0.1;
+  sample.color = pick(RAMPS.indigo, clamp01(s), wx, wy, 0.18);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * Hardpan (the Topsoil slab): soil cemented into one sheet, laid down in thin
+ * layers with iron streaks and pebbles set in it. It has no cracks of its own,
+ * so the cracks of the fight read on it.
+ */
+function hardpan(wx: number, wy: number, seed: number): void {
+  const y = wy + (vnoise(wx / 30, 2, seed + 201) - 0.5) * 6;
+  const li = Math.floor(y / 3);
+  let s = 0.5 + (rnd(li, 0, seed + 202) - 0.5) * 0.14 + (fbm(wx / 30, wy / 12, seed + 203, 2) - 0.5) * 0.32;
+  let h = 0.5 + (rnd(li, 1, seed + 204) - 0.5) * 0.16;
+  // iron streaks, broken into lengths (unbroken ones read as wood grain)
+  const streak = Math.abs(frac((y + (vnoise(wx / 9, 4, seed + 205) - 0.5) * 3) / 13) - 0.5) < 0.04;
+  if (streak && vnoise(wx / 16, Math.floor(y / 13), seed + 207) > 0.42) {
+    s -= 0.22;
+    h -= 0.08;
+  }
+  // pebbles cemented in: round, raised, each its own tone
+  worley(wx / 7, wy / 6, seed + 206, 0.9);
+  if ((cell.id & 3) === 0 && cell.f1 < 0.34) {
+    s = 0.3 + ((cell.id >>> 4) & 7) * 0.07 + (0.34 - cell.f1) * 0.5;
+    h = 0.62 + (0.34 - cell.f1) * 1.1;
+  }
+  sample.color = pick(RAMPS.hardpan, clamp01(s), wx, wy, 0.2);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/** Granite (the Stone slab): one massive sheet, speckled with feldspar, quartz and mica in grains of a few pixels. */
+function granite(wx: number, wy: number, seed: number): void {
+  const tone = fbm(wx / 80, wy / 40, seed + 211, 2);
+  worley(wx / 3.4, wy / 3.1, seed + 212, 0.95);
+  const mineral = cell.id % 20;
+  let s = 0.48 + (tone - 0.5) * 0.25;
+  let h = 0.55 + (tone - 0.5) * 0.1;
+  if (mineral < 3) {
+    s = 0.12; // mica and hornblende
+    h -= 0.05;
+  } else if (mineral < 8) {
+    s = 0.82 + (tone - 0.5) * 0.2; // quartz
+    h += 0.05;
+  } else {
+    s += (((cell.id >>> 8) & 255) / 255 - 0.5) * 0.25;
+  }
+  // a few long fractures across the sheet
+  const crack = Math.abs(frac((wx * 0.6 + wy + (vnoise(wx / 17, wy / 17, seed + 213) - 0.5) * 9) / 37) - 0.5);
+  if (crack < 0.012) {
+    s = 0.05;
+    h = 0.05;
+  }
+  sample.color = pick(RAMPS.granite, clamp01(s), wx, wy, 0.1);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * Bone Plate (the Fossil Beds slab): a slab of fossil bone. Patches of
+ * spongy bone with large pores sit in smooth compact bone that shows its
+ * long fibers.
+ */
+function bonePlate(wx: number, wy: number, seed: number): void {
+  const fiber = vnoise(wx / 16, wy / 2.4, seed + 221);
+  let s = 0.6 + (fiber - 0.5) * 0.3 + (fbm(wx / 50, wy / 30, seed + 222, 2) - 0.5) * 0.18;
+  let h = 0.58 + (fiber - 0.5) * 0.16;
+  const spongy = fbm(wx / 34, wy / 22, seed + 225, 2);
+  if (spongy > 0.52) {
+    worley(wx / 8, wy / 6.5, seed + 223, 0.85);
+    const pore = 0.2 + (((cell.id >>> 8) & 255) / 255) * 0.16 + (spongy - 0.52) * 0.5;
+    if (cell.f1 < pore) {
+      s = cell.f1 < pore * 0.6 ? 0.06 : 0.24; // a pore, darker in its depth
+      h = 0.16;
+    } else if (cell.f1 < pore + 0.08) {
+      s += 0.08; // the rim of a pore catches the light
+      h += 0.06;
+    }
+  }
+  // a few long splits along the grain
+  if (Math.abs(frac((wy + (vnoise(wx / 25, 1, seed + 224) - 0.5) * 6) / 16) - 0.5) < 0.022 && fiber > 0.55) {
+    s = 0.12;
+    h = 0.08;
+  }
+  sample.color = pick(RAMPS.bone, clamp01(s), wx, wy, 0.15);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * Mirror Plate (the Crystal Caves slab): black glass in large panes. Pale
+ * reflections run across it diagonally, and the pane edges glow faintly
+ * cyan: a boss is something to find in the dark.
+ */
+function mirror(wx: number, wy: number, seed: number): void {
+  worley(wx / 26, wy / 15, seed + 231, 0.9);
+  const edge = cell.f2 - cell.f1;
+  const pane = ((cell.id >>> 8) & 255) / 255;
+  const sheen = frac((wx + wy * 1.7 + pane * 40) / 46);
+  let s = 0.2 + pane * 0.12;
+  let e = 0;
+  if (sheen < 0.08) s += 0.35;
+  else if (sheen < 0.14) s += 0.18;
+  if (edge < 0.05) {
+    s = 0.78;
+    e = 0.35;
+  }
+  sample.color = pick(RAMPS.mirror, clamp01(s), wx, wy, 0.1);
+  sample.height = edge < 0.05 ? 0.6 : 0.5;
+  sample.emissive = e;
+}
+
+/** Basalt (the slabs of the deep biomes, until they get their own): dark columns with tight joints. */
+function basalt(wx: number, wy: number, seed: number): void {
+  worley(wx / 9, wy / 15, seed + 241, 0.7);
+  const edge = cell.f2 - cell.f1;
+  let s = 0.5 + (((cell.id >>> 8) & 255) / 255 - 0.5) * 0.4 + Math.max(-0.12, Math.min(0.12, -cell.dx * 0.4));
+  let h = 0.5 + smoothstep(0.02, 0.3, edge) * 0.3;
+  if (edge < 0.06) {
+    s = 0.05;
+    h = 0.05;
+  }
+  sample.color = pick(RAMPS.basalt, clamp01(s), wx, wy, 0.15);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
 /** Rubble: loose, small stones in the colors of the rock it came from. */
 export function rubble(wx: number, wy: number, seed: number, from: MatId): void {
   worley(wx / 5.5, wy / 5, seed + 21, 1);
@@ -122,7 +371,7 @@ export function rubble(wx: number, wy: number, seed: number, from: MatId): void 
     s = 0.08;
     h = 0;
   }
-  sample.color = pick(from === Mat.Rock ? RAMPS.rock : RAMPS.soil, clamp01(s), wx, wy, 0.2);
+  sample.color = pick(matRamp(from), clamp01(s), wx, wy, 0.2);
   sample.height = clamp01(h);
   sample.emissive = 0;
 }
@@ -172,25 +421,87 @@ export function shale(wx: number, wy: number, seed: number): void {
 
 /** Evaluates a material by id into `sample`. */
 export function material(id: MatId, wx: number, wy: number, seed: number, wall: boolean): void {
-  if (id === Mat.Rock) rock(wx, wy, seed, wall);
-  else if (id === Mat.Rubble) rubble(wx, wy, seed, Mat.Rock);
-  else if (id === Mat.SoilRubble) rubble(wx, wy, seed, Mat.Soil);
-  else if (id === Mat.Sand) sand(wx, wy, seed);
-  else if (id === Mat.Shale) shale(wx, wy, seed);
-  else soil(wx, wy, seed, wall);
+  switch (id) {
+    case Mat.Rock:
+      return rock(wx, wy, seed, wall);
+    case Mat.Rubble:
+      return rubble(wx, wy, seed, Mat.Rock);
+    case Mat.SoilRubble:
+      return rubble(wx, wy, seed, Mat.Soil);
+    case Mat.Sand:
+      return sand(wx, wy, seed);
+    case Mat.Shale:
+      return shale(wx, wy, seed);
+    case Mat.Sandstone:
+      return sandstone(wx, wy, seed, wall);
+    case Mat.Indigo:
+      return indigo(wx, wy, seed, wall);
+    case Mat.SandstoneRubble:
+      return rubble(wx, wy, seed, Mat.Sandstone);
+    case Mat.IndigoRubble:
+      return rubble(wx, wy, seed, Mat.Indigo);
+    case Mat.Hardpan:
+      return hardpan(wx, wy, seed);
+    case Mat.Granite:
+      return granite(wx, wy, seed);
+    case Mat.Bone:
+      return bonePlate(wx, wy, seed);
+    case Mat.Mirror:
+      return mirror(wx, wy, seed);
+    case Mat.Basalt:
+      return basalt(wx, wy, seed);
+    default:
+      return soil(wx, wy, seed, wall);
+  }
 }
 
 /** The ramp a material is painted from (outlines, chips, dust). */
 export function matRamp(id: MatId): Ramp {
-  if (id === Mat.Rock || id === Mat.Rubble) return RAMPS.rock;
-  if (id === Mat.Sand) return RAMPS.sand;
-  if (id === Mat.Shale) return RAMPS.shale;
-  return RAMPS.soil;
+  switch (id) {
+    case Mat.Rock:
+    case Mat.Rubble:
+      return RAMPS.rock;
+    case Mat.Sand:
+      return RAMPS.sand;
+    case Mat.Shale:
+      return RAMPS.shale;
+    case Mat.Sandstone:
+    case Mat.SandstoneRubble:
+      return RAMPS.sandstone;
+    case Mat.Indigo:
+    case Mat.IndigoRubble:
+      return RAMPS.indigo;
+    case Mat.Hardpan:
+      return RAMPS.hardpan;
+    case Mat.Granite:
+      return RAMPS.granite;
+    case Mat.Bone:
+      return RAMPS.bone;
+    case Mat.Mirror:
+      return RAMPS.mirror;
+    case Mat.Basalt:
+      return RAMPS.basalt;
+    default:
+      return RAMPS.soil;
+  }
+}
+
+/** The back-wall ramp behind a wall material (contact shadows). */
+export function wallRamp(id: MatId): Ramp {
+  if (id === Mat.Rock) return RAMPS.rockWall;
+  if (id === Mat.Sandstone) return RAMPS.sandstoneWall;
+  if (id === Mat.Indigo) return RAMPS.indigoWall;
+  return RAMPS.soilWall;
+}
+
+/** The materials only slabs are made of. */
+export function isSlabMat(id: MatId): boolean {
+  return id >= Mat.Hardpan && id <= Mat.Basalt;
 }
 
 /** True for the materials that are stone rather than earth (sound, dust and sparks differ). */
 export function isStone(id: MatId): boolean {
-  return id === Mat.Rock || id === Mat.Rubble || id === Mat.Shale;
+  return id !== Mat.Soil && id !== Mat.SoilRubble && id !== Mat.Sand;
 }
 
 /** Three representative colors of a material, for chips and dust. */

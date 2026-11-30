@@ -14,7 +14,7 @@ import {
   tileHp,
 } from './balance';
 import { Support } from './support';
-import { LOOSE, RIGID, Tile, tileDef, type TileId } from './tiles';
+import { FIND, LOOSE, RIGID, SLAB, Tile, tileDef, type TileId } from './tiles';
 import type { World } from './world';
 
 const TREMBLE_TICKS = Math.round(TREMBLE_SECONDS / TICK_DT);
@@ -67,6 +67,8 @@ export interface CollapseHost {
   landed(col: number, row: number, energy: number, count: number, shattered: number, tile: TileId): void;
   /** A tile was destroyed by falling rock: shattered on landing, or smashed by what fell on it. */
   destroyed(col: number, row: number, tile: TileId, by: 'shatter' | 'impact', mult: number): void;
+  /** Falling rock struck a slab tile: the slab's pool takes it (game/slabs.ts). */
+  slabStrike(col: number, row: number, damage: number): void;
 }
 
 /**
@@ -527,7 +529,8 @@ export class Collapse {
       this.strike(col + 1, row, energy * SPLASH_SHARE, mult);
     }
 
-    const shattered = row < 0 || this.host.random() < chance;
+    // brittle rock shatters more; a find that falls always cracks open
+    const shattered = row < 0 || FIND[tile] !== 0 || this.host.random() < chance * def.brittle;
     if (this.hitCount[col] === 0) {
       this.hitRow[col] = at;
       this.hitEnergy[col] = 0;
@@ -576,6 +579,10 @@ export class Collapse {
   }
 
   private strike(col: number, row: number, damage: number, mult: number): void {
+    if (SLAB[this.world.tileAt(col, row)]) {
+      this.host.slabStrike(col, row, damage);
+      return;
+    }
     const res = this.world.damage(col, row, damage);
     if (!res.broken) return;
     this.host.destroyed(col, row, res.tile, 'impact', mult);

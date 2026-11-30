@@ -107,18 +107,23 @@ export class UICanvas {
 
   /** Breaks text into lines that fit `maxWidth`. */
   wrap(text: string, maxWidth: number, font: FontName = 'body'): string[] {
-    const lines: string[] = [];
-    let line = '';
-    for (const word of text.split(' ')) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && measure(next, font) > maxWidth) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = next;
-      }
-    }
-    if (line) lines.push(line);
-    return lines;
+    return wrapText(text, maxWidth, font);
   }
+}
+
+/** Splits text into lines no wider than `maxWidth` (a single long word stays whole). Needs no canvas: layout can ask early. */
+export function wrapText(text: string, maxWidth: number, font: FontName = 'body'): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measure(next, font) > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }

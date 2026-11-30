@@ -18,6 +18,62 @@ export function tileHp(materialMul: number, row: number): number {
   return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, Math.max(0, row))));
 }
 
+// ------------------------------------------------------------------ slabs
+
+/** A slab's shared HP: this many plain rock tiles at its depth. */
+export const SLAB_POOL_TILES = 150;
+/** Falling rock and dynamite are the tools for a slab: what they do to it is multiplied. */
+export const SLAB_IMPACT_MULT = 3;
+export const SLAB_BLAST_MULT = 2;
+/** Bone Plate: everything but falling rock does this share. */
+export const SLAB_ARMOR = 0.5;
+/** Granite Shelf: after this long without a hit it regrows this share of its HP per second. */
+export const SLAB_REGROW_AFTER = 3;
+export const SLAB_REGROW_RATE = 0.015;
+/** Mirror Plate: a light counts within this share of its radius (the lantern's bright core). */
+export const SLAB_LIT_SHARE = 0.55;
+/** Cash for breaking a slab: this share of its HP pool (about ten minutes of income at 100 m). */
+export const SLAB_BOUNTY = 0.4;
+
+/** HP pool of the slab that ends biome `biome` (its first row is `topRow`). */
+export function slabPool(topRow: number): number {
+  return SLAB_POOL_TILES * tileHp(2.5, topRow);
+}
+
+// ----------------------------------------------------------- known lights
+
+/**
+ * Lights the game itself has to know about (the Mirror Plate only takes
+ * damage where it is lit). The views draw these same lights. Radii in pixels.
+ */
+export const LIFT_LAMP_RADIUS = 96;
+export const RIG_LAMP_RADIUS = 54;
+export const OVERDRIVE_LIGHT_RADIUS = 80;
+export const MOLE_LAMP_RADIUS = 30;
+/** A blast lights a ring this many times its radius, for this long. */
+export const BLAST_LIGHT_SCALE = 2.5;
+export const BLAST_LIGHT_SECONDS = 1;
+
+// ------------------------------------------------------------------ finds
+
+/** Chances of common, rare, epic and legendary finds (relative weights). */
+export const FIND_RARITY_WEIGHTS: readonly number[] = [60, 28, 10, 2];
+/** A cache holds this many tiles' worth of the biome's common ore in cash, by rarity. */
+export const CACHE_CASH: readonly number[] = [8, 25, 80, 250];
+/** ... and this many Plate Cores. */
+export const CACHE_CORES: readonly number[] = [0, 0, 1, 2];
+/** A geode bursts into this many gems of the biome's rare ore (each a quarter of a rare tile), by rarity. */
+export const GEODE_GEMS: readonly number[] = [6, 10, 18, 32];
+/** Chance a broken fossil yields its piece; Fossil Brush multiplies it. Not by pick: half of it. */
+export const FOSSIL_FIND_CHANCE = 0.25;
+/** A crumbled fossil, and a piece already in the collection, sell for this many tiles' worth. */
+export const FOSSIL_DUST_TILES = 3;
+export const FOSSIL_DUPLICATE_TILES = 12;
+/** A crystal cluster breaks into this many gems of the biome's common ore. */
+export const CRYSTAL_GEMS = 6;
+/** Radius in pixels of the light of an exposed crystal cluster. */
+export const CRYSTAL_LIGHT = 84;
+
 // -------------------------------------------------------------------- ore
 
 /** Vein noise thresholds: about 6 % of host tiles carry the common ore, 1.5 % the rare one. */
@@ -25,6 +81,20 @@ export const ORE_COMMON_AT = 0.85;
 export const ORE_RARE_AT = 0.93;
 /** How much the thresholds drop from the top of a biome to its bottom (richer deep down). */
 export const ORE_RICHER_BELOW = 0.025;
+
+/**
+ * Finds in the ground: one cell in this many of the host ground is a find
+ * (about 5 caches in Topsoil, 7 geodes in Stone, 11 fossils in the Fossil
+ * Beds). Crystal clusters are spread more evenly: one chance per block of
+ * 4 x 5 cells, taken this often (about 50 in the Crystal Caves).
+ */
+export const CACHE_EVERY = 380;
+export const GEODE_EVERY = 330;
+export const FOSSIL_EVERY = 200;
+export const CRYSTAL_BLOCK_CHANCE = 0.45;
+/** Finds stay out of the first rows of a biome, and caches out of the tutorial's ground. */
+export const FIND_MARGIN_ROWS = 3;
+export const CACHE_FIRST_ROW = 12;
 
 /** Ore gets this much more valuable per biome below its own (used while deep biomes borrow Stone's ore). */
 export const ORE_VALUE_PER_BIOME = 12;
