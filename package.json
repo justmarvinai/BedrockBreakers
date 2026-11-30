@@ -1,7 +1,7 @@
 {
   "name": "bedrock-breakers",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "BEDROCK Breakers - a pixel-art incremental digging game",
   "type": "module",
   "engines": {

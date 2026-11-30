@@ -6,8 +6,10 @@
  * It checks what unit tests cannot: the page boots and draws with WebGL2
  * without errors, the view fills the window at whole-number scales for
  * several resolutions, pointer positions land on the right tiles, clicking
- * and holding dig, the camera follows, interface controls work, the renderer
- * survives a lost GPU context, and the debug pages render.
+ * and holding dig, the camera follows, ore becomes gems that ride the lift
+ * and sell, the shop sells upgrades, the game saves and loads, interface
+ * controls work, the renderer survives a lost GPU context, and the debug
+ * pages render.
  *
  *   node scripts/smoke.cjs          against the Vite dev server
  *   node scripts/smoke.cjs --dist   against the production build in dist/
@@ -47,7 +49,13 @@ async function main() {
           cols: game.world.cols,
           camX: game.camX,
           camY: game.camera.y,
-          power: game.pickPower,
+          power: game.sim.power,
+          cash: game.sim.cash,
+          earned: game.sim.earned,
+          levels: { ...game.sim.levels },
+          gems: game.sim.gems.count,
+          lift: { load: game.sim.lift.load, phase: game.sim.lift.phase, y: game.sim.lift.y },
+          saved: game.store !== null,
           hover: game.hover,
           chips: game.fx.chips.count,
           tab: game.ui.tab,
@@ -128,8 +136,11 @@ async function main() {
 
     // ---- holding digs repeatedly; the camera follows
     step = 'hold';
-    for (let i = 0; i < 3; i++) await key('BracketRight');
-    assert.equal((await state()).power, 8, '] doubles the test pick power');
+    await key('BracketRight');
+    assert.equal(await page.evaluate(() => window.__bb.game.sim.cheatPower), 1, 'developer keys are off without ?debug');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cheatPower = 8;
+    });
     const camBefore = (await state()).camY;
     await page.mouse.down();
     for (let row = 1; row <= 12; row++) {
@@ -144,6 +155,43 @@ async function main() {
     s = await state();
     assert.ok(s.camY > camBefore, `the camera followed the dig front (${camBefore} -> ${s.camY})`);
     assert.equal(s.glError, '');
+
+    // ---- ore -> gems -> lift -> sale. Column 10, row 1 is coal in this seed, and
+    // close enough to the cage at the surface for the magnet to pull it in.
+    step = 'sale';
+    await page.waitForFunction(() => window.__bb.game.sim.earned > 0, null, { timeout: 20000 });
+    s = await state();
+    assert.ok(s.cash > 0, `the lift sold the ore (cash ${s.cash})`);
+    assert.equal(s.lift.load, 0, 'the cage is empty after selling');
+
+    // ---- shop: one click buys one level; holding keeps buying
+    step = 'shop';
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 100;
+    });
+    await press('shop:pickPower');
+    s = await state();
+    assert.equal(s.levels.pickPower, 1, 'a click on the price buys one level');
+    assert.equal(Math.round(s.cash), 90, 'and costs its price');
+    assert.ok(s.power > 1, 'pick power went up');
+    assert.ok(await page.evaluate(() => window.__bb.game.ui.rects.has('shop:winch')), 'the first sale unlocked the lift upgrades');
+    assert.ok(!(await page.evaluate(() => window.__bb.game.ui.rects.has('shop:valueStone'))), 'Stone ore is still locked');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 10000;
+    });
+    await page.mouse.down();
+    await page.waitForTimeout(1500);
+    await page.mouse.up();
+    await page.waitForTimeout(120);
+    s = await state();
+    assert.ok(s.levels.pickPower >= 4, `holding the price button keeps buying (level ${s.levels.pickPower})`);
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 0;
+    });
+    const levelBefore = s.levels.pickPower;
+    await click();
+    assert.equal((await state()).levels.pickPower, levelBefore, 'nothing is sold without the cash');
+    assert.equal(s.saved, false, 'a seeded run is not saved');
 
     // ---- interface
     step = 'interface';
@@ -200,7 +248,65 @@ async function main() {
     s = await state();
     assert.equal(s.lost, false, 'the context came back');
     assert.equal(s.depth, depthBefore, 'the world survived');
+    assert.equal(s.levels.pickPower, levelBefore, 'and so did the upgrades');
     assert.equal(s.glError, '', 'rendering resumed without errors');
+
+    // ---- saving: an unseeded run is written to storage and comes back after a reload
+    step = 'save';
+    await page.goto(base + '/?q=low', { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__bb !== undefined);
+    await page.waitForTimeout(400);
+    s = await state();
+    assert.equal(s.saved, true, 'a normal run is saved');
+    assert.equal(s.depth, 0, 'no save yet: a new game');
+    [x, y] = await cell(10, 0);
+    await moveTo(x, y);
+    await page.waitForTimeout(150);
+    for (let i = 0; i < 3; i++) await click();
+    assert.equal((await state()).broken, 1);
+    await page.evaluate(() => {
+      const sim = window.__bb.game.sim;
+      sim.cash = 77;
+      sim.levels.reach = 2;
+      sim.recompute();
+    });
+    await press('tab:display');
+    await press('light:1');
+    await press('save:now');
+    const seedBefore = await page.evaluate(() => window.__bb.game.world.seed);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__bb !== undefined);
+    await page.waitForTimeout(400);
+    s = await state();
+    assert.equal(await page.evaluate(() => window.__bb.game.world.seed), seedBefore, 'the same world came back');
+    assert.equal(s.broken, 1, 'with the dug tile');
+    assert.equal(await page.evaluate(() => window.__bb.game.world.isOpen(10, 0)), true);
+    assert.equal(s.cash, 77, 'the cash');
+    assert.equal(s.levels.reach, 2, 'the upgrades');
+    assert.equal(s.settings.banded, true, 'and the settings');
+    assert.equal(s.glError, '');
+    // leaving the page saves without being asked
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 123;
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__bb !== undefined);
+    await page.waitForTimeout(300);
+    assert.equal((await state()).cash, 123, 'closing the page saves');
+    // "New game" needs two clicks and erases the save
+    await press('tab:display');
+    await press('save:reset');
+    assert.equal((await state()).cash, 123, 'one click on New game does nothing yet');
+    await click();
+    s = await state();
+    assert.equal(s.cash, 0, 'the second click starts over');
+    assert.equal(s.broken, 0);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__bb !== undefined);
+    await page.waitForTimeout(300);
+    s = await state();
+    assert.equal(s.broken, 0, 'the old save is gone');
+    assert.equal(s.cash, 0);
 
     // ---- debug pages, both route forms
     for (const route of ['/art', '/#/art']) {

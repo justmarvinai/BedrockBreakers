@@ -12,8 +12,9 @@ import { TerrainBaker, type BakeSource } from '../art/bake';
 import { FONTS, buildFonts, glyphName, resolveChar, type FontName } from '../art/font';
 import { Mat, material, rubble, sample, type MatId } from '../art/materials';
 import { RAMPS, blue, green, red, type Color } from '../art/ramps';
-import { buildSprites } from '../art/sprites';
+import { GEM_VARIANTS, PICK_ANGLES, buildSprites } from '../art/sprites';
 import { ICON_NAMES, buildUiKit } from '../art/uikit';
+import { ORES } from '../game/ores';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -164,6 +165,8 @@ function sceneSource(top: number, ground: MatId): BakeSource {
     solid: (c, r) => r >= 0 && !open(c, r),
     ground: (c, r) => (ground === Mat.Soil && (c * 7 + r * 3) % 23 < 3 ? Mat.Rock : ground),
     wall: () => ground,
+    // one of the biome's two ores on a scattering of tiles
+    ore: (c, r) => ((c * 5 + r * 11) % 9 === 0 ? ORES[(ground === Mat.Soil ? 1 : 3) + ((c + r) % 2)] : null),
   };
 }
 
@@ -235,7 +238,7 @@ export function mountGallery(root: HTMLElement): void {
   root.textContent = '';
 
   const builder = new AtlasBuilder();
-  buildSprites(builder);
+  buildSprites(builder, ORES);
   buildFonts(builder);
   buildUiKit(builder);
   const atlas = builder.build(1024);
@@ -304,7 +307,7 @@ export function mountGallery(root: HTMLElement): void {
   // ---- sprites
   root.append(el('h2', undefined, 'World sprites: color, lit, emissive'));
   const sprites = el('div', 'row');
-  for (const name of ['headframe', 'sun', 'cloud_0', 'cloud_1', 'cloud_2', 'cursor_pick', 'cursor_arrow', 'select']) {
+  for (const name of ['headframe', 'cage', 'cage_back', 'cage_front', 'cage_front_squash', 'flag', 'sun', 'cloud_0', 'cloud_1', 'cursor_arrow', 'select', 'arrow_up', 'arrow_down']) {
     const l = sub(atlas, name);
     sprites.append(view(l, 'color', 3, name, true));
     if (name === 'headframe') sprites.append(view(l, 'lit', 3, 'lit', true), view(l, 'normal', 3, 'normal', true), view(l, 'emissive', 3, 'emissive'));
@@ -313,6 +316,17 @@ export function mountGallery(root: HTMLElement): void {
   const layers = el('div', 'row');
   for (const name of ['hills_far', 'hills_mid', 'hills_near']) layers.append(view(sub(atlas, name), 'color', 2, name, true));
   root.append(layers);
+  // the pick at every swing angle, the streak it leaves, and the loose gems of each ore
+  const picks = el('div', 'row');
+  for (let i = 0; i < PICK_ANGLES.length; i++) picks.append(view(sub(atlas, `pick_${i}`), 'color', 3, `pick ${PICK_ANGLES[i]} deg`, true));
+  picks.append(view(sub(atlas, 'pick_swoosh'), 'color', 3, 'swoosh', true));
+  root.append(picks);
+  const gems = el('div', 'row');
+  for (const ore of ORES) {
+    if (ore.id === 0) continue;
+    for (let v = 0; v < GEM_VARIANTS; v++) gems.append(view(sub(atlas, `gem_${ore.id}_${v}`), 'color', 6, `${ore.key} ${v}`, true));
+  }
+  root.append(gems);
   const cracks = el('div', 'row');
   for (let stage = 0; stage < 4; stage++) for (let v = 0; v < 2; v++) cracks.append(view(sub(atlas, `crack_${stage}_${v}`), 'color', 4, `crack ${stage + 1}.${v}`, true));
   root.append(cracks);

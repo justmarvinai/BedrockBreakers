@@ -89,6 +89,45 @@ export class Audio {
     this.tone(880, 660, 0.04, 0.12, 'square');
   }
 
+  /** A gem drops into the cage. Quick pickups climb a scale, which is most of the fun. */
+  pickup(streak: number): void {
+    // major pentatonic, two octaves, then it stays at the top
+    const steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const semis = steps[Math.min(steps.length - 1, streak)];
+    const f = 660 * Math.pow(2, semis / 12);
+    this.tone(f, f * 1.01, 0.09, 0.16, 'triangle');
+    this.tone(f * 2, f * 2, 0.05, 0.05, 'sine');
+  }
+
+  /** The cage sells its load. */
+  sale(): void {
+    this.tone(988, 988, 0.08, 0.16, 'square');
+    setTimeout(() => this.tone(1319, 1319, 0.22, 0.16, 'square'), 70);
+  }
+
+  /** The cage leaves or lands. */
+  clunk(): void {
+    this.burst(260, 2, 0.002, 0.09, 0.5, 'lowpass');
+    this.tone(120, 70, 0.1, 0.4);
+  }
+
+  /** An upgrade is bought. */
+  buy(): void {
+    this.tone(523, 523, 0.06, 0.14, 'triangle');
+    setTimeout(() => this.tone(784, 784, 0.1, 0.14, 'triangle'), 55);
+    setTimeout(() => this.tone(1047, 1047, 0.16, 0.12, 'triangle'), 110);
+  }
+
+  /** Not enough cash. */
+  deny(): void {
+    this.tone(180, 140, 0.09, 0.18, 'sawtooth');
+  }
+
+  /** A depth flag is reached. */
+  flag(): void {
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.2, 0.15, 'square'), i * 90));
+  }
+
   /** A large explosion (effects lab now, dynamite later). */
   boom(): void {
     this.burst(220, 0.5, 0.005, 0.7, 1, 'lowpass');

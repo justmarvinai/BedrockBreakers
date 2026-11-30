@@ -2,8 +2,13 @@ import { Display } from '../engine/display';
 import { Device, WebGL2Missing } from '../engine/gl/device';
 import { Input } from '../engine/input';
 import { runLoop, type LoopHandle } from '../engine/loop';
+import { randomSeed } from '../engine/rng';
+import { readSave, restore, type SavedSettings } from '../game/save';
+import { Sim } from '../game/sim';
+import { browserStore } from '../platform/storage';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
-import { Session } from './session';
+import { t } from '../ui/strings';
+import { Session, type Settings } from './session';
 
 declare global {
   interface Window {
@@ -14,29 +19,51 @@ declare global {
 
 /** Shown instead of the game when the browser has no WebGL2. */
 function explainMissingWebGL(root: HTMLElement): void {
-  root.innerHTML =
-    '<div class="notice"><h1>BEDROCK Breakers</h1>' +
-    '<p>This game needs WebGL2, which this browser or graphics driver does not provide.</p>' +
-    '<p>Try a current version of Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is turned on.</p></div>';
+  const notice = document.createElement('div');
+  notice.className = 'notice';
+  for (const [tag, id] of [['h1', 'game.title'], ['p', 'boot.noWebGL'], ['p', 'boot.noWebGL.help']] as const) {
+    const el = document.createElement(tag);
+    el.textContent = t(id);
+    notice.appendChild(el);
+  }
+  root.replaceChildren(notice);
 }
 
 /**
  * Options from the query string, for testing and screenshots:
  *   ?q=low|medium|high|ultra   force a quality level (default: automatic)
- *   ?light=banded  ?glow=soft  ?scale=3  ?seed=123
+ *   ?light=banded  ?glow=soft  ?scale=3
+ *   ?seed=123   a fixed world; such a run neither loads nor writes the save
+ *   ?fresh      ignore the save for this visit (and leave it alone)
+ *   ?debug      developer keys: ] and [ change pick damage, = doubles the cash
  */
-function applyParams(game: Session): void {
-  const params = new URLSearchParams(window.location.search);
+function applyParams(game: Session, params: URLSearchParams): void {
   const q = params.get('q');
   if (q && (QUALITY_ORDER as readonly string[]).includes(q)) game.setQuality(q as QualityName);
   if (params.get('light') === 'banded') game.setBanded(true);
   if (params.get('glow') === 'soft') game.setSoftGlow(true);
   const scale = Number(params.get('scale'));
   if (scale >= 1) game.setScale(Math.floor(scale));
+  game.debug = params.has('debug');
+}
+
+function applySettings(game: Session, s: SavedSettings | Settings): void {
+  const q = s.quality;
+  game.setQuality((QUALITY_ORDER as readonly string[]).includes(q) ? (q as QualityName) : 'auto');
+  game.setBanded(Boolean(s.banded));
+  game.setSoftGlow(Boolean(s.softGlow));
+  if (s.scale >= 0 && s.scale <= 8) game.setScale(Math.floor(s.scale));
+  if (s.shake >= 0 && s.shake <= 1) game.setShake(s.shake);
+  game.setMuted(Boolean(s.muted));
+}
+
+export interface BootOptions {
+  /** Load and write the saved game. Off for the effects lab. */
+  persist?: boolean;
 }
 
 /** Starts the game inside `root`. Returns the session, or null without WebGL2. */
-export function boot(root: HTMLElement): Session | null {
+export function boot(root: HTMLElement, options: BootOptions = {}): Session | null {
   const display = new Display(root);
   let device: Device;
   try {
@@ -49,9 +76,16 @@ export function boot(root: HTMLElement): Session | null {
   }
   const input = new Input(display);
   const params = new URLSearchParams(window.location.search);
-  const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
-  let game = new Session(display, device, input, seed);
-  applyParams(game);
+  const seeded = params.has('seed');
+  const persist = (options.persist ?? true) && !seeded && !params.has('fresh');
+  const store = persist ? browserStore() : null;
+  const saved = store ? readSave(store) : null;
+  const sim = (saved && restore(saved)) ?? new Sim(seeded ? Number(params.get('seed')) : randomSeed());
+
+  let game = new Session(display, device, input, sim);
+  game.store = store;
+  if (saved?.settings) applySettings(game, saved.settings);
+  applyParams(game, params);
 
   const loop = runLoop(
     () => {
@@ -66,18 +100,26 @@ export function boot(root: HTMLElement): Session | null {
   game.loop = loop;
   window.__bb = { game, input, display, device, loop };
 
+  // The page may be closed without warning: save whenever it is hidden.
+  const saveNow = (): void => {
+    game.save();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveNow();
+  });
+  window.addEventListener('pagehide', saveNow);
+
   // A lost GPU context takes every texture and shader with it. All art is
   // generated from code, so recovery is simply building the views again
-  // around the same world.
+  // around the same simulation.
   device.onRestore = () => {
-    const settings = game.settings;
-    game = new Session(display, device, input, game.world.seed, game.world);
+    const old = game;
+    game = new Session(display, device, input, old.sim);
     game.loop = loop;
-    game.setQuality(settings.quality);
-    game.setBanded(settings.banded);
-    game.setSoftGlow(settings.softGlow);
-    game.setShake(settings.shake);
-    game.setMuted(settings.muted);
+    game.store = old.store;
+    game.debug = old.debug;
+    game.savedAtTick = 0;
+    applySettings(game, old.settings);
     window.__bb = { game, input, display, device, loop };
   };
   return game;

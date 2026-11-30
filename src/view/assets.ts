@@ -2,6 +2,7 @@ import { AtlasBuilder, type AtlasRect } from '../art/atlas';
 import { buildFonts } from '../art/font';
 import { buildSprites } from '../art/sprites';
 import { buildUiKit } from '../art/uikit';
+import { ORES } from '../game/ores';
 import { createTexture } from '../engine/gl/target';
 
 /**
@@ -21,7 +22,7 @@ export class Assets {
 
   constructor(gl: WebGL2RenderingContext) {
     const builder = new AtlasBuilder();
-    buildSprites(builder);
+    buildSprites(builder, ORES);
     buildFonts(builder);
     buildUiKit(builder);
     const atlas = builder.build(1024);

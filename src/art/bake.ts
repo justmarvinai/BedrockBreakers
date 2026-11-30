@@ -16,6 +16,7 @@
 import { TILE, WORLD_COLS } from '../config';
 import { Mat, material, pick, sample, type MatId } from './materials';
 import { ihash, rnd, smoothstep, vnoise } from './noise';
+import { oreAt, orePix, type OreLook } from './ore';
 import { RAMPS, blue, green, red } from './ramps';
 
 export interface BakeSource {
@@ -26,6 +27,8 @@ export interface BakeSource {
   ground(col: number, row: number): MatId;
   /** Back-wall material for a row (decided by the biome). */
   wall(row: number): MatId;
+  /** The ore embedded in a solid cell, or null. */
+  ore(col: number, row: number): OreLook | null;
 }
 
 const NORMAL_STRENGTH = 2.6;
@@ -180,6 +183,16 @@ function pixel(src: BakeSource, wx: number, wy: number): void {
         color = RAMPS.grass[fleck < 0.12 ? shade - 1 : fleck > 0.93 ? shade + 1 : shade];
         h = 0.75 - ly * 0.04;
         put(color, h, 1);
+        return;
+      }
+    }
+
+    // ore clusters sit inside the tile's outline and stand proud of the rock
+    if (edge >= 2.6 || sky) {
+      const look = src.ore(c, r);
+      if (look && oreAt(look, seed, c, r, lx, ly)) {
+        put(orePix.color, orePix.height, 1);
+        pe = orePix.emissive;
         return;
       }
     }

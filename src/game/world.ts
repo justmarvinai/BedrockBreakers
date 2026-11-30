@@ -105,4 +105,29 @@ export class World {
     if (row > this.deepestDug) this.deepestDug = row;
     return { hit: true, broken: true, tile };
   }
+
+  /** Which cells are open, one bit per cell, row-major (for saving). */
+  dugBits(): Uint8Array {
+    const n = this.cols * this.rows;
+    const bits = new Uint8Array(Math.ceil(n / 8));
+    for (let i = 0; i < n; i++) if (this.tiles[i] === Tile.Air) bits[i >> 3] |= 1 << (i & 7);
+    return bits;
+  }
+
+  /**
+   * Opens every cell marked in `bits` (from `dugBits`). Returns false when
+   * the data does not belong to a world of this size.
+   */
+  applyDug(bits: Uint8Array): boolean {
+    const n = this.cols * this.rows;
+    if (bits.length !== Math.ceil(n / 8)) return false;
+    for (let i = 0; i < n; i++) {
+      if ((bits[i >> 3] & (1 << (i & 7))) === 0 || this.tiles[i] === Tile.Air) continue;
+      this.tiles[i] = Tile.Air;
+      this.hp[i] = 0;
+      const row = Math.floor(i / this.cols);
+      if (row > this.deepestDug) this.deepestDug = row;
+    }
+    return true;
+  }
 }

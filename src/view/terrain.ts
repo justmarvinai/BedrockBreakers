@@ -2,6 +2,7 @@ import { TerrainBaker, type BakeSource } from '../art/bake';
 import { CHUNK_ROWS, OUTER_COLS, TILE, WORLD_COLS } from '../config';
 import { createTexture, updateTexture } from '../engine/gl/target';
 import { biomeForRow } from '../game/biomes';
+import { oreDef } from '../game/ores';
 import { Tile, tileDef } from '../game/tiles';
 import type { World } from '../game/world';
 import { generateTile } from '../game/worldgen';
@@ -38,6 +39,11 @@ export function bakeSource(world: World): BakeSource {
     },
     wall(row) {
       return biomeForRow(row).wall;
+    },
+    ore(col, row) {
+      if (col < 0 || col >= world.cols || row < 0 || row >= world.rows) return null;
+      const id = tileDef(world.tiles[row * world.cols + col]).ore;
+      return id ? oreDef(id) : null;
     },
   };
 }

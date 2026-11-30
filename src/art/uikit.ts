@@ -159,6 +159,23 @@ const ICONS: Record<string, (p: Pix) => void> = {
     p.ring(8, 8, 4.6, 5.6, 0x6fe3ff);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 11; x++) if (p.has(x, y) && p.get(x, y) === 0x6fe3ff) p.clear(x, y);
   },
+  winch(p) {
+    p.ring(6.5, 7.5, 3.4, 5.6, steel[4]);
+    p.ring(6.5, 7.5, 4.8, 5.6, steel[5]);
+    p.line(2, 7, 11, 7, steel[2], 1);
+    p.line(6, 3, 6, 12, steel[2], 1);
+    p.rect(6, 7, 2, 2, steel[5]);
+    p.line(12, 6, 12, 13, 0xc9b78a, 1);
+    p.rect(11, 12, 3, 2, steel[3]);
+  },
+  ore(p) {
+    p.disc(5.5, 9.5, 3.4, 0xd27836);
+    p.disc(4.6, 8.6, 1.6, 0xf4a85c);
+    p.disc(10.5, 6.5, 3, 0x8492ad);
+    p.disc(9.8, 5.8, 1.4, 0xf2f7ff);
+    p.disc(10.5, 11.5, 2.2, 0x2b2f42);
+    p.rect(10, 10, 1, 1, 0x9fb0d2);
+  },
   mute(p) {
     p.rect(2, 6, 3, 4, steel[3]);
     for (let i = 0; i < 4; i++) p.rect(5 + i, 5 - i, 1, 6 + i * 2, steel[2]);

@@ -7,10 +7,11 @@
 import { Mat } from '../art/materials';
 import { boot } from '../app/boot';
 import { TILE } from '../config';
+import { ORES } from '../game/ores';
 import { QUALITY_ORDER } from '../render/quality';
 
 export function mountFxLab(root: HTMLElement): void {
-  const game = boot(root);
+  const game = boot(root, { persist: false });
   if (!game) return;
   document.title = 'BEDROCK Breakers - effects lab';
 
@@ -83,6 +84,38 @@ export function mountFxLab(root: HTMLElement): void {
   button(fx, 'Ten breaks in a row', () => {
     const [x, y] = at();
     for (let i = 0; i < 10; i++) setTimeout(() => game.fx.breakTile(x + (i - 5) * 14, y, Mat.Rock), i * 70);
+  });
+
+  const loot = section('Ore, lift and money');
+  let streak = 0;
+  for (const ore of ORES.slice(1)) {
+    button(loot, `${ore.key}: burst + gems`, () => {
+      const [x, y] = at();
+      game.fx.oreBurst(x, y, ore.light, ore.rare ? 1 : 0.3);
+      game.audio.crumble(0.5);
+      for (let i = 0; i < 4; i++) game.sim.gems.spawn(x, y, (Math.random() - 0.5) * 150, -70 - Math.random() * 120, ore.id, 1, i % 2);
+    });
+  }
+  button(loot, 'Gem lands in the cage', () => {
+    const lift = game.sim.lift;
+    game.fx.catch(lift.centerX, lift.y - 9, ORES[2].light);
+    game.audio.pickup(streak++ % 12);
+  });
+  button(loot, 'Sale: coin fountain', () => {
+    game.fx.coins(...at(), 5000);
+    game.audio.sale();
+    game.floaters.add('+$5.0K', ...at(), undefined, true, true);
+  });
+  button(loot, 'Depth flag banner', () => {
+    game.floaters.showBanner('125 m', 'Depth flag reached   +$267');
+    game.audio.flag();
+  });
+  button(loot, 'Pick swing', () => {
+    game.sim.sinceSwing = 0;
+  });
+  button(loot, 'Buy / denied sounds', () => {
+    game.audio.buy();
+    setTimeout(() => game.audio.deny(), 500);
   });
 
   const quality = section('Quality');

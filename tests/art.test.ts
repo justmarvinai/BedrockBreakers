@@ -9,6 +9,7 @@ import { BIOME_LOOKS, RAMPS, blue, green, red } from '../src/art/ramps';
 import { buildSprites } from '../src/art/sprites';
 import { ICON_NAMES, buildUiKit } from '../src/art/uikit';
 import { BIOME_COUNT } from '../src/config';
+import { ORES } from '../src/game/ores';
 
 const luminance = (c: number): number => 0.299 * red(c) + 0.587 * green(c) + 0.114 * blue(c);
 
@@ -23,7 +24,13 @@ function sourceFiles(dir: string): string[] {
 /** A flat ground with a rectangular room dug into it. */
 function roomSource(): BakeSource {
   const open = (c: number, r: number): boolean => r >= 2 && r <= 4 && c >= 3 && c <= 8;
-  return { seed: 99, solid: (c, r) => r >= 0 && !open(c, r), ground: (c) => (c % 5 === 0 ? Mat.Rock : Mat.Soil), wall: () => Mat.Soil };
+  return {
+    seed: 99,
+    solid: (c, r) => r >= 0 && !open(c, r),
+    ground: (c) => (c % 5 === 0 ? Mat.Rock : Mat.Soil),
+    wall: () => Mat.Soil,
+    ore: (c, r) => ((c + r * 3) % 7 === 0 ? ORES[1 + ((c + r) % 4)] : null),
+  };
 }
 
 describe('color', () => {
@@ -85,7 +92,7 @@ describe('fonts', () => {
 
 describe('atlas', () => {
   const builder = new AtlasBuilder();
-  buildSprites(builder);
+  buildSprites(builder, ORES);
   buildFonts(builder);
   buildUiKit(builder);
   const atlas = builder.build(1024);
@@ -112,7 +119,7 @@ describe('atlas', () => {
   });
 
   it('contains what the game asks for by name', () => {
-    for (const name of ['white', 'sky', 'sun', 'headframe', 'cursor_pick', 'cursor_arrow', 'select', 'hills_far', 'hills_mid', 'hills_near']) {
+    for (const name of ['white', 'sky', 'sun', 'headframe', 'cursor_arrow', 'select', 'hills_far', 'hills_mid', 'hills_near', 'cage', 'cage_back', 'cage_front', 'cage_front_squash', 'rope', 'flag', 'pick_0', 'pick_9', 'pick_swoosh', 'gem_1_0', 'gem_4_1']) {
       expect(atlas.rects.has(name), name).toBe(true);
     }
     for (let s = 0; s < 4; s++) for (let v = 0; v < 2; v++) expect(atlas.rects.has(`crack_${s}_${v}`)).toBe(true);

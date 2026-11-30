@@ -5,6 +5,7 @@
  */
 import type { AtlasBuilder } from './atlas';
 import { bayer, ihash, rnd } from './noise';
+import { gemSprite, type OreLook } from './ore';
 import { Pix, grid } from './pix';
 import { RAMPS, type Color } from './ramps';
 
@@ -192,14 +193,6 @@ function headframe(): Pix {
   p.line(28, 4, 37, 13, steel[2], 1, 0.6);
   p.line(37, 4, 28, 13, steel[2], 1, 0.6);
   p.disc(32.5, 8.5, 1.6, steel[5], 0.95);
-  // hoist rope and a bucket waiting at the top of the shaft
-  p.line(32, 16, 32, 62, 0xc9b78a, 1, 0.5);
-  p.rect(28, 63, 9, 1, steel[4], 0.85);
-  p.rect(28, 64, 9, 6, steel[2], 0.7);
-  p.rect(28, 64, 2, 6, steel[4], 0.8);
-  p.rect(29, 70, 7, 1, steel[1], 0.6);
-  p.line(28, 63, 32, 60, steel[3], 1, 0.6);
-  p.line(36, 63, 32, 60, steel[3], 1, 0.6);
   // a work lamp on the crossbeam
   p.rect(13, 36, 5, 1, steel[2], 0.6);
   p.rect(13, 37, 5, 5, 0xffd66b, 0.7, 1);
@@ -219,23 +212,174 @@ function headframe(): Pix {
 
 // ----------------------------------------------------------- small pieces
 
-const PICK = grid(`
-  ..........oo..
-  .........obno.
-  .oo.....obno..
-  osso...obno...
-  osdo..obno....
-  osdo.obno.....
-  osdoobno......
-  ossdbno.......
-  osssdoooooo...
-  osssssssssso..
-  .oddddddddDo..
-  ..oooooooooo..
-`);
+/** Raise angles (degrees) of the baked pick frames: -6 = buried in the rock, 64 = fully raised. */
+export const PICK_ANGLES = [-6, 0, 8, 16, 24, 32, 40, 48, 56, 64];
+/** Where the hand is inside a pick frame: every frame turns around this pixel. */
+export const PICK_PIVOT = { x: 26, y: 25 };
+/** Offset from the hand to the striking tip when the pick has landed (angle 0). */
+export const PICK_TIP = { x: -13, y: 9 };
 
-function cursorPick(): Pix {
-  return Pix.fromGrid(PICK, { o: OUTLINE, s: RAMPS.steel[5], d: RAMPS.steel[4], D: RAMPS.steel[3], b: RAMPS.wood[4], n: RAMPS.wood[2] });
+const HANDLE = 16;
+const ARM = 9;
+const CURVE = 2.6;
+
+/**
+ * The pickaxe at one swing angle. It is not a rotated bitmap: every frame is
+ * drawn from the pick's geometry (handle, curved head tapering to two tips,
+ * brass collar, wrapped grip), so each one is clean pixel art.
+ */
+function pickFrame(degrees: number): Pix {
+  const p = new Pix(30, 38);
+  const a = (degrees * Math.PI) / 180;
+  // local axes: u runs from the hand along the handle, v across it (down when level)
+  const ux = -Math.cos(a);
+  const uy = -Math.sin(a);
+  const vx = -Math.sin(a);
+  const vy = Math.cos(a);
+  const gx = PICK_PIVOT.x - 1;
+  const gy = PICK_PIVOT.y - 1;
+  const steel = RAMPS.steel;
+  const wood = RAMPS.wood;
+  for (let y = 0; y < p.h; y++) {
+    for (let x = 0; x < p.w; x++) {
+      const dx = x + 0.5 - gx;
+      const dy = y + 0.5 - gy;
+      const along = dx * ux + dy * uy;
+      const across = dx * vx + dy * vy;
+      const side = Math.abs(across);
+
+      // head: a curved bar across the end of the handle, thick in the middle, sharp at the tips
+      if (side <= ARM + 0.4) {
+        const spine = HANDLE - CURVE * (across / ARM) ** 2;
+        const half = 2.05 - 1.3 * (side / ARM);
+        const off = along - spine;
+        if (Math.abs(off) <= half) {
+          const tip = side > ARM - 1.6;
+          p.set(x, y, tip || off > half * 0.35 ? steel[5] : off < -half * 0.35 ? steel[3] : steel[4], 0.9);
+          continue;
+        }
+      }
+      // collar where the head is wedged onto the handle
+      if (Math.abs(along - HANDLE) <= 2.3 && side <= 2.5) {
+        p.set(x, y, across < -0.8 ? RAMPS.brass[4] : RAMPS.brass[2], 0.95);
+        continue;
+      }
+      // handle, with a wrapped grip near the hand
+      if (along >= 0.4 && along < HANDLE && side <= 1.2) {
+        if (along < 5.5) p.set(x, y, Math.floor(along) % 2 === 0 ? 0x4a3228 : 0x2e1f1c, 0.7);
+        else p.set(x, y, across < -0.15 ? wood[4] : wood[2], 0.7);
+        continue;
+      }
+      if (along >= -1 && along < 0.9 && side <= 1.8) p.set(x, y, wood[1], 0.7);
+    }
+  }
+  return p.padded(1).outline(OUTLINE, true);
+}
+
+/** The streak the pick's tip leaves behind on the way down: thin at the top, thick at the tip. */
+function pickSwoosh(): Pix {
+  const p = new Pix(30, 38);
+  const gx = PICK_PIVOT.x - 1;
+  const gy = PICK_PIVOT.y - 1;
+  const tipAt = (deg: number): [number, number] => {
+    const a = (deg * Math.PI) / 180;
+    const along = HANDLE - CURVE;
+    return [-Math.cos(a) * along - Math.sin(a) * ARM, -Math.sin(a) * along + Math.cos(a) * ARM];
+  };
+  const radius = Math.hypot(...tipAt(0));
+  const start = Math.atan2(tipAt(60)[1], tipAt(60)[0]);
+  const end = Math.atan2(tipAt(2)[1], tipAt(2)[0]);
+  for (let y = 0; y < p.h; y++) {
+    for (let x = 0; x < p.w; x++) {
+      const dx = x + 0.5 - gx;
+      const dy = y + 0.5 - gy;
+      let phi = Math.atan2(dy, dx);
+      if (phi > 0 && start < 0) phi -= Math.PI * 2; // the sweep passes through -pi
+      const t = (phi - start) / (end - start);
+      if (t < 0 || t > 1) continue;
+      const r = Math.hypot(dx, dy);
+      if (Math.abs(r - radius - 0.4) <= 0.35 + t * 1.5) p.set(x, y, t > 0.6 ? 0xffffff : 0xdfe9f2, 0.5, 1);
+    }
+  }
+  return p.padded(1);
+}
+
+// ------------------------------------------------------------------ lift
+
+/** The lift cage. `squash` = 1 draws it a little lower and wider, for landings. */
+type CageLayer = 'all' | 'back' | 'front';
+
+/**
+ * The lift cage. It is drawn in two layers so the ore it carries can sit
+ * between them: `back` is the mesh, `front` the frame, bars and lamp.
+ */
+function cage(squash: number, layer: CageLayer): Pix {
+  const w = 26 + squash * 2;
+  const h = 24 - squash * 2;
+  const steel = RAMPS.steel;
+  const mesh = new Pix(w, h);
+  for (let y = 3; y < h - 3; y++) {
+    for (let x = 3; x < w - 3; x++) mesh.set(x, y, (x + y) % 4 === 0 || (x - y + 40) % 4 === 0 ? 0x1c1f2c : 0x10121b, 0.25);
+  }
+  const p = new Pix(w, h);
+  // roof beam and the eye the rope hooks into
+  p.rect(0, 1, w, 3, steel[1], 0.85);
+  p.rect(0, 1, w, 1, steel[3], 0.95);
+  p.rect(Math.floor(w / 2) - 2, 0, 4, 1, steel[2], 0.9);
+  // corner posts
+  for (const x of [0, w - 3]) {
+    p.rect(x, 4, 3, h - 7, steel[1], 0.8);
+    p.rect(x, 4, 1, h - 7, steel[3], 0.9);
+  }
+  // front bars
+  for (let i = 1; i <= 3; i++) p.rect(Math.round((w * i) / 4) - 1, 4, 1, h - 7, steel[2], 0.75);
+  // floor with rivets
+  p.rect(0, h - 3, w, 3, steel[1], 0.85);
+  p.rect(0, h - 3, w, 1, steel[2], 0.95);
+  for (let x = 3; x < w - 2; x += 5) p.set(x, h - 1, steel[3], 1);
+  // the lamp hanging under the roof
+  const lx = Math.floor(w / 2) - 2;
+  p.rect(lx, 4, 4, 3, 0xffd66b, 0.8, 1);
+  p.rect(lx + 1, 5, 2, 1, 0xfff7d6, 0.8, 1);
+
+  if (layer === 'back') return mesh.padded(1);
+  // the outline is found on the complete cage, so the front layer has none inside
+  const whole = new Pix(w, h).blit(mesh, 0, 0).blit(p, 0, 0).padded(1).outline(OUTLINE);
+  if (layer === 'front') {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!p.has(x, y) && mesh.has(x, y)) whole.clear(x + 1, y + 1);
+  }
+  return whole;
+}
+
+function rope(): Pix {
+  const p = new Pix(2, 16);
+  for (let y = 0; y < 16; y++) {
+    p.set(0, y, y % 4 < 2 ? 0x6e5c3e : 0x4f412c, 0.6);
+    p.set(1, y, y % 4 < 2 ? 0x4f412c : 0x6e5c3e, 0.5);
+  }
+  return p;
+}
+
+/** A depth flag: pole, pennant, brass finial. */
+function flag(): Pix {
+  const p = new Pix(11, 15);
+  p.rect(1, 1, 1, 14, RAMPS.steel[4], 0.7);
+  p.set(1, 0, RAMPS.brass[4], 0.9, 0.4);
+  for (let i = 0; i < 6; i++) {
+    const len = 8 - Math.abs(i - 2.5) * 2.4;
+    p.rect(2, 2 + i, Math.max(1, Math.round(len)), 1, i < 3 ? 0xe0483c : 0xb5342f, 0.6);
+  }
+  p.rect(3, 4, 2, 1, 0xffd66b, 0.7, 0.3);
+  return p.padded(1).outline(OUTLINE);
+}
+
+function arrow(up: boolean): Pix {
+  const p = new Pix(9, 6);
+  for (let i = 0; i < 5; i++) {
+    const y = up ? i : 4 - i;
+    p.rect(4 - i, y, i * 2 + 1, 1, i < 2 ? 0xfff0a8 : 0xffd66b, 0.5, 0.5);
+  }
+  return p.padded(1).outline(OUTLINE);
 }
 
 const ARROW = grid(`
@@ -314,8 +458,11 @@ function dot(color: Color): Pix {
   return p;
 }
 
-/** Registers every world sprite. */
-export function buildSprites(atlas: AtlasBuilder): void {
+/**
+ * Registers every world sprite. `ores` are the looks of the ores that exist
+ * (index = ore id; entry 0 is "no ore" and is skipped).
+ */
+export function buildSprites(atlas: AtlasBuilder, ores: readonly OreLook[]): void {
   atlas.add('white', new Pix(4, 4).rect(0, 0, 4, 4, 0xffffff));
   atlas.add('sky', sky());
   atlas.add('hills_far', farHills());
@@ -326,7 +473,21 @@ export function buildSprites(atlas: AtlasBuilder): void {
   atlas.add('cloud_2', cloud(3, 58, 18));
   atlas.add('sun', sun());
   atlas.add('headframe', headframe());
-  atlas.add('cursor_pick', cursorPick());
+  PICK_ANGLES.forEach((deg, i) => atlas.add(`pick_${i}`, pickFrame(deg)));
+  atlas.add('pick_swoosh', pickSwoosh());
+  atlas.add('cage', cage(0, 'all'));
+  for (const [suffix, squash] of [['', 0], ['_squash', 1]] as const) {
+    atlas.add(`cage_back${suffix}`, cage(squash, 'back'));
+    atlas.add(`cage_front${suffix}`, cage(squash, 'front'));
+  }
+  atlas.add('rope', rope());
+  atlas.add('flag', flag());
+  atlas.add('arrow_up', arrow(true));
+  atlas.add('arrow_down', arrow(false));
+  for (const look of ores) {
+    if (look.id === 0) continue;
+    for (let v = 0; v < GEM_VARIANTS; v++) atlas.add(`gem_${look.id}_${v}`, gemSprite(look, v));
+  }
   atlas.add('cursor_arrow', cursorArrow());
   for (let stage = 0; stage < 4; stage++) {
     for (let v = 0; v < 2; v++) atlas.add(`crack_${stage}_${v}`, crack(stage, v));
@@ -335,5 +496,6 @@ export function buildSprites(atlas: AtlasBuilder): void {
   atlas.add('select_dot', dot(0xfff3c4));
 }
 
+export const GEM_VARIANTS = 2;
 export const CRACK_STAGES = 4;
 export const CRACK_VARIANTS = 2;

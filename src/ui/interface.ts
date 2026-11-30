@@ -1,35 +1,28 @@
 import { COLORS, RAMPS, type Color } from '../art/ramps';
-import { BIOME_COUNT, WORLD_ROWS } from '../config';
+import { BIOME_COUNT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
+import { formatCash } from '../game/format';
+import { UPGRADES, type UpgradeId } from '../game/shop';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import type { UICanvas } from './canvas';
 import type { Rect } from './layout';
+import { biomeName, t, unlockText, upgradeBlurb, upgradeEffect, upgradeName, type StringId } from './strings';
 
 type Cmd = (c: UICanvas) => void;
 type ButtonStyle = 'normal' | 'on' | 'off';
 
-interface ShopPreview {
-  icon: string;
-  name: string;
-  desc: string;
-  cost: string;
-}
-
-/** What the shop will sell first. Not buyable yet: the shop opens in milestone 2. */
-const SHOP_PREVIEW: ShopPreview[] = [
-  { icon: 'pick', name: 'Pick Power', desc: 'More damage per hit', cost: '$10' },
-  { icon: 'reach', name: 'Reach', desc: 'A wider swing', cost: '$30' },
-  { icon: 'speed', name: 'Swing Speed', desc: 'Faster hold-digging', cost: '$50' },
-  { icon: 'lift', name: 'Winch', desc: 'A faster lift cage', cost: '$25' },
-  { icon: 'magnet', name: 'Magnet Coil', desc: 'Pulls in far gems', cost: '$60' },
-  { icon: 'drill', name: 'Drill Power', desc: 'Digs while you rest', cost: '$100' },
-  { icon: 'mole', name: 'Headcount', desc: 'One more mole', cost: '$500' },
-  { icon: 'dynamite', name: 'Powder', desc: 'Bigger blasts', cost: '$2.0K' },
-];
-
-const QUALITY_LABEL: Record<QualityName, string> = { low: 'Low', medium: 'Med', high: 'High', ultra: 'Ultra' };
+const QUALITY_LABEL: Record<QualityName, StringId> = {
+  low: 'display.quality.low',
+  medium: 'display.quality.medium',
+  high: 'display.quality.high',
+  ultra: 'display.quality.ultra',
+};
+/** Holding a price button buys again after this many ticks, then at this interval. */
+const REPEAT_DELAY = 22;
+const REPEAT_EVERY = 5;
+const PULSE_TICKS = 14;
 
 /**
  * The interface: left rail (depth gauge), HUD over the shaft, right dock
@@ -41,7 +34,12 @@ export class Interface {
   tab: 'shop' | 'display' = 'shop';
   private cmds: Cmd[] = [];
   private pressedId = '';
+  private heldTicks = 0;
   private tip = '';
+  /** Shop rows that were just bought flash for a few ticks. */
+  private readonly pulses = new Map<UpgradeId, number>();
+  /** Ticks left in which a second click on "New game" really erases the save. */
+  private resetArmed = 0;
   /** Where every clickable thing was drawn this tick, by id (used by the smoke test). */
   readonly rects = new Map<string, Rect>();
   private input!: Input;
@@ -95,6 +93,44 @@ export class Interface {
     return picked;
   }
 
+  /**
+   * A price button. Buys on press, and keeps buying while it is held. One
+   * that cannot be afforded still reacts, so a click is never silently lost.
+   * Returns true on each tick a purchase should be attempted.
+   */
+  private priceButton(id: string, x: number, y: number, w: number, h: number, label: string, afford: boolean, progress: number): boolean {
+    const input = this.input;
+    this.rects.set(id, { x, y, w, h });
+    const hot = input.over(x, y, w, h);
+    let fire = false;
+    if (hot && input.pressed) {
+      this.pressedId = id;
+      this.heldTicks = 0;
+      fire = true;
+    }
+    const held = hot && input.down && this.pressedId === id;
+    if (held && !input.pressed) {
+      this.heldTicks++;
+      if (afford && this.heldTicks >= REPEAT_DELAY && (this.heldTicks - REPEAT_DELAY) % REPEAT_EVERY === 0) fire = true;
+    }
+    const sprite = !afford ? 'ui_btn_off' : hot ? 'ui_btn_go_hover' : 'ui_btn_go';
+    this.push((c) => {
+      c.nine(sprite, x, y, w, h, 4);
+      // how close the money is, on a thin gauge under the button
+      if (!afford) {
+        c.rect(x + 1, y + h + 1, w - 2, 1, COLORS.ink, 0.9);
+        c.rect(x + 1, y + h + 1, Math.round((w - 2) * progress), 1, COLORS.amber);
+      }
+      c.text(label, x + Math.floor(w / 2), y + Math.floor((h - 7) / 2) + (held && afford ? 1 : 0), { align: 'center', color: afford ? COLORS.white : COLORS.dim });
+    });
+    return fire;
+  }
+
+  /** Flashes a shop row (called when its line was bought). */
+  pulse(id: UpgradeId): void {
+    this.pulses.set(id, PULSE_TICKS);
+  }
+
   // ------------------------------------------------------------ build
 
   build(session: Session): void {
@@ -103,6 +139,11 @@ export class Interface {
     this.cmds = [];
     this.tip = '';
     this.rects.clear();
+    for (const [id, left] of this.pulses) {
+      if (left <= 1) this.pulses.delete(id);
+      else this.pulses.set(id, left - 1);
+    }
+    if (this.resetArmed > 0) this.resetArmed--;
     this.rail();
     this.hud();
     this.dock();
@@ -121,7 +162,7 @@ export class Interface {
     this.push((c) => {
       c.nine('ui_panel', rail.x, rail.y, rail.w, rail.h, 6);
       c.sprite('icon_depth', cx - 8, 7);
-      c.text(`${depth}m`, cx, 27, { font: 'bold', align: 'center', color: COLORS.cream });
+      c.text(t('hud.depthShort', depth), cx, 27, { font: 'bold', align: 'center', color: COLORS.cream });
       // the whole run at a glance: one band per biome, a gap at each slab
       c.nine('ui_bar', cx - 7, top - 3, 14, trackH + 6, 3);
       for (let i = 0; i < BIOME_COUNT; i++) {
@@ -137,30 +178,63 @@ export class Interface {
     const { input } = this;
     if (input.over(rail.x, top - 3, rail.w, trackH + 6)) {
       const i = Math.min(BIOME_COUNT - 1, Math.max(0, Math.floor(((input.y - top) / trackH) * BIOME_COUNT)));
-      this.tip = `${BIOMES[i].name}: ${i * 100}-${(i + 1) * 100} m`;
+      this.tip = t('biome.range', biomeName(BIOMES[i].id), i * 100, (i + 1) * 100);
     }
   }
 
   private hud(): void {
     const s = this.session;
+    const sim = s.sim;
     const { play } = s.layout;
     const biome = s.biome;
     const depth = s.depth;
-    const dug = s.world.tilesBroken;
-    const power = s.pickPower;
-    const radius = s.pickRadius;
+    const cx = play.x + Math.floor(play.w / 2);
+    const right = play.x + play.w - 8;
+    const lift = sim.lift;
+
+    const cash = formatCash(s.cashShown + 1e-6);
+    const pulse = s.cashPulse;
+    const load = t('hud.load', lift.load, sim.capacity);
+    const fill = Math.min(1, lift.load / sim.capacity);
+    const state = t(`hud.lift.${lift.phase}`);
+    const name = biomeName(biome.id);
+    const cheat = sim.cheatPower;
+
+    // one hint at a time, for whatever the player has not found out yet
+    let hint = '';
+    if (sim.world.tilesBroken < 6) hint = t('hint.dig');
+    else if (sim.earned === 0 && lift.load === 0 && this.strayGem()) hint = t('hint.sweep');
+    else if (depth * TILE - lift.restY(sim.world) > 7 * TILE) hint = t('hint.shaft');
+
     this.push((c) => {
-      c.text(biome.name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
-      c.text(`Depth ${depth} m`, play.x + 8, 30, { outline: true });
-      c.text(`${dug} tiles`, play.x + play.w - 8, 8, { outline: true, align: 'right', color: COLORS.dim });
-      if (power !== 1 || radius !== 0) {
-        c.text(`Test pick: power x${power}, reach ${radius}`, play.x + play.w - 8, 20, { outline: true, align: 'right', color: COLORS.gold });
-      }
-      if (dug < 6) {
-        const cx = play.x + Math.floor(play.w / 2);
-        c.text('Hold the mouse button on the ground to dig', cx, play.h - 22, { outline: true, align: 'center' });
-      }
+      c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
+      c.text(t('hud.depth', depth), play.x + 8, 30, { outline: true });
+
+      // cash, top center
+      const w = c.textWidth(cash, 'display') + 21;
+      const bump = pulse > 0.6 ? -1 : 0;
+      // a plate behind it: near the surface the headframe passes right under this spot
+      c.nine('ui_tip', cx - Math.floor(w / 2) - 7, 1, w + 14, 26, 4, COLORS.white, 0.8);
+      c.sprite('icon_coin', cx - Math.floor(w / 2), 6 + bump, COLORS.white, 1, pulse * 0.8);
+      c.text(cash, cx - Math.floor(w / 2) + 21, 8 + bump, { font: 'display', outline: true, color: pulse > 0.6 ? COLORS.white : COLORS.gold });
+
+      // lift cage, top right
+      c.sprite('icon_lift', right - 16, 5);
+      c.text(load, right - 20, 10, { font: 'bold', outline: true, align: 'right', color: fill >= 1 ? COLORS.gold : COLORS.cream });
+      c.rect(right - 55, 24, 56, 5, COLORS.ink, 0.8);
+      c.rect(right - 54, 25, Math.round(54 * fill), 3, lift.phase === 'docked' ? COLORS.gold : COLORS.amber);
+      c.text(state, right, 32, { outline: true, align: 'right', color: COLORS.dim });
+      if (cheat !== 1) c.text(t('hud.debugPick', cheat), right, 44, { outline: true, align: 'right', color: COLORS.bad });
+
+      if (hint) c.text(hint, cx, play.h - 22, { outline: true, align: 'center' });
     });
+  }
+
+  /** Is there ore lying around that nothing is going to collect by itself soon? */
+  private strayGem(): boolean {
+    const g = this.session.sim.gems;
+    for (let i = 0; i < g.count; i++) if (!g.tagged[i] && g.age[i] > 1.5) return true;
+    return false;
   }
 
   private dock(): void {
@@ -172,8 +246,8 @@ export class Interface {
 
     // tabs
     const tabs: { id: 'shop' | 'display'; label: string; icon: string }[] = [
-      { id: 'shop', label: 'Shop', icon: 'icon_coin' },
-      { id: 'display', label: 'Display', icon: 'icon_gear' },
+      { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
+      { id: 'display', label: t('tab.display'), icon: 'icon_gear' },
     ];
     const tw = Math.floor((w - 14) / tabs.length);
     tabs.forEach((t, i) => {
@@ -197,28 +271,57 @@ export class Interface {
   }
 
   private shopTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
     const rowH = 30;
-    const rows = Math.min(SHOP_PREVIEW.length, Math.floor((this.session.layout.dock.h - y - 40) / (rowH + 3)));
-    for (let i = 0; i < rows; i++) {
-      const item = SHOP_PREVIEW[i];
+    UPGRADES.forEach((u, i) => {
       const ry = y + i * (rowH + 3);
+      const level = sim.levels[u.id];
+      const unlocked = sim.unlocked(u.id);
+      const maxed = sim.maxed(u.id);
+      const cost = sim.cost(u.id);
       const hot = this.input.over(x + 6, ry, w - 12, rowH);
-      if (hot) this.tip = 'Preview only. The shop opens in milestone 2, together with ore and money.';
+      const pulse = (this.pulses.get(u.id) ?? 0) / PULSE_TICKS;
+      const name = upgradeName(u.id);
+      const sub = unlocked ? upgradeBlurb(u.id) : unlockText(u.unlock);
+      if (hot) {
+        if (!unlocked) this.tip = t('shop.tip.locked', unlockText(u.unlock));
+        else if (maxed) this.tip = t('shop.tip.maxed', name, upgradeEffect(u.id, level));
+        else this.tip = t('shop.tip.next', upgradeEffect(u.id, level), upgradeEffect(u.id, level + 1));
+      }
       this.push((c) => {
         c.nine('ui_inset', x + 6, ry, w - 12, rowH, 4);
-        if (hot) c.rect(x + 8, ry + 2, w - 16, rowH - 4, COLORS.white, 0.04);
+        if (hot && unlocked) c.rect(x + 8, ry + 2, w - 16, rowH - 4, COLORS.white, 0.04);
+        if (pulse > 0) c.rect(x + 8, ry + 2, w - 16, rowH - 4, COLORS.gold, 0.35 * pulse);
         c.nine('ui_slot', x + 10, ry + 5, 20, 20, 4);
-        c.sprite(`icon_${item.icon}`, x + 12, ry + 7);
-        c.text(item.name, x + 35, ry + 5, { font: 'bold' });
-        c.text('Lv 0', x + w - 12, ry + 5, { align: 'right', color: COLORS.faint });
-        c.text(item.desc, x + 35, ry + 17, { color: COLORS.dim });
+        c.sprite(`icon_${u.icon}`, x + 12, ry + 7, unlocked ? COLORS.white : RAMPS.ui[5], unlocked ? 1 : 0.7);
+        c.text(name, x + 35, ry + 5, { font: 'bold', color: unlocked ? COLORS.cream : COLORS.faint });
+        if (unlocked) c.text(t('shop.level', level), x + w - 12, ry + 5, { align: 'right', color: level > 0 ? COLORS.gold : COLORS.faint });
+        c.text(sub, x + 35, ry + 17, { color: unlocked ? COLORS.dim : COLORS.faint });
       });
-      this.button(`shop:${i}`, x + w - 50, ry + 14, 40, 13, item.cost, 'off');
-    }
-    const ny = y + rows * (rowH + 3) + 4;
+      if (!unlocked) return;
+      if (maxed) {
+        this.button(`shop:${u.id}`, x + w - 52, ry + 14, 42, 13, t('shop.max'), 'off');
+        return;
+      }
+      const progress = Math.max(0, Math.min(1, sim.cash / cost));
+      if (this.priceButton(`shop:${u.id}`, x + w - 52, ry + 14, 42, 13, formatCash(cost), sim.canBuy(u.id), progress)) s.buyQueue.push(u.id);
+    });
+
+    // what the lift is doing and what is still lying around
+    const fy = y + UPGRADES.length * (rowH + 3) + 4;
+    if (fy + 34 > s.layout.dock.h) return;
+    const lift = sim.lift;
+    const loose = sim.gems.totalValue();
+    const lines: [string, string][] = [
+      [t('shop.onLift'), t('shop.amount', formatCash(lift.value + 1e-6), t('hud.load', lift.load, sim.capacity))],
+      [t('shop.loose'), t('shop.amount', formatCash(loose + 1e-6), sim.gems.count)],
+      [t('shop.earned'), formatCash(sim.earned + 1e-6)],
+    ];
     this.push((c) => {
-      c.wrap('Preview. Ore, the lift and this shop arrive in milestone 2.', w - 20).forEach((line, i) => {
-        c.text(line, x + 10, ny + i * 10, { color: COLORS.faint });
+      lines.forEach(([label, value], i) => {
+        c.text(label, x + 10, fy + i * 10, { color: COLORS.faint });
+        c.text(value, x + w - 10, fy + i * 10, { align: 'right', color: COLORS.dim });
       });
     });
   }
@@ -235,65 +338,85 @@ export class Interface {
       row += 11;
     };
 
-    label('Graphics quality');
+    label(t('display.quality'));
     const q = this.choice(
       'quality', left, row, inner,
-      ['Auto', ...QUALITY_ORDER.map((n) => QUALITY_LABEL[n])],
+      [t('display.quality.auto'), ...QUALITY_ORDER.map((n) => t(QUALITY_LABEL[n]))],
       set.quality === 'auto' ? 0 : QUALITY_ORDER.indexOf(set.quality) + 1,
       [
-        'Picks a level from how fast your machine draws.',
-        'No shadows or distortion. For older machines.',
-        'Shadows from four lights, light dust.',
-        'Shadows from eight lights and the flowing dust field.',
-        'Everything, with finer shadows.',
+        t('display.quality.auto.tip'),
+        t('display.quality.low.tip'),
+        t('display.quality.medium.tip'),
+        t('display.quality.high.tip'),
+        t('display.quality.ultra.tip'),
       ],
     );
     if (q >= 0) s.setQuality(q === 0 ? 'auto' : QUALITY_ORDER[q - 1]);
     row += 19;
 
-    label('Light');
-    const light = this.choice('light', left, row, inner, ['Smooth', 'Banded'], set.banded ? 1 : 0, [
-      'Soft gradients of light.',
-      'Light in dithered steps, like hand-drawn pixel art.',
+    label(t('display.light'));
+    const light = this.choice('light', left, row, inner, [t('display.light.smooth'), t('display.light.banded')], set.banded ? 1 : 0, [
+      t('display.light.smooth.tip'),
+      t('display.light.banded.tip'),
     ]);
     if (light >= 0) s.setBanded(light === 1);
     row += 19;
 
-    label('Glow');
-    const glow = this.choice('glow', left, row, inner, ['Pixel grid', 'Soft'], set.softGlow ? 1 : 0, [
-      'Glow stays on the art-pixel grid.',
-      'Glow is smoothed at screen resolution.',
+    label(t('display.glow'));
+    const glow = this.choice('glow', left, row, inner, [t('display.glow.grid'), t('display.glow.soft')], set.softGlow ? 1 : 0, [
+      t('display.glow.grid.tip'),
+      t('display.glow.soft.tip'),
     ]);
     if (glow >= 0) s.setSoftGlow(glow === 1);
     row += 19;
 
-    label('Pixel size');
+    label(t('display.scale'));
     const scales = [0, 2, 3, 4];
     const sc = this.choice(
       'scale', left, row, inner,
-      scales.map((v) => (v === 0 ? 'Auto' : `${v}x`)),
+      scales.map((v) => (v === 0 ? t('display.scale.auto') : t('display.scale.times', v))),
       Math.max(0, scales.indexOf(set.scale)),
-      ['Chosen from the window height.'],
+      [t('display.scale.auto.tip')],
     );
     if (sc >= 0) s.setScale(scales[sc]);
     row += 19;
 
-    label('Screen shake');
+    label(t('display.shake'));
     const shakes = [0, 0.5, 1];
-    const sh = this.choice('shake', left, row, inner, ['Off', 'Half', 'Full'], shakes.indexOf(set.shake));
+    const sh = this.choice('shake', left, row, inner, [t('display.shake.off'), t('display.shake.half'), t('display.shake.full')], shakes.indexOf(set.shake));
     if (sh >= 0) s.setShake(shakes[sh]);
     row += 19;
 
-    label('Sound');
-    const snd = this.choice('sound', left, row, inner, ['On', 'Off'], set.muted ? 1 : 0, ['', 'Also the M key.']);
+    label(t('display.sound'));
+    const snd = this.choice('sound', left, row, inner, [t('display.sound.on'), t('display.sound.off')], set.muted ? 1 : 0, ['', t('display.sound.off.tip')]);
     if (snd >= 0) s.setMuted(snd === 1);
     row += 21;
 
+    label(t('display.save'));
+    if (s.store) {
+      const half = Math.floor((inner - 2) / 2);
+      if (this.button('save:now', left, row, half, 13, t('display.save.now'), 'normal', t('display.save.now.tip'))) s.save();
+      const armed = this.resetArmed > 0;
+      if (this.button('save:reset', left + half + 2, row, half, 13, t(armed ? 'display.save.confirm' : 'display.save.reset'), armed ? 'on' : 'normal', t('display.save.reset.tip'))) {
+        if (armed) {
+          s.resetGame();
+          this.resetArmed = 0;
+        } else {
+          this.resetArmed = 3 * TICK_HZ;
+        }
+      }
+    } else {
+      const ny = row;
+      this.push((c) => c.text(t('display.save.none'), left, ny + 2, { color: COLORS.faint }));
+    }
+    row += 20;
+
     const d = s.display;
     const lines = [
-      `View ${d.w}x${d.h} at ${d.scale}x`,
-      `Quality in use: ${QUALITY_LABEL[s.frame.quality.name]}`,
-      `Frame ${s.frameMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, s.frameMs))} fps)`,
+      s.store ? t('display.info.saved', Math.floor((s.ticks - s.savedAtTick) / TICK_HZ)) : t('display.info.unsaved'),
+      t('display.info.view', d.w, d.h, d.scale),
+      t('display.info.quality', t(QUALITY_LABEL[s.frame.quality.name])),
+      t('display.info.frame', s.frameMs.toFixed(1), Math.round(1000 / Math.max(1, s.frameMs))),
     ];
     const iy = row;
     this.push((c) => lines.forEach((line, i) => c.text(line, left, iy + i * 10, { color: COLORS.faint })));

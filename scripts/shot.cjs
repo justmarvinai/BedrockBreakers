@@ -5,7 +5,7 @@
  *
  *   node scripts/shot.cjs --route /art --out artifacts/art.png --full --w 1500
  *   node scripts/shot.cjs --route "/?q=high" --w 2560 --h 1440 --dig 30 --tile 12,28
- *   node scripts/shot.cjs --out artifacts/game.png --eval "window.__bb.game.pickPower = 99"
+ *   node scripts/shot.cjs --out artifacts/game.png --eval "window.__bb.game.sim.cash = 5000"
  *   node scripts/shot.cjs --out artifacts/dig.png --w 1920 --h 1080 --dig 40 --tile 12,38
  *
  * Options
@@ -50,6 +50,8 @@ function digScript(rows) {
       const shift = Math.round(Math.sin(r * 0.45) * 3);
       for (let c = mid + shift - half; c <= mid + shift + half; c++) w.damage(c, r, Infinity);
     }
+    // the lift's two columns, all the way down, so the cage can reach the bottom
+    for (let r = 0; r < ${rows}; r++) for (const c of [mid - 1, mid]) w.damage(c, r, Infinity);
     // a side gallery, so there is an overhang and a cave to light
     const gr = Math.max(2, ${rows} - 5);
     for (let c = 2; c < mid; c++) for (let r = gr; r < gr + 3; r++) w.damage(c, r, Infinity);

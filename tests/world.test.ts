@@ -110,7 +110,7 @@ describe('balance', () => {
 describe('biomes', () => {
   it('are 7 biomes of 100 m each', () => {
     expect(BIOMES).toHaveLength(BIOME_COUNT);
-    expect(BIOMES.map((b) => b.name)).toEqual(['Topsoil', 'Stone', 'Fossil Beds', 'Crystal Caves', 'Magma', 'Ancient Ruins', 'Core']);
+    expect(BIOMES.map((b) => b.id)).toEqual(['topsoil', 'stone', 'fossil', 'crystal', 'magma', 'ruins', 'core']);
     expect(biomeIndexForRow(-5)).toBe(0);
     expect(biomeIndexForRow(99)).toBe(0);
     expect(biomeIndexForRow(100)).toBe(1);

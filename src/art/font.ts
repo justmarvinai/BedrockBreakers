@@ -84,7 +84,7 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   ';': '../../../.#/../../.#/.#/#.',
   '!': '#/#/#/#/#/./#',
   '?': '.###./#...#/....#/...#./..#../...../..#..',
-  '+': '...../...../..#../.###./..#../...../.....',
+  '+': '...../..#../..#../#####/..#../..#../.....',
   '-': '..../..../..../####/..../..../....',
   '=': '..../..../####/..../####/..../....',
   '/': '...#/...#/..#./..#./.#../.#../#...',
@@ -191,7 +191,7 @@ export function buildFonts(atlas: AtlasBuilder): void {
   for (const [ch, src] of Object.entries(GLYPHS)) {
     const base = bitmap(src);
     // glyphs with one-pixel gaps between strokes would close up if thickened
-    const keepThin = 'mwMWN#%*@&'.includes(ch);
+    const keepThin = 'mwMWN#%*@&+'.includes(ch);
     const faces: Record<FontName, boolean[][]> = { body: base, bold: keepThin ? base : thicken(base), display: double(base) };
     for (const font of Object.keys(faces) as FontName[]) {
       const b = faces[font];

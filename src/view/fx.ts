@@ -140,6 +140,43 @@ export class Fx {
     this.trauma = Math.min(1, this.trauma + 0.75 * scale);
   }
 
+  /** An ore tile bursts: a pulse of light in the ore's color and a spray of glints. */
+  oreBurst(x: number, y: number, light: readonly [number, number, number], strength: number): void {
+    this.light(x, y, 70, light[0], light[1], light[2], 1.1 + strength, 0.22);
+    for (let i = 0; i < 10 + strength * 10; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(40, 170);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 50, rand(0.25, 0.6), 240, 1, light[0], light[1], light[2], rand(1.6, 3), 2.4, 0.6);
+    }
+  }
+
+  /** One glint from an ore that is still in the rock. */
+  twinkle(x: number, y: number, light: readonly [number, number, number], strength: number): void {
+    this.particles.spawn(x, y, 0, 0, rand(0.25, 0.5), 0, 1, light[0], light[1], light[2], 1.2 + strength * 2.2, 0.1, 0);
+  }
+
+  /** The glowing wake of a gem flying to the cage. */
+  trail(x: number, y: number, light: readonly [number, number, number]): void {
+    this.particles.spawn(x, y, rand(-8, 8), rand(-8, 8), rand(0.18, 0.34), 0, 1, light[0], light[1], light[2], 1.3, 1, 0);
+  }
+
+  /** A gem lands in the cage. */
+  catch(x: number, y: number, light: readonly [number, number, number]): void {
+    this.light(x, y, 30, light[0], light[1], light[2], 0.7, 0.1);
+    for (let i = 0; i < 4; i++) {
+      this.particles.spawn(x, y, rand(-50, 50), rand(-90, -20), rand(0.2, 0.4), 300, 1, light[0], light[1], light[2], 2, 2, 0.4);
+    }
+  }
+
+  /** Coins fountain out when the cage sells. */
+  coins(x: number, y: number, amount: number): void {
+    const n = Math.min(60, 12 + Math.round(Math.log10(1 + amount) * 9));
+    for (let i = 0; i < n; i++) {
+      this.particles.spawn(x + rand(-5, 5), y, rand(-70, 70), rand(-220, -90), rand(0.6, 1.2), 420, Math.random() < 0.4 ? 2 : 1, 1, 0.82, 0.3, rand(1.6, 2.8), 0.6, 0.5);
+    }
+    this.light(x, y - 8, 80, 1, 0.8, 0.35, 1.6, 0.3);
+  }
+
   shake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
   }
