@@ -3,6 +3,73 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Milestone 5 built: decisions made along the way
+
+The owner said "Start with Milestone 5". These choices were not in the
+plan, or changed it, and should not be undone by accident.
+
+- **A slab is tiles that never take damage of their own.** Its cells hold
+  one slab tile id per biome; `World.damage` refuses them and every hit
+  goes into the slab's pool through `Sim.slabHit`, whatever caused it. That
+  keeps the support solver, the baker and saving unchanged: slab tiles are
+  rigid ground like any rock.
+- **Nothing below a whole slab can be dug** (`World.lockedBelow`), so the
+  biome below cannot be reached around it by blasts, machines or falls.
+- **The break opens the plate under the shaft and turns the rest to
+  rubble.** Rubble keeps carrying the rock that stands on it, so breaking a
+  slab never drops the walls of the biome above.
+- **A plate that is not in the ground counts as broken:** saves from before
+  slabs and hand-made test worlds load with those slabs already gone.
+- **The Mirror Plate ignores the lantern.** The lantern follows the pointer,
+  so the pick always strikes where it shines: the rule as written did
+  nothing. Lights that count: the lift lamp, the rig's lamp and Overdrive,
+  mole lamps, blasts, Crystal Pick crit flashes and exposed crystal
+  clusters near the plate. Its rule text says so.
+- **The payout is 0.4 of the pool,** about ten minutes of income at the
+  first slab, as BALANCE.md asked. The first guess, 0.6, was 12-16 minutes.
+- **Plate Cores 3, 3, 4, 4, 5, 5, 6 per slab** (the draft said 2-3), and
+  pick tiers cost 2, 2, 3, 3, 4, 4, 5: every slab buys about one tier, so
+  the first slab ends with a new pick. Pick tiers are x3 pick power each,
+  as the content list says, and keep their passives as the next tier comes.
+- **The three deep slabs are plain basalt plates** (no rule) until their
+  biomes arrive in milestone 6.
+- **Finds are tiles in the rock** with their own art, opened by breaking
+  them; a find that falls always cracks open. Rarity weights 60/28/10/2.
+  Fossils come out whole a quarter of the time by pick, half that by fall,
+  blast or machine. Two sets for now (Sea Floor, Thunder Lizard); the
+  museum and set bonuses stay in milestone 7.
+- **Geode Cracker and Fossil Brush are offered** now that geodes and
+  fossils exist, each with a new extra at 25 (Lucky Crack, Clean Cut).
+- **Five Workshop blueprints are proposed** to replace the ones the shop
+  took in milestone 4 (USER_QUESTIONS M2): Seam Finder, Flare,
+  Auto-Overdrive, Slab Bit, Rubble Chute. They are listed in CONTENT.md and
+  built in milestone 6 with the rest of the Workshop.
+- **The Hardpan is cemented ground with pebbles, not cracked clay:** the
+  cracks of the fight have to read on a slab, so slab materials carry no
+  cracks of their own. The fight's cracks are baked into the plate by
+  level; per-tile crack sprites read as a grid.
+- **The Crystal Caves keep about half of Stone's work light** (0.3 instead
+  of 0.08) and a floor ambient of 0.35: with almost none, a warm lantern on
+  their blue-black rock lit nothing. Their darkness is now a mood, and the
+  Mirror Plate carries the mechanic.
+- **Banners queue.** A depth flag and a new biome arrive in the same tick at
+  every 100 m; the second used to replace the first.
+- **The economy still runs away, now from 150 m.** Measured with slabs: the
+  first fight takes the bots 1.5-2.5 minutes as planned, every later one
+  seconds, and they reach 400 m in 6-8.5 minutes. The cause is the growth
+  curves from milestone 4, fed earlier by the payouts and pick tiers. Asked
+  as P1 in USER_QUESTIONS, with a first pass at the start of milestone 6 as
+  the recommended default.
+
+## 2026-11-30 - Milestone 4's open questions keep their defaults
+
+The owner said "Start with Milestone 5" without answering M1-M5. So: the
+economy's runaway past 250 m is left for milestone 11 and measured again
+with slabs in place (M1); machines stay in the shop and the Workshop gets
+five other blueprints, proposed with this milestone (M2); moles work the
+mine from the top down (M3); dynamite and Overdrive stay on keys 1 and 2
+(M4).
+
 ## 2026-11-30 - Milestone 4 built: decisions made along the way
 
 The owner said "Start with Milestone 4". These choices were not in the

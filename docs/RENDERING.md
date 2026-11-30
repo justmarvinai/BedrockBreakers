@@ -154,7 +154,9 @@ Building blocks:
   is a sprite drawn over the lit scene with alpha and fades in 30 s;
   baking it into the chunk's albedo would cost a re-bake per blast.
 - **Screen:** shake, hit-stop, slow motion, flash, chromatic split, vignette
-  pulse, biome color grade with cross-fade.
+  pulse, biome color grade with cross-fade (built in milestone 5: the
+  grade, daylight and work light blend over the 20 rows around a biome
+  border).
 
 Catalog by event (each is built together with its feature, not later):
 
@@ -187,10 +189,19 @@ Catalog by event (each is built together with its feature, not later):
 | Moles (built) | Walk, climb, dig, fall, plant and daze frames, a helmet lamp each, chips and quiet scratching while digging, a sack when they carry; a charge with a blinking fuse, then a pop with a flash and smoke; stars and a boing when knocked aside |
 | Shop (built) | A note under the cash counter when lines open (chime); NEW marks on the line, its group and the Shop tab; a milestone banner with its extra's name and a fanfare; a charge-ready "ding" over the ability bar |
 | Deep Magnet (built) | A blue crackle from the cage to the rubble it pulls apart, a zap |
-| Slab break | Hit-stop, white-out, cracks racing across the slab, the plate splitting, chromatic pulse, light shafts through the breach, payout fountain |
+| Slab met (built) | Banner with the slab's name in its biome's color, a low horn and a rumble, a shake; the boss bar slides in under the cash |
+| Slab hit (built) | Heavy chips in the plate's own colors, sparks, a short light; falling rock and blasts add dust and a gold number; numbers are summed and shown at most five times a second |
+| Slab cracks (built) | Long jagged cracks across tile borders, baked into the plate: a new family of cracks per fifth of the pool lost, older ones widening, each with a lit far lip; the Mirror Plate cracks pale and faintly glowing. Re-baked in the background when the level changes (also when the Granite Shelf heals) |
+| Slab rule (built) | Armor: dull sparks, a short ring of metal, "Armored". Unlit Mirror Plate: a cold glint, a glassy ping, "Unlit!". Granite regrowing: green motes rising off the plate, a blinking green edge on the bar. Mirror Plate: glints where a light falls on it |
+| Slab break (built) | 150 ms hit-stop, white-out, chromatic pulse, two shock rings, chips and dust along the whole width, cracks racing to both walls as sparks, a big light and, for two seconds, shafts of light through the breach; "HARDPAN BROKEN" with the payout and the cores, a coin fountain, pink core sparks; then its chest |
 | Level-up | Radial burst from the pointer, perk cards flipping in with a shine sweep |
-| Chest / geode | Lid pop, colored rarity beam with bloom, loot arcs |
-| Biome signatures | Topsoil: sun shafts and pollen. Stone: cold light, water glints. Fossil Beds: dust motes, amber glow. Crystal Caves: colored crystal lights with shadows, shimmer. Magma: heat haze, flickering lava light, rising embers. Ruins: torch flicker, runes pulsing in sequence, spores. Core: light pulsing like a heartbeat, ripple distortion |
+| Chest / geode (built) | A column of light in the rarity's color (white, blue, violet, gold) that grows with the rarity, sparkles, a colored light, a shake; a creak and a jingle that grows with the rarity; the rarity's name in its color. A geode throws crystal shards first and its gems arc out |
+| Fossil (built) | Golden dust rising, a warm light that lingers, a soft rising arpeggio; a banner names the piece and the set's progress. A crumbled one: a dull crumble and "The fossil crumbled" |
+| Crystal cluster (built) | Exposed, it is a light in its color, the nearest four with shadows. Broken: shards in its color, a flash, a glassy chime |
+| Plate Cores (built) | Pink sparks spiralling up, a deep shimmer, "+3 Plate Cores" |
+| Workshop (built) | Hammer on anvil and a banner with the pick's passive; the cursor changes to the new pick; hits throw sparks in its colors |
+| Biome change (built) | Banner with the biome's name in its color, its depth and one line about it; a short sting in its own key; the ambience changes (birds near the surface, drips in Stone, a gust of dry wind in the Fossil Beds, crystal chimes in the Caves) |
+| Biome signatures | Topsoil: sun shafts and pollen. Stone: cold light, water glints. Fossil Beds: dust motes, amber glow. Crystal Caves: colored crystal lights with shadows, shimmer. Magma: heat haze, flickering lava light, rising embers. Ruins: torch flicker, runes pulsing in sequence, spores. Core: light pulsing like a heartbeat, ripple distortion. Built in milestone 5: pollen, cold motes and drips from ceilings in Stone, dust motes in the Fossil Beds, crystal lights with shadows and sparkling motes in the Caves |
 | UI | Shine sweep on affordable buttons, glow on rare frames, sliding panels, dissolving transitions |
 
 ### Falling rock without re-baking (milestone 3)

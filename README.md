@@ -9,11 +9,12 @@ Pixel art with GPU lighting and effects, built for desktop (Steam target),
 playable in the browser. TypeScript + Vite + a custom WebGL2 renderer, no
 engine and no runtime dependencies.
 
-**Status:** milestone 4 of 11 is built: the renderer and the look, the core
+**Status:** milestone 5 of 11 is built: the renderer and the look, the core
 loop (ore, gems, the lift, selling, saving), cave-ins (the game's twist),
-and now the full shop with machines: a drill rig, moles that bring blocks
-down by themselves, and dynamite. It is waiting for the owner's play-test.
-See [ROADMAP.md](ROADMAP.md).
+the full shop with machines (a drill rig, moles, dynamite), and now the
+first four biomes with a slab boss at the bottom of each, Plate Cores and
+the Workshop's pick tiers, and finds to collect. It is waiting for the
+owner's play-test. See [ROADMAP.md](ROADMAP.md).
 
 ## Run it
 

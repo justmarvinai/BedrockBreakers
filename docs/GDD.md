@@ -107,6 +107,12 @@ are the core loop:
 Each biome also changes how cave-ins behave: soft soil crumbles easily, shale
 shatters far, magma rock is heavy, ruins have arches that are natural pillars.
 
+As built (milestone 5): Topsoil, Stone, the Fossil Beds (layered sandstone
+that shatters twice as often when it lands) and the Crystal Caves (faceted
+indigo rock) have their own rock, back wall, ores, finds and slab. Magma,
+Ruins and Core still use Stone's rock and ores until milestone 6. Entering
+a biome shows its banner with a line about it and plays its sting.
+
 ### Materials
 
 - **Rock** (every solid tile): rigid, has HP, must be supported.
@@ -124,6 +130,12 @@ solid rock is lit on its faces and dim inside, so the mass you have not
 reached sits in shadow. A lantern follows the pointer and casts shadows. From
 the Crystal Caves on there is no daylight and almost no work light: the
 lantern, the lift lamp, ore, crystals and lava are the light sources.
+
+As built (milestone 5): the work light fades from 270 m to 330 m to about
+half of Stone's, and the floor ambient with it, so the Caves are dark but
+the mine you dug stays readable. Exposed crystal clusters are lights in
+cyan or magenta; the nearest few cast shadows. Daylight, work light and the
+color grade blend over the 20 rows around each biome border.
 
 ## 4. The core loop
 
@@ -196,6 +208,11 @@ lantern, the lift lamp, ore, crystals and lava are the light sources.
 
 Full lists are in CONTENT.md.
 
+As built (milestone 5): Plate Cores come from slabs (3 to 6 each) and from
+epic and legendary caches. The Workshop tab appears with the first one and
+builds pick tiers so far; each is x3 pick power, a new cursor and spark
+colors, and a passive that stays with the tiers above it.
+
 ### Machines and helpers
 
 - **Lift:** cage in the center shaft, headframe on the surface. Speed,
@@ -248,6 +265,14 @@ Full lists are in CONTENT.md.
   triple) ore.
 - **Workshop machines:** ore scanner, auto-mortar, pillar charges, seismic
   hammer, conveyor, coolant pump, lantern rig.
+- **Finds** (milestone 5): caches in Topsoil, geodes in Stone, fossils in
+  the Fossil Beds and crystal clusters in the Crystal Caves are tiles in the
+  rock with their own look. Breaking one opens it with a show in its
+  rarity's color (common, rare, epic, legendary). Fossils come out whole a
+  quarter of the time by pick (more with Fossil Brush; half as often by
+  fall, blast or machine unless Clean Cut), else they crumble to a little
+  cash; a piece already owned sells. The Journal's Collection page shows
+  the sets.
 
 ### Bosses
 
@@ -257,6 +282,19 @@ Crystal slab: only damaged while lit; Magma slab: vents heat; and so on).
 Breaking one is the loudest moment of a biome: hit-stop, flash, the plate
 splitting across its width, a payout fountain, Plate Cores, and the next
 biome's banner.
+
+As built (milestone 5): a slab is the last three rows of its biome. When
+the shaft reaches it, a banner and a horn announce it and the boss bar
+shows its name, HP and rule. Every hit on any of its tiles goes into the
+one pool: falling rock x3, dynamite x2, the pick, machines and splinters x1,
+then the rule (Granite Shelf: regrows after 3 s without a hit; Bone Plate:
+half from everything but falling rock; Mirror Plate: only where a light the
+game knows falls on it, which the lantern is not). Nothing below a whole
+slab can be dug, and it never falls; rock above it rests on it. Its cracks
+spread across the whole plate in five steps. At 0 HP it breaks: open under
+the shaft, rubble elsewhere (which still carries what stands on it), a
+payout of 0.4 of its pool, Plate Cores and a chest of at least rare
+rarity. The three deep slabs have no rule yet.
 
 ### Tectonic Shift (prestige)
 

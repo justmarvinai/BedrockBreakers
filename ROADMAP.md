@@ -5,9 +5,11 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 4 (shop and machines) is built and waiting for
-the owner's play-test. The twist gate after milestone 3 was treated as
-passed when the owner started milestone 4 without redirecting cave-ins.**
+**Current state: milestone 5 (biomes I and slabs) is built and waiting for
+the owner's play-test. The owner moved on from milestone 4 without comments;
+its open questions kept their defaults. The twist gate after milestone 3 was
+treated as passed when the owner started milestone 4 without redirecting
+cave-ins.**
 
 | # | Milestone | You get to judge | Status |
 | - | --- | --- | --- |
@@ -15,8 +17,8 @@ passed when the owner started milestone 4 without redirecting cave-ins.**
 | 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | built; gate passed with the go-ahead for milestone 2 |
 | 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | built |
 | 3 | **Cave-ins** | Is the twist fun? | built; gate treated as passed |
-| 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | **built, awaiting your play-test** |
-| 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | |
+| 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | built |
+| 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | **built, awaiting your play-test** |
 | 6 | Biomes II | Magma, Ancient Ruins, Core | |
 | 7 | Meta | Levels and perks, museum, contracts, achievements, events | |
 | 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | |
@@ -227,7 +229,8 @@ passed (DECISIONS.md, 2026-11-30).
 ## Milestone 4 - Shop and machines
 
 Goal: the mine starts working for you, and the shop becomes deep enough to
-plan in. **Built 2026-11-30; awaiting the owner's play-test.**
+plan in. **Built 2026-11-30.** The owner went on to milestone 5 without
+comments; the open questions kept their defaults (DECISIONS.md).
 
 - [x] Dock with tabs (Shop, Crew, Journal, gear); full shop UI: nine group
       icons (dark until something opens, a mark for new lines, a dot when
@@ -278,13 +281,65 @@ hardware.
 
 ## Milestone 5 - Biomes I and slabs
 
-- [ ] Slab system: pooled HP, boss bar, per-slab rule, break sequence, payout
-- [ ] Plate Cores and the Workshop tab; pick tiers with new cursors and effects
-- [ ] Topsoil caches and Stone geodes; chest and geode rarities
-- [ ] Fossil Beds: art, shale behavior, fossils as collectibles
-- [ ] Crystal Caves: art, no daylight, colored crystal lights with shadows,
-      shimmer, lantern line, Mirror Plate
-- [ ] Biome banner, color grade and ambience per biome
+Goal: every 100 m ends in a boss, and the first four biomes each have their
+own ground, finds and light. **Built 2026-11-30; awaiting the owner's
+play-test.**
+
+- [x] Slab system: the last three rows of each biome are one wall-to-wall
+      plate with a shared HP pool (150 rock tiles' worth), a boss bar with
+      a white chip of what it just lost, and its rule in the bar. Falling
+      rock hits it x3, dynamite x2; nothing below it can be dug until it
+      breaks. Its cracks grow across the plate in five steps. The break:
+      white-out, shock rings, chips along the whole width, light shafts
+      through the breach, "HARDPAN BROKEN", cash, Plate Cores and a rare or
+      better chest. Under the shaft the plate opens; the rest turns to
+      rubble
+- [x] Four slab rules: Hardpan (none: learn the bar and the roof drop),
+      Granite Shelf (grows back after 3 s without a hit), Bone Plate (half
+      damage from everything but falling rock), Mirror Plate (only cracks
+      where a light falls on it; the lantern does not count). The three
+      deep slabs are plain basalt plates until milestone 6
+- [x] Plate Cores and the Workshop tab (it appears with the first core);
+      seven pick tiers, Copper to Core, x3 pick power each, their own
+      cursor, spark colors and passive (ore twice as fast, hits carrying
+      into the next tile, double damage to slabs, crit flashes that light
+      the rock, harder crits, a blast every 20th hit, falls twice as hard)
+- [x] Topsoil caches and Stone geodes with four rarities (common, rare,
+      epic, legendary): a beam of the rarity's color, sparkles, a jingle;
+      caches pay cash (and from epic on Plate Cores), geodes burst into
+      rare-ore gems. Geode Cracker (and its Lucky Crack at 25) is offered
+- [x] Fossil Beds: layered sandstone of uneven strata, amber and gold;
+      brittle rock (falls shatter it twice as often); fossils, a quarter of
+      which come out whole by pick (more with Fossil Brush, half as many by
+      fall, blast or machine), two sets
+      (Sea Floor, Thunder Lizard), a Collection page in the Journal,
+      duplicates sell. Fossil Brush (and Clean Cut at 25) is offered
+- [x] Crystal Caves: faceted indigo rock, amethyst and sapphire, crystal
+      clusters in cyan and magenta that light the cave (the nearest cast
+      shadows) and shatter into gems; dark: almost no work light; the
+      Mirror Plate glints where it is lit
+- [x] A banner and a sting for each new biome, the color grade and light
+      blending over the 20 rows around a border, ambience per biome
+      (birds, drips, dry wind, crystal chimes)
+- [x] Saves keep slabs, cores, blueprints, the collection and the biomes
+      seen; older saves load (a plate that was never generated counts as
+      broken)
+- [x] Smoke test: the shaft is cut down onto the Hardpan, real clicks go
+      into its pool and break it, the Workshop opens and the Copper Pick
+      is built; the effects lab has a slabs and finds section
+
+Changed from the plan: the Mirror Plate ignores the lantern (otherwise the
+pick always hit where it shone and the rule did nothing); the slab payout is
+0.4 of the pool, about ten minutes of income at the first slab. See
+DECISIONS.md.
+
+Measured: the first slab takes a bot 1.5-2.5 minutes; from the Granite
+Shelf on, bots break slabs in seconds, because the economy still runs away
+(now from about 150 m instead of 250 m). Left for the balance milestone,
+with a question to the owner (USER_QUESTIONS, P1).
+
+Not judged here: every new sound (slab hits, the break, chests, the biome
+stings, the ambience) and motion in real time.
 
 ## Milestone 6 - Biomes II
 

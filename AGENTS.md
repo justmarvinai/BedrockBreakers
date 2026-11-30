@@ -30,10 +30,11 @@ environment checks outside the repository are fine; changes to `src/`,
 
 ## State of the code
 
-Milestones 1 (the look), 2 (the core loop), 3 (cave-ins) and 4 (shop and
-machines) are built. Milestone 4 is waiting for the owner's play-test; the
-twist gate after milestone 3 was treated as passed (see DECISIONS.md).
-Nothing of milestone 5 may be built before the owner says so.
+Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
+machines) and 5 (biomes I and slabs) are built. Milestone 5 is waiting for
+the owner's play-test; the twist gate after milestone 3 was treated as
+passed (see DECISIONS.md). Nothing of milestone 6 may be built before the
+owner says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -47,8 +48,12 @@ Nothing of milestone 5 may be built before the owner says so.
   groups (39 offered) with milestone extras and bulk buying; crits,
   splinters, luck; the drill rig and Overdrive (`game/drill.ts`), moles
   that cut galleries and set cave-ins off (`game/moles.ts`), dynamite
-  (`game/dynamite.ts`); the dock tabs Shop, Crew, Journal and the gear; an
-  ability bar (keys 1 and 2).
+  (`game/dynamite.ts`); the dock tabs Shop, Workshop, Crew, Journal and
+  the gear; an ability bar (keys 1 and 2); slabs with four rules
+  (`game/slabs.ts`), Plate Cores and seven pick tiers (`game/workshop.ts`),
+  finds in four rarities (`game/finds.ts`, art in `art/finds.ts`): caches,
+  geodes, fossils, crystal clusters; the Fossil Beds and the Crystal Caves
+  with their own rock, ores and light; biome banners and ambience.
 - Cave-ins in one paragraph: rock is held up only by rock that connects it
   to the ground below the deepest dug row, or by rubble directly under it.
   Unsupported rock trembles 0.5 s, then leaves the grid and falls as bodies
@@ -62,7 +67,17 @@ Nothing of milestone 5 may be built before the owner says so.
   them. Upgrades become numbers in `Sim.recompute()`, and milestone extras
   become ids in `sim.extras` (ask `extras.has(...)`, never a level).
   `view/machines.ts` draws them.
-- Not yet: slabs, the Workshop, more biomes, levels, bosses, prestige.
+- Slabs in one paragraph: the last three rows of a biome are slab tiles
+  that never take damage of their own. Every hit on one (pick, fall,
+  blast, machine) goes through `Sim.slabHit` into the slab's pool
+  (`Slabs.hit`), changed by the cause and the slab's rule. Slabs are rigid
+  ground for the support solver, and `world.lockedBelow` refuses damage
+  below the first whole slab. At 0 HP `Sim.breakSlab` opens the plate
+  under the shaft, turns the rest to rubble, pays and drops a chest. The
+  Mirror Plate asks `Sim.litAt`, which knows the game's own lights (radii
+  in `balance.ts`); the view draws the same lights.
+- Not yet: Magma, Ruins and Core (their slabs are plain plates), the other
+  Workshop blueprints, levels, the museum, prestige.
 - Developer keys exist only with `?debug`. `?seed=N` and `?fresh` runs are
   not saved; the smoke test relies on that.
 - Open boxes are listed in `ROADMAP.md`.
@@ -280,3 +295,24 @@ for performance numbers.
 - The bottom center of the play area is shared by the ability bar, the hint
   line, the tutorial plate and the arrow to a cage below the view; they make
   room for each other (`ui.barRoom`, `cageBelow` in the HUD).
+- The top center is shared too: cash, the boss bar, the shop note, banners,
+  the shout and the arrow to a cage above the view. While the boss bar is
+  up, the others move down (`ui.bossShown`, `BOSS_ROOM`). Banners queue: two
+  in one tick (a depth flag and a new biome) used to hide each other.
+- Anything that damages tiles must send slab tiles to `Sim.slabHit`
+  (`World.damage` refuses them). A new damage source that calls
+  `World.damage` directly does nothing to slabs, silently.
+- Do not draw per-tile crack sprites on a slab: identical marks in every
+  tile read as a grid. Its cracks are baked into the plate by level
+  (`BakeSource.slabCrack`) and the session re-bakes its three rows when the
+  level changes.
+- Darkness comes from low work light and ambient, not from near-black
+  albedo: a warm lantern on a blue-black wall shows nothing. Keep biome
+  rock and walls bright enough to answer a light.
+- A slab material must not have cracks or cell outlines of its own, or the
+  fight's cracks get lost in it (the first Hardpan was cracked clay).
+- Layout that depends on wrapped text has to wrap while building
+  (`wrapText`), not in the draw closure, or what comes below cannot make
+  room (the Workshop's intro ran into its header).
+- A rule tied to light must not count the lantern at the pointer: the pick
+  always strikes where it shines, so the rule would never bite.

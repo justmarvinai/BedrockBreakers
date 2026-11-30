@@ -50,6 +50,7 @@ src/
     sprites.ts            sky, hills, clouds, headframe, cages, pick frames, cracks,
                           drill rig and bits, mole frames, dynamite, scorch
     ore.ts                how each ore looks: clusters in rock, loose gems
+    finds.ts              caches, geodes, fossils and crystal clusters in the rock
     font.ts               the hand-drawn face and its derived faces
     uikit.ts              frames and icons
   game/                   rules and state (no DOM, no GPU, no audio)
@@ -62,6 +63,9 @@ src/
     drill.ts              the drill rig: follows the shaft bottom, grinds the row below, Overdrive
     moles.ts              the crew: pathing, galleries, keystone charges, carrying, sniffing ore
     dynamite.ts           charges, sticks (falling, planted, fuse), blasts, burning ground
+    slabs.ts              the boss plates: pools, rules, regrowth, the break, the lock below
+    finds.ts              rarities, cache and geode contents, fossil sets and pieces
+    workshop.ts           blueprints paid in Plate Cores: the seven pick tiers
     gems.ts               loose ore: a pool of bouncing, settling, flying bodies
     lift.ts               the cage: docked, rising, unloading, descending
     shop.ts               45 upgrade lines in 9 groups: ids, costs, unlocks, stats,
@@ -83,9 +87,10 @@ src/
   ui/
     layout.ts             rail / shaft / dock for any view size
     canvas.ts             sprites, nine-slices, rectangles, text
-    interface.ts          rail, HUD, ability bar, dock (shop groups, crew, journal,
+    interface.ts          rail, HUD, boss bar, ability bar, dock (shop groups,
+                          workshop, crew, journal with records and collection,
                           display), toasts, tooltips (immediate mode)
-    floaters.ts           "+$" numbers, the milestone banner, the magnitude call-out
+    floaters.ts           "+$" numbers, banners (queued), the magnitude call-out
     strings.ts            the string table: every word the player reads
     tutorial.ts           the first cave-in in four prompts
   debug/
@@ -93,14 +98,15 @@ src/
     fxlab.ts              the /fx page
 scripts/                  shot.cjs, smoke.cjs
 tests/                    world, art, sim (rules, shop, save), cavein (support, collapse, seams),
-                          machines (shop, crits, drill, moles, dynamite, extras, save), strings
+                          machines (shop, crits, drill, moles, dynamite, extras, save),
+                          slabs (pools, rules, the break, finds, workshop, save), strings
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
 
 | Milestone | New modules |
 | --- | --- |
-| 5-6 | `game/slabs.ts`, `game/workshop.ts`, `game/heat.ts`, `game/lightSources.ts`, `art/materials/*` per biome |
+| 6 | `game/heat.ts`, `art/materials/*` per biome if `materials.ts` grows too long |
 | 7 | `game/perks.ts`, `game/museum.ts`, `game/achievements.ts`, `game/contracts.ts`, `game/events.ts` |
 | 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` |
 | 10 | `ui/menus/*`, `platform/host.ts` |
@@ -218,6 +224,35 @@ never touch the world's tiles directly.
   the effects pass. Tiles broken by machines are redrawn at once up to six
   per tick (`IMMEDIATE_REDRAWS` in the session); the rest, and everything a
   blast breaks, goes through the deferred bottom-up re-bake like a cave-in.
+
+## Slabs, finds and the Workshop (milestone 5)
+
+- **Slabs are not tiles that break.** Their cells hold slab tiles (one id
+  per biome) that `World.damage` refuses; `Sim.slabHit` turns any hit on
+  one into damage to the pool in `Slabs` (x3 for impact, x2 for blasts,
+  then the rule). Every damage source routes there: the pick in `swing`,
+  machines and splinters in `hitTile`, falling rock in `collapse.strike`
+  (through the `slabStrike` host call), blasts in `blastAt`.
+- **The lock:** `World.lockedBelow` is the last row of the first whole
+  slab; nothing below it takes damage, and the support solver treats slab
+  tiles as rigid ground. `Slabs.sync()` moves the lock after a break.
+- **Light as a rule:** `Sim.litAt(x, y)` answers for the Mirror Plate from
+  the lights the game knows (lift lamp, rig lamp and Overdrive, mole lamps,
+  flashes of blasts and crit flashes, exposed crystal clusters near the
+  slab). Their radii live in `balance.ts` and the view uses the same
+  numbers; the lantern at the pointer is deliberately not one of them.
+- **Finds** are tiles too (`FIND[tile]`): worldgen places them, the baker
+  draws them from `art/finds.ts`, and `Sim.broke` opens them
+  (`openFind`). A find that falls always cracks open.
+- **The Workshop is input:** `SimInput.blueprint` asks to build one; the
+  simulation checks the cores and the order and emits `blueprint` or
+  `denied`. Pick tiers become numbers in `Sim.recompute()`; their passives
+  are checked with `blueprints.has(...)` where they act.
+- **Drawing a slab fight:** the boss bar reads `sim.slabs`; the plate's
+  cracks are baked by level (`BakeSource.slabCrack`), and the session marks
+  the three rows stale when the level changes, so they re-bake two per
+  frame like rows after a cave-in. A Granite Shelf that grows back heals
+  the same way.
 
 ## Display and resolution
 

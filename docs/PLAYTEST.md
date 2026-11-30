@@ -16,7 +16,91 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 4 - Shop and machines (built, waiting for your play-test)
+## Milestone 5 - Biomes I and slabs (built, waiting for your play-test)
+
+Judge two things above all: *does a slab feel like a boss worth planning
+for (above all, worth dropping a roof on),* and *do the Fossil Beds and the
+Crystal Caves feel like new places?*
+
+### Try this first (about fifteen minutes)
+
+1. Open `/?fresh` and dig as before. Below 12 m, Topsoil hides **caches**:
+   small wooden chests in the ground. Break one: a beam in its rarity's
+   color (white, blue, violet, gold), cash, and from epic on a Plate Core.
+2. **97 m: the Hardpan.** When your shaft reaches it: a banner, a horn, and
+   a boss bar at the top with its HP and its rule. Every hit goes into one
+   pool, and cracks spread across the whole plate. Better than the pick:
+   dig a room out above it and drop the roof on it (falling rock hits three
+   times as hard), or throw dynamite at it (twice).
+3. **The break:** white-out, the plate splits, "HARDPAN BROKEN", cash,
+   three Plate Cores and a chest. A **Workshop** tab appears (the anvil).
+   Build the Copper Pick: the cursor and its sparks turn copper, and pick
+   power triples.
+4. **Stone (100 m):** a banner and a sting. Geodes are gray stone balls
+   that burst into gems. **197 m: the Granite Shelf** grows back when you
+   leave it alone for 3 s (green motes, a blinking green edge in the bar).
+5. **Fossil Beds (200 m):** layered sandstone that shatters easily when it
+   falls. Fossils (spirals and bones in the rock) come out whole a quarter
+   of the time by pick; a banner names the piece and the Journal's
+   Collection page shows the sets. **297 m: the Bone Plate** is armored:
+   only falling rock hits it in full.
+6. **Crystal Caves (300 m):** dark; crystal clusters light the rock in
+   cyan and magenta. **397 m: the Mirror Plate** only cracks where a light
+   other than your lantern falls on it: the lift lamp, crystals near it,
+   the drill's and the moles' lamps, dynamite flashes, the Crystal Pick's
+   crit flashes. It glints where it can be hurt; elsewhere it says
+   "Unlit!".
+
+Faster: `/?debug`, then `=` doubles your cash, `]` doubles pick damage and
+`C` gives you a Plate Core.
+
+### Things to try
+
+| Try | What should happen |
+| --- | --- |
+| Drop a roof on a slab | Big gold numbers, the bar drops in chunks, heavier chips and dust |
+| Leave the Granite Shelf alone | It grows back: green motes off the plate, a blinking green edge on the bar |
+| The pick on the Bone Plate | "Armored", dull sparks, half the number |
+| The pick on the Mirror Plate, away from any light | "Unlit!", a cold glint, no damage |
+| Hover the Workshop's rows | What each pick adds; each needs the one before |
+| Journal, then Collection | Counts of finds; each fossil set with the missing pieces as silhouettes |
+| `/fx` | A slabs, finds and biomes section: every effect and sound of this milestone |
+
+### What to judge
+
+- **Slab fights:** too long, too short? Do you feel the pull to drop a
+  roof on one? Is each rule clear from the bar alone?
+- **The break:** loud enough for the end of a biome?
+- **The Workshop:** is x3 pick power per tier exciting, or too much?
+- **Finds:** do you spot caches, geodes and fossils before you hit them?
+  Are the rarities readable by color?
+- **Crystal Caves:** dark enough to feel different, light enough to play?
+  Is the Mirror Plate fair once you know its rule?
+- **Biome changes:** do the banner, the sting and the change of light make
+  each 100 m feel like a new place?
+
+### Known gaps (not bugs)
+
+- From about 150 m on, the economy still runs away (bots reach 700 m in 6-8
+  minutes) and later slabs break in seconds. Measured; see USER_QUESTIONS
+  P1.
+- The three deep slabs (Magma, Ruins, Core) are plain basalt plates; their
+  rules and looks come with their biomes in milestone 6.
+- No museum, set bonuses or other collections yet (milestone 7).
+- The Workshop has only the picks; the other blueprints come in milestone
+  6 (five new ones are proposed in CONTENT.md).
+- I could not hear any of the new sounds.
+
+### Feedback that helps most
+
+- How long your first slab took, and what you used on it.
+- Anything you could not read: the boss bar, a rule, the Workshop.
+- F3: frame time in the Crystal Caves with many crystals in view (each one
+  is a light).
+
+---
+
+## Milestone 4 - Shop and machines (built; you moved on to milestone 5)
 
 Judge two things above all: *do the machines make the mine feel alive and
 working for you,* and *is the shop clear and worth planning in?*

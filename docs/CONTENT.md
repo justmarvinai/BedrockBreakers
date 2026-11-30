@@ -11,8 +11,9 @@ How each of these looks and sounds when it happens is the effect catalog in
 [RENDERING.md](RENDERING.md), section 6. Every entry below ships together
 with its effect.
 
-Totals planned: 45 shop lines (built), 24 blueprints (five of them became
-shop content in milestone 4 and need replacements), 36 perks, 45 tree nodes,
+Totals planned: 45 shop lines (built), 24 blueprints (seven pick tiers
+built in milestone 5; five became shop content in milestone 4 and have
+proposed replacements below), 36 perks, 45 tree nodes,
 12 Shift cards, 9 museum sets (40 pieces), 60 achievements, 7 bosses,
 5 random events.
 
@@ -20,8 +21,9 @@ shop content in milestone 4 and need replacements), 36 perks, 45 tree nodes,
 
 Every line that is offered has one milestone level that adds a visible
 extra, so long lines keep paying out surprises. **All 45 lines are built
-(milestone 4); 39 are offered.** The other six wait for the system they act
-on and are not shown. The shop sorts them into nine groups; a group's icon
+(milestone 4); 41 are offered** (Geode Cracker and Fossil Brush since
+milestone 5). The other four wait for the system they act on and are not
+shown. The shop sorts them into nine groups; a group's icon
 stays dark until one of its lines opens.
 
 | Group | Line (`id`) | Each level | Base cost | Levels | Opens | Milestone extra |
@@ -59,8 +61,8 @@ stays dark until one of its lines opens.
 | | Stress Sense (`stressSense`) | radius in which keystones show | 50 | 12 | first cave-in | 10: **Fall Numbers** (`fallNumbers`): keystones show how many tiles they hold |
 | Geology | Topsoil, Stone, Fossil, Crystal, Magma, Ruins, Core Ore (`valueTopsoil` ... `valueCore`) | value of that biome's ore | 50, 600, 7K, 80K, 900K, 10M, 120M | - | first sale, then the biome's depth | 25: **Rich Veins** (`richVeins`): veins grow larger in untouched ground of that biome |
 | Biome kit | Lantern Oil (`lanternOil`) | lantern radius | 2000 | 30 | 200 m | 25: **Bright Lantern** (`brightLantern`): a second, wide light |
-| | Geode Cracker (`geodeCracker`) | gems per geode | 1500 | - | waits for geodes | |
-| | Fossil Brush (`fossilBrush`) | collectible find chance | 9000 | 30 | waits for fossils | |
+| | Geode Cracker (`geodeCracker`) | gems per geode | 1500 | - | 100 m | 25: **Lucky Crack** (`luckyCrack`): a geode rolls its rarity twice and keeps the better |
+| | Fossil Brush (`fossilBrush`) | collectible find chance | 9000 | 30 | 200 m | 25: **Clean Cut** (`cleanCut`): fossils come out whole by fall, blast and machine as often as by pick |
 | | Heat Shield (`heatShield`) | heat per hit | 1M | 30 | waits for heat | |
 | Ledger | Field Notes (`fieldNotes`) | XP gained | 500 | - | waits for levels | |
 | | Night Shift (`nightShift`) | offline efficiency | 2000 | 25 | waits for offline | |
@@ -88,7 +90,14 @@ soil and a rock variety, each with or without the ore of its biome.
 
 | Group | Blueprint | Effect |
 | --- | --- | --- |
-| Picks | Copper, Iron, Bone, Crystal, Obsidian, Rune, Core Pick | Each: x3 pick power, a new cursor sprite, its own hit effect and light color, and one passive (Iron: hits reach one tile behind the exposed one; Crystal: crits throw a flash of light; Rune: every 20th hit is a small blast) |
+| Picks (built) | Copper (`copperPick`, 2 cores) | x3 pick power; ore takes double damage |
+| | Iron (`ironPick`, 2) | x3; half of every hit carries into the tile behind |
+| | Bone (`bonePick`, 3) | x3; double damage to slabs |
+| | Crystal (`crystalPick`, 3) | x3; a crit flashes and lights the rock for 3 s (it counts for the Mirror Plate) |
+| | Obsidian (`obsidianPick`, 4) | x3; crits x1.5 |
+| | Rune (`runePick`, 4) | x3; every 20th hit is a small blast |
+| | Core (`corePick`, 5) | x3; Collapse Power x2 |
+| | | Each tier needs the one before, has its own cursor and spark colors, and keeps the passives of the tiers below |
 | Machines | ~~Drill Rig~~ | Replaced: the first level of Drill Power installs the rig (milestone 4) |
 | | ~~Mole Burrow~~ | Replaced: the first level of Headcount (milestone 4) |
 | | ~~Powder Shed~~ | Replaced: the first level of Powder (milestone 4) |
@@ -102,6 +111,11 @@ soil and a rock variety, each with or without the ore of its biome.
 | | Seismic Hammer | A shockwave that damages everything on screen and drops all unstable rock |
 | | Auto-Mortar | Dynamite fires by itself at keystones |
 | Comfort | ~~Bulk Buy~~ | Replaced: part of the shop (milestone 4) |
+| Proposed (milestone 6) | Seam Finder | Soft seams show faintly through unexplored rock |
+| | Flare | An ability: a flare that burns where it lands for 20 s (it lights the Mirror Plate) |
+| | Auto-Overdrive | Overdrive starts by itself whenever it is ready |
+| | Slab Bit | The drill rig hits slabs three times as hard |
+| | Rubble Chute | Rubble in the lift columns pours its ore into the cage |
 | | Auto-Buyer | Buys the cheapest affordable shop level (toggle per category) |
 | | Sweeper Moles | Moles clear rubble first |
 | | Fourth Contract | One more contract slot |
@@ -166,13 +180,19 @@ Each piece has a sprite, a name and one line of flavor text. Duplicates sell.
 
 | Biome | Slab | Its rule |
 | --- | --- | --- |
-| Topsoil | Hardpan | None. Teaches the boss bar and the roof-drop |
-| Stone | Granite Shelf | Regains a little HP unless hit every few seconds |
-| Fossil Beds | Bone Plate | Armored: half damage from everything except impact |
-| Crystal Caves | Mirror Plate | Only takes damage where it is lit |
+| Topsoil | Hardpan (`hardpan`, built) | None. Teaches the boss bar and the roof-drop |
+| Stone | Granite Shelf (`granite`, built) | Regains a little HP unless hit every few seconds |
+| Fossil Beds | Bone Plate (`bone`, built) | Armored: half damage from everything except impact |
+| Crystal Caves | Mirror Plate (`mirror`, built) | Only takes damage where it is lit; the lantern at the pointer does not count |
 | Magma | Basalt Cap | Vents heat when hit; lava seeps up through cracks |
 | Ruins | Sealed Floor | Four rune locks must break before it takes damage |
 | Core | The Bedrock | All of the above in phases; under it, the Heart |
+
+As built (milestone 5): every slab is three rows of plate with one pool, a
+boss bar and the break described in RENDERING.md; Basalt Cap (`basalt`),
+Sealed Floor (`sealed`) and The Bedrock (`bedrock`) are plain basalt plates
+until their biomes come in milestone 6. Each drops Plate Cores (3, 3, 4, 4,
+5, 5, 6) and a chest.
 
 ## 7. Finds and events
 
@@ -180,6 +200,14 @@ Each piece has a sprite, a name and one line of flavor text. Duplicates sell.
   pops, a colored beam of light with glow, loot arcs out.
 - **Caches** (Topsoil), **geodes** (Stone), **fossils**, **crystal
   clusters** (light sources), **lava pockets**, **rune stones**.
+- As built (milestone 5): caches (`find.cache`) pay cash and, from epic on,
+  Plate Cores; geodes burst into gems of the biome's rare ore; crystal
+  clusters light the Crystal Caves in cyan or magenta and shatter into six
+  gems; fossils fill two sets so far: **Sea Floor** (Ammonite, Trilobite,
+  Sea Lily, Shark Tooth) and **Thunder Lizard** (Lizard Skull, Hooked
+  Claw, Vertebra, Rib, Thigh Bone, Stone Egg). The Journal's Collection
+  page shows them; the museum and set bonuses come in milestone 7.
+  Rarities: common, rare, epic, legendary, in white, blue, violet and gold.
 - **Depth flags** every 25 m with a small reward and a checkpoint sound.
 - Random events, announced by a banner:
   - **Golden Vein:** a glowing vein appears; mined within 20 s it pays x10.

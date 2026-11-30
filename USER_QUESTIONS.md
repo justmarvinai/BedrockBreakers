@@ -1,7 +1,7 @@
-# Questions for you (v6)
+# Questions for you (v7)
 
-**Status: milestone 4 (shop and machines) is built and waiting for your
-play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 5
+**Status: milestone 5 (biomes I and slabs) is built and waiting for your
+play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 6
 is started.
 
 Working agreement:
@@ -61,9 +61,83 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 4)
+## Waiting for you now (after milestone 5)
 
 Nothing here blocks. Unanswered questions keep their defaults.
+
+### P1. Slabs do not stop the runaway economy
+
+Measured with bots that play without pause: the first slab (Hardpan) takes
+them 1.5-2.5 minutes, as planned. Every later slab breaks in 0-13 seconds,
+and they reach 400 m in 6-8.5 minutes (milestone 4 without slabs: 13-17).
+Slabs bring the runaway forward from 250 m to about 150 m, because their
+payout and the pick tiers feed it. Lowering the payout (done: 0.4 of the
+pool, about ten minutes of income) or the pick tiers (x2 instead of x3:
+almost no change) does not fix it; the growth curves do (ore value x12 per
+biome against HP x10, Reach, the stacking lines). Bosses, heat and rune
+locks in milestone 6 will not be felt either while this lasts.
+
+- **Default:** a first pass on the growth curves at the start of milestone
+  6, aimed at slab fights of 60-120 s for the bots and a first run near its
+  2-hour target. Milestone 11 keeps the full tuning.
+- Alternative: leave everything for milestone 11 as planned.
+
+You will probably not get past the second slab in a first session; if you
+do, the game speeds up sharply after it.
+
+### P2. Pick tiers: x3 pick power each
+
+As the content list says: Copper to Core, x3 each, 2 to 5 Plate Cores, each
+with a passive. Every slab buys about one tier.
+
+- **Default (built):** keep x3.
+- Alternative: x2, or pricier tiers (one every two slabs).
+
+### P3. The Mirror Plate ignores your lantern
+
+The lantern follows the pointer, so with it counting, the pick always hit
+where it was lit and the rule did nothing. Now only other lights count: the
+lift lamp, the rig and mole lamps, blasts, crit flashes of the Crystal Pick
+and crystal clusters you leave standing near the plate. It glints where it
+can be hurt; elsewhere it says "Unlit!".
+
+- **Default (built):** as described.
+- Alternative: the lantern counts, but only as far as Lantern Oil makes it
+  bright (a weaker rule).
+
+### P4. Five new Workshop blueprints
+
+They replace the five the shop took in milestone 4 (M2 below): **Seam
+Finder** (seams show through unexplored rock), **Flare** (an ability: a
+light that burns where it lands for 20 s), **Auto-Overdrive**, **Slab Bit**
+(the rig hits slabs x3) and **Rubble Chute** (rubble in the lift columns
+pours its ore into the cage).
+
+- **Default:** build them in milestone 6 with the other blueprints.
+- Alternative: name the ones you would rather have.
+
+### P5. Still open from earlier milestones
+
+- **Sound:** I cannot hear anything here. New in milestone 5: slab hits,
+  the horn when a slab is met, the break, armor and unlit deflections,
+  chests and geodes by rarity, crystals, fossils, Plate Cores, the anvil,
+  four biome stings and the ambience per biome.
+- **Performance:** F3, your graphics card, frame time in the Crystal Caves
+  with many crystals in view (each is a light) and during a slab break.
+
+### Settled by your go-ahead for milestone 5
+
+| Was | Outcome |
+| --- | --- |
+| M1. Economy past 250 m | Default kept: left for milestone 11 and measured again with slabs (P1). |
+| M2. Machines from the shop | Default kept: they stay in the shop; five new blueprints proposed (P4). |
+| M3. Where the moles work | Default kept: top-down. |
+| M4. Ability keys | Default kept: 1 and 2. |
+| M5. Sound and performance | Still open (P5). |
+
+---
+
+## Earlier questions, kept for reference
 
 ### M1. The economy runs away past about 250 m (measured, not new)
 

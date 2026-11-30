@@ -186,12 +186,68 @@ were raised.
 
 Not measured: a human hand, and whether the machines are fun to watch.
 
-## Slabs (draft)
+## Slabs (built in milestone 5)
 
-Pool HP = 150 x a normal tile at that depth. Impact x3, dynamite x2. Payout:
-about 10 minutes of current income, plus 2-3 Plate Cores, plus a guaranteed
-chest. A slab fight should last 60-120 s for a player at the expected power,
-and about a third of that with a well-prepared roof drop.
+Target: a slab fight lasts 60-120 s for a player at the expected power, and
+about a third of that with a well-prepared roof drop.
+
+| Thing | Value |
+| --- | --- |
+| Pool | 150 x a rock tile's HP at the slab's top row: 10.5K at 97 m, 105K at 197 m, 1.05M at 297 m, 10.4M at 397 m (x10 per biome, like the rock) |
+| Damage | falling rock x3, dynamite x2, anything else x1; then the slab's rule |
+| Granite Shelf | after 3 s without a hit it regrows 1.5 % of its pool per second |
+| Bone Plate | everything but falling rock does half |
+| Mirror Plate | a hit counts only within 0.55 of the radius of a light the game knows: lift lamp 96 px, rig lamp 54 (80 in Overdrive), mole lamps 30, crystal clusters 84, a blast 2.5x its radius for 1 s, a Crystal Pick crit flash 72 px for 3 s. The lantern does not count |
+| Payout | 0.4 of the pool in cash (about ten minutes of income at the first slab); Plate Cores 3, 3, 4, 4, 5, 5, 6; a chest of at least rare rarity |
+| Cracks | one level per fifth of the pool lost |
+
+**Pick tiers** (Workshop): x3 pick power each; 2, 2, 3, 3, 4, 4 and 5 Plate
+Cores; each needs the one before. Passives, which stay: Copper, ore takes
+double damage; Iron, half the damage carries into the tile behind; Bone,
+double damage to slabs; Crystal, a crit lights 72 px for 3 s; Obsidian,
+crits x1.5; Rune, every 20th hit is a blast (radius 1.6 tiles, 3x pick
+power); Core, Collapse Power x2.
+
+### Measured (milestone 5)
+
+The bots of milestone 4, now also building the next pick as soon as the
+cores allow. Seeds 7 and 99, a caver without machines and one with them.
+
+| | Without machines | With machines |
+| --- | --- | --- |
+| First slab met | 3.6-3.8 min | 3.5 min |
+| First slab fight | 93-146 s | 96-143 s |
+| Its payout | 8-10 minutes of income | 9-11 minutes of income |
+| Granite Shelf fight | 3-13 s | 3-4 s |
+| Bone and Mirror Plate fights | 0-1 s | 0-1 s |
+| 250 m | 5.9-8.3 min | 5.9-6.8 min |
+| 400 m | 6.1-8.5 min | 6.0-7.0 min |
+
+Without slabs (milestone 4) the same bots reached 250 m in 12.8-14.8 minutes
+and 400 m in 13.4-16.6. So slabs do not gate the runaway economy; they bring
+it forward to about 150 m: the payout and the pick tiers fund it. The pick
+does most of the damage to a slab (80-100 % in most fights, since a swing
+with Reach hits several plate tiles at once); falling rock did 70-95 % in a
+few. With pick tiers at x2 instead of x3 the bots still reached 250 m in
+6.5-9.2 minutes, and without any pick tier (and with the first payout) in
+9.4-11.2: the tiers are not the root. A payout of 0.6 of the pool (the first guess) was 12-16 minutes
+of income at the first slab.
+
+The first fight is on target; every later one is far below it. Fixing that
+means fixing the growth curves (milestone 11, or earlier: USER_QUESTIONS
+P1). Not measured: a human hand.
+
+## Finds (built in milestone 5)
+
+| Thing | Value |
+| --- | --- |
+| Rarity weights | common 60, rare 28, epic 10, legendary 2 |
+| Caches (Topsoil, from 12 m) | 1 in 380 soil cells (about 5); 8, 25, 80 or 250 tiles' worth of the biome's common ore in cash; 0, 0, 1 or 2 Plate Cores |
+| Geodes (Stone) | 1 in 330 rock cells (about 7); 6, 10, 18 or 32 gems of the rare ore (each a quarter of a rare tile), plus the Geode Cracker's level |
+| Fossils (Fossil Beds) | 1 in 200 cells (about 11); whole with 25 % x Fossil Brush (`1 + 0.1 L`) by pick or with Clean Cut, half that otherwise; crumbled, 3 tiles' worth; a piece already owned, 12 tiles' worth |
+| Crystal clusters (Crystal Caves) | a chance of 45 % per block of 4 x 5 cells (about 50); 6 gems of the common ore; a light of 84 px while exposed |
+| Slab chest | at least rare |
+| Falling | a find that falls always cracks open; Fossil Beds rock shatters on landing twice as often |
 
 ## Prestige (draft)
 

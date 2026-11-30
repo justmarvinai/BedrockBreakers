@@ -5,8 +5,56 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 5 (biomes I and slabs), after the owner's
-play-test of milestone 4.
+Nothing yet. Next: milestone 6 (biomes II), after the owner's play-test of
+milestone 5.
+
+## [0.6.0] - 2026-11-30 - Milestone 5: Biomes I and slabs
+
+Every 100 m ends in a boss.
+
+### Added
+
+- **Slabs.** The last three rows of every biome are one plate with a shared
+  HP pool and a boss bar. Rock dropped on it hits three times as hard,
+  dynamite twice. Nothing below it can be dug until it breaks. Cracks spread
+  across the whole plate as it loses HP. Breaking it is the loudest moment
+  of a biome: white-out, shock rings, chips along its whole width, light
+  through the breach, a payout, Plate Cores and a chest.
+- **Four slab rules:** the Hardpan (none), the Granite Shelf (grows back
+  when left alone for 3 s), the Bone Plate (armored: half damage from all
+  but falling rock) and the Mirror Plate (only cracks where a light falls on
+  it, and the lantern does not count: the lift lamp, crystals, machines,
+  blasts and crit flashes do; it glints where it can be hurt).
+- **Plate Cores and the Workshop.** Slabs and the best chests drop Plate
+  Cores; the Workshop tab builds seven pick tiers from Copper to Core, each
+  x3 pick power with its own cursor, spark colors and passive.
+- **Finds** in four rarities: caches in Topsoil (cash, Plate Cores from
+  epic on), geodes in Stone (rare-ore gems), fossils in the Fossil Beds
+  (two sets to collect, a Collection page in the Journal) and crystal
+  clusters in the Crystal Caves (light sources that shatter into gems).
+  A beam in the rarity's color, sparkles and a jingle for each.
+- **The Fossil Beds and the Crystal Caves** with their own rock, ores
+  (amber, gold, amethyst, sapphire), back walls and light: brittle layered
+  sandstone; dark faceted indigo lit by cyan and magenta crystals.
+- **Biome banners and stings,** the color grade and light blending across
+  biome borders, an ambience per biome.
+- **Two more shop lines:** Geode Cracker (Lucky Crack at 25) and Fossil
+  Brush (Clean Cut at 25); 41 of 45 lines are offered.
+- Sounds: slab hits, armor and unlit deflections, the slab's horn, the
+  break, chests and geodes by rarity, crystals, fossils, Plate Cores, the
+  anvil, biome stings, ambience. Effects lab: a slabs, finds and biomes
+  section. Developer key `C` (with `?debug`): one Plate Core.
+
+### Changed
+
+- Banners queue instead of replacing each other, and they, the shout and
+  the arrow to the cage make room for the boss bar.
+- The Crystal Caves keep a little more work light and ambient: with almost
+  none, a warm lantern on their blue-black rock showed nothing.
+- The Hardpan is cemented, layered ground with pebbles instead of cracked
+  clay: the cracks of the fight have to read on it.
+- Saves also keep slabs, Plate Cores, blueprints, the collection and the
+  biomes seen. Saves of 0.3 to 0.5 still load.
 
 ## [0.5.0] - 2026-11-30 - Milestone 4: Shop and machines
 
