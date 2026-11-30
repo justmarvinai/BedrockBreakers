@@ -47,7 +47,8 @@ src/
     bake.ts               tiles -> pixels: edges, outlines, bevels, contact shadows
     pix.ts                small CPU image with color / height / emissive
     atlas.ts              packing and normal-map derivation
-    sprites.ts            sky, hills, clouds, headframe, cage, pick frames, cracks
+    sprites.ts            sky, hills, clouds, headframe, cages, pick frames, cracks,
+                          drill rig and bits, mole frames, dynamite, scorch
     ore.ts                how each ore looks: clusters in rock, loose gems
     font.ts               the hand-drawn face and its derived faces
     uikit.ts              frames and icons
@@ -58,9 +59,13 @@ src/
     digging.ts            which tiles a pick hit damages
     support.ts            what holds the rock up; what falls if a tile goes; keystones
     collapse.ts           cave-ins: tremble, let go, fall, impact, shatter or rubble, chains
+    drill.ts              the drill rig: follows the shaft bottom, grinds the row below, Overdrive
+    moles.ts              the crew: pathing, galleries, keystone charges, carrying, sniffing ore
+    dynamite.ts           charges, sticks (falling, planted, fuse), blasts, burning ground
     gems.ts               loose ore: a pool of bouncing, settling, flying bodies
     lift.ts               the cage: docked, rising, unloading, descending
-    shop.ts               upgrade lines: ids, costs, unlocks, the stat they raise
+    shop.ts               45 upgrade lines in 9 groups: ids, costs, unlocks, stats,
+                          milestone extras, bulk prices
     format.ts             1.2K, 3.4M, $ amounts
     save.ts               save file: serialize, parse, restore, versions
     lightGrid.ts          daylight and work light per tile
@@ -69,6 +74,7 @@ src/
   view/                   turns state into draw data
     assets.ts             builds the atlas and uploads it
     entities.ts           headframe, rope, cage, cargo, loose ore, their lights
+    machines.ts           rig, cables, bits, moles, charges, sticks, burning glow, scorch
     debris.ts             rock on the move, drawn from the pixels the terrain already has
     terrain.ts            chunk textures, background baking, partial re-bakes
     backdrop.ts           sky and parallax
@@ -77,7 +83,8 @@ src/
   ui/
     layout.ts             rail / shaft / dock for any view size
     canvas.ts             sprites, nine-slices, rectangles, text
-    interface.ts          rail, HUD, dock (shop, display), tooltips (immediate mode)
+    interface.ts          rail, HUD, ability bar, dock (shop groups, crew, journal,
+                          display), toasts, tooltips (immediate mode)
     floaters.ts           "+$" numbers, the milestone banner, the magnitude call-out
     strings.ts            the string table: every word the player reads
     tutorial.ts           the first cave-in in four prompts
@@ -85,14 +92,14 @@ src/
     gallery.ts            the /art page
     fxlab.ts              the /fx page
 scripts/                  shot.cjs, smoke.cjs
-tests/                    world, art, sim (rules, shop, save), cavein (support, collapse, seams), strings
+tests/                    world, art, sim (rules, shop, save), cavein (support, collapse, seams),
+                          machines (shop, crits, drill, moles, dynamite, extras, save), strings
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
 
 | Milestone | New modules |
 | --- | --- |
-| 4 | `game/drills.ts`, `game/moles.ts`, `game/dynamite.ts`, `game/abilities.ts`, `ui/tabs/*` |
 | 5-6 | `game/slabs.ts`, `game/workshop.ts`, `game/heat.ts`, `game/lightSources.ts`, `art/materials/*` per biome |
 | 7 | `game/perks.ts`, `game/museum.ts`, `game/achievements.ts`, `game/contracts.ts`, `game/events.ts` |
 | 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` |
@@ -184,6 +191,34 @@ Sim implements it     turns them into events, pays the bounty, charges the seism
 - The planned `game/seismo.ts` was not needed: the seismograph is a number
   and the quake a countdown, both in `Sim`.
 
+## Machines (milestone 4)
+
+The drill, the crew and the explosives are game modules like the lift: the
+simulation owns one of each, calls them once per tick from `Sim.machines()`
+and is their host. Each host is a small interface (`DrillHost`,
+`CrewHost`), so a module asks the simulation to damage a tile, pop a charge
+or hand over gems, and every break still goes through `Sim.hitTile`: its
+ore, splinters, cave-in bookkeeping and events stay in one place. They
+never touch the world's tiles directly.
+
+- **Upgrades into numbers:** `Sim.recompute()` turns levels into derived
+  stats (crit chance, drill damage, crew skills, blast numbers, cage tier)
+  and collects the milestone extras into `sim.extras`, a set of ids. Code
+  asks `extras.has('splash')`, never a level.
+- **Moles plan with their own support solver** (`Crew.probe`), so asking
+  "is this tile a keystone" never disturbs the hover preview's solver.
+- **Abilities are input:** `SimInput.throwAt` and `SimInput.overdrive`.
+  The session decides from keys, the ability bar and the aiming state; the
+  simulation only checks that a charge or the cooldown allows it.
+- **Buying:** `SimInput.buy` carries orders `{ id, count }` (a plain id is
+  one level). `count: Infinity` is Max. Purchases emit `buy`, `milestone`
+  and, when lines open, `unlock` events.
+- **Drawing:** `view/machines.ts` reads the modules and draws into the
+  world pass (lit, with the atlas), adds their lights, and draws scorch in
+  the effects pass. Tiles broken by machines are redrawn at once up to six
+  per tick (`IMMEDIATE_REDRAWS` in the session); the rest, and everything a
+  blast breaks, goes through the deferred bottom-up re-bake like a cave-in.
+
 ## Display and resolution
 
 ```
@@ -266,6 +301,14 @@ quit, with a rolling backup. Three slots plus export / import as text.
 Persisted per run: seed, dug bitset, rubble cells, slab pools, cash, shop
 levels, blueprints, perks, XP, contracts. Persisted forever: museum,
 trophies, shards, tree, Shift cards, statistics, settings.
+
+As built (milestone 4), one slot: format 2 with the ground run-length
+encoded, plus dynamite charges, the free throw, trips sold, the moles'
+gallery rows per side, and the shop lines the player has seen (interface
+state that travels with the save). Missing fields take defaults, so saves
+of milestones 2 and 3 load. Gems in the air, in the cage and in moles'
+sacks are paid out on saving; sticks of dynamite in flight go back into
+the store; the rig is parked at the shaft bottom on loading.
 
 ## Platform layer (Electron / Steam readiness)
 

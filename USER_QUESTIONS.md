@@ -1,8 +1,8 @@
-# Questions for you (v5)
+# Questions for you (v6)
 
-**Status: milestone 3 (cave-ins) is built. This is the second gate: I need
-your verdict on whether the twist is fun before anything wider is built.**
-What to try is in `docs/PLAYTEST.md`.
+**Status: milestone 4 (shop and machines) is built and waiting for your
+play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 5
+is started.
 
 Working agreement:
 
@@ -61,54 +61,79 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (the twist gate, after milestone 3)
+## Waiting for you now (after milestone 4)
 
-### T1. Are cave-ins fun? (the one question that blocks)
+Nothing here blocks. Unanswered questions keep their defaults.
 
-Play it (`docs/PLAYTEST.md` has a two-minute route). Then one of:
+### M1. The economy runs away past about 250 m (measured, not new)
 
-- **Keep:** I continue with milestone 4 (machines that cause cave-ins for
-  you, the full shop).
-- **Adjust:** tell me what is off (too slow, too weak, too confusing, rubble
-  annoying, not rewarding enough ...) and I change it before building on.
-- **Replace:** if the idea does not carry the game, we pick another twist
-  now. Everything else built so far stays usable.
+Headless bots that play without pause reach the Core in 14-17 minutes, the
+2-hour target notwithstanding. Most of it is old: with only milestone 3's
+14 lines the same bot already reached the Core in 22-24 minutes. Up to
+about 250 m every variant is close (13-15 minutes); below that, income
+grows about tenfold per 50 m. Two runaway terms that machines exposed are
+fixed (chains and long falls, see DECISIONS.md). The rest is the growth
+curves themselves (ore value x12 per biome against HP x10, cheap Reach,
+the new crit and value lines stacking).
 
-If you simply say "start milestone 4", I take that as **Keep**.
+- **Default:** leave it for milestone 11 (balance). Milestone 5 puts a slab
+  at every 100 m, which is a gate by design, and the numbers will be
+  measured again then.
+- Alternative: a quick interim damper now (for example, ore value x10 per
+  biome instead of x12, and a lower Reach cap), before milestone 5.
 
-### T2. A cave-in pays cash at once (new, not in the plan)
+You will probably not reach 250 m in a first play-test session, but if you
+do, the game speeds up sharply there; that is this, not a bug.
 
-Besides ore and rubble, a cave-in now pays for the rock it brings down.
-Bots showed that without it, cave-ins were barely worth the effort.
+### M2. Machines come from the shop, not from Workshop blueprints
 
-- **Default (built):** keep the payout. It is one number to tune.
-- Alternative: no payout; instead much more ore above seams.
+The content list unlocks the drill rig, moles, dynamite, Overdrive and bulk
+buying with Workshop blueprints, paid in Plate Cores from slabs (milestone
+5). Built: the first level of Drill Power, Headcount and Powder brings each
+machine (at 25, 50 and 75 m); Overdrive and bulk buying come with them.
 
-### T3. How a Quake starts
+- **Default (built):** keep it that way. The Workshop then needs five other
+  blueprints; I propose them when milestone 5 starts.
+- Alternative: move the machines behind blueprints in milestone 5 (they
+  would disappear from early play again).
 
-- **Default (built):** by itself, the moment the seismograph is full.
-- Alternative: the full seismograph becomes a button, so you choose the
-  moment (fits the abilities of milestone 4).
+### M3. Where the moles work
 
-### T4. Rubble
+Each mole cuts galleries sideways from the shaft along the next seam, from
+the top of the mine downward, and sets the cave-in off itself. A new crew
+starts high up and reaches the dig front after a few galleries.
 
-Rubble spills a little when it lands and then stays where it is.
+- **Default (built):** as described: they clear the mine top-down while you
+  dig at the bottom.
+- Alternative: they always work just above the dig front, where you see
+  them (more spectacle, but they compete with your own cuts).
 
-- **Default (built):** as described.
-- Alternative: no spilling at all (tidier, less alive).
-- Alternative: it keeps flowing like sand (livelier, but it refills what you
-  dig next to a pile).
+### M4. Controls of the two abilities
 
-### T5. Still open from earlier milestones
+- **Default (built):** key 1 throws dynamite at the pointer; the button, or
+  key 1 with the pointer off the shaft, aims and the next click throws;
+  right-click or Escape cancels. Key 2 or its button starts Overdrive.
+- Alternative: say which keys you would rather use.
 
-- **Sound:** I cannot hear anything here. Pickup, sale, purchase, flag,
-  lift, and now rumble, crash, chain and quake all need your ear.
-- **Performance:** F3, your graphics card, frame time at High, especially
-  during a large cave-in.
-- The pickaxe, collecting ore and the lift (P1-P3 of last time) keep their
-  defaults unless you say otherwise.
+### M5. Still open from earlier milestones
 
-### Settled by your go-ahead for milestone 2
+- **Sound:** I cannot hear anything here. New in milestone 4: the drill's
+  running grind (loudest near the view's middle), Overdrive, crits, lucky
+  finds, splinters, the milestone fanfare, the "new in the shop" chime, mole
+  scratches, ticks and pops, fuse hiss and the blast.
+- **Performance:** F3, your graphics card, frame time at High with eight
+  moles, the rig in Overdrive and a blast on screen.
+
+### Settled by your go-ahead for milestone 4
+
+| Was | Outcome |
+| --- | --- |
+| T1. Are cave-ins fun? | Treated as **Keep**: you moved on without redirecting it. |
+| T2. Cave-ins pay cash at once | Default kept: the payout stays. |
+| T3. How a Quake starts | Default kept: by itself when the seismograph is full. |
+| T4. Rubble | Default kept: it spills a little, then stays. |
+
+### Settled earlier
 
 | Was | Outcome |
 | --- | --- |

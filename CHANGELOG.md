@@ -5,8 +5,59 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 4 (shop and machines), after the owner's
-verdict on cave-ins.
+Nothing yet. Next: milestone 5 (biomes I and slabs), after the owner's
+play-test of milestone 4.
+
+## [0.5.0] - 2026-11-30 - Milestone 4: Shop and machines
+
+The mine starts working for you.
+
+### Added
+
+- **The full shop.** 45 lines in nine groups (Pick, Lift, Drills, Crew,
+  Explosives, Gravity, Geology, Biome kit, Ledger); 39 are offered now, six
+  wait for systems of later milestones. A bar of group icons, bulk buying
+  (x1, x10, x100, Max), NEW marks, a track to each line's milestone, and a
+  note under the cash counter when something opens.
+- **33 milestone extras**, one per offered line, each with a banner and a
+  fanfare: Spark Strike, Full Swing, Momentum, Crackle, Double Crit, Chain
+  Splinter, Triple Find, Express Sale, three bigger cages, Deep Magnet,
+  Bonus Trip, Instant Unload, Spark Bit, Second Bit, Hot Cables, Sharp
+  Claws, Leap, Collector, Vein Follow, Burning Ground, Aftermath, Free
+  Throw, Pillar Breaker, Splash, Self-Sweep, Jackpot, Crack Supports, Echo
+  Charge, Fall Numbers, Rich Veins, Bright Lantern.
+- **Crits, splinters and luck**, with numbers, flashes and a short freeze
+  on a crit.
+- **The drill rig.** Installed by the first level of Drill Power (25 m), it
+  bores the lift shaft by itself with a spinning bit; the cage parks on it.
+  Bit Width makes it four columns wide. **Overdrive** (key 2) runs it five
+  times as fast for a few seconds.
+- **Moles** (from 50 m): little helpers with helmet lamps that climb walls,
+  cut galleries along the seams, find the keystone, plant a charge, get
+  clear and bring the block down: cave-ins without you. With Sacks they
+  carry gems to the cage, with Nose they go after ore. Never hurt, only
+  dazed.
+- **Dynamite** (from 75 m): charges over time; key 1 throws at the pointer,
+  the button aims first. It blasts through buried rock, with a white flash,
+  a shock ring, a rising light that moves the shadows, smoke and scorch.
+- **Ability bar** at the bottom of the play area with hotkeys, charges and
+  cooldowns. **Crew tab** with the rig, every mole's job and the charges.
+  The Journal counts crits, lucky finds, blasts and galleries.
+- Sounds: crit, lucky find, splinter, milestone fanfare, shop chime, the
+  drill's running grind, Overdrive, mole scratches, ticks, pops and boing,
+  throw, fuse hiss, charge ready, Deep Magnet. Effects lab: a machines
+  section.
+
+### Changed
+
+- The shop's two pages became nine groups; settings moved behind a gear tab.
+- The chain bonus counts at most six links (x3.0), and a fall counts at
+  most 16 rows for its impact: with machines feeding cave-ins, both ran
+  away.
+- Saves also keep dynamite charges, trips, the moles' gallery rows and the
+  shop lines already seen. Saves of 0.3 and 0.4 still load.
+- The lift sells where the cage is (Express Sale), and the arrow to a cage
+  below the view sits above the ability bar.
 
 ## [0.4.0] - 2026-11-30 - Milestone 3: Cave-ins
 

@@ -3,6 +3,99 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-11-30 - Milestone 4 built: decisions made along the way
+
+The owner said "Start with Milestone 4". These choices were not in the
+plan, or changed it, and should not be undone by accident.
+
+- **Machines arrive through the shop, not Workshop blueprints.** The
+  content list puts Drill Rig, Mole Burrow and Powder Shed (and Overdrive
+  and Bulk Buy) in the Workshop, which needs Plate Cores from slabs
+  (milestone 5). Waiting for that would have left milestone 4 without
+  machines. Now the first level of Drill Power installs the rig (opens at
+  25 m), the first Headcount brings the first mole (50 m), the first Powder
+  the dynamite (75 m, with a full store). Overdrive is there as soon as the
+  rig is; bulk buying is part of the shop. The Workshop needs five new
+  blueprints in milestone 5 instead (see USER_QUESTIONS, M2).
+- **45 lines defined, 39 offered.** Geode Cracker, Fossil Brush, Heat
+  Shield, Field Notes, Night Shift and Contract Board have nothing to act on
+  yet (geodes, fossils, heat, levels, offline, contracts). They exist in
+  the data with a "waits for" unlock and are not shown.
+- **One milestone extra per line, at a level the line can reach.** The
+  content list's examples assumed levels some lines never get (Blast
+  Radius 50 with a cap of 30, for example), and two pointed at systems
+  that do not exist (geodes, caches). Those became: Aftermath at Blast
+  Radius 20, Self-Sweep at Loose Ground 25, Crack Supports at Aftershock
+  25, Momentum at Swing Speed 25, Leap at Legs 25, Jackpot (a cave-in pays
+  x5) instead of a geode at Dividend 25, Vein Follow instead of caches at
+  Nose 25. Sacks carry from level 1; its extra at 10 is Collector. Lantern
+  Oil gets Bright Lantern at 25. All 33 extras are in CONTENT.md.
+- **The rig is its own machine at the bottom of the shaft,** and the cage
+  parks on top of it. It grinds the row under the two lift columns (up to
+  four with Bit Width) and lowers itself when the row is open; if the
+  player digs the shaft deeper, it just follows.
+- **Moles cut galleries along seams and set the cave-in off themselves.**
+  A mole digs sideways from the shaft along the next seam (or a plain row
+  if none is near), checks every tile it reaches for being the keystone,
+  plants a small charge there, walks to a column the fall cannot reach and
+  lets it pop. Each side has its own gallery depth, so they work down the
+  shaft over time. Moles are never hurt: falling rock or a blast knocks
+  them aside, dazed for two seconds.
+- **Moles climb.** They walk on any open cell that touches rock (also
+  diagonally), so they go up and down shaft walls and gallery mouths
+  without ladders. Their paths are a breadth-first search over open cells.
+- **Dynamite hits buried rock too.** A stick thrown at solid ground is
+  planted where it lands; one thrown into the open falls until it rests.
+  The blast damages every tile within its radius, more at the middle,
+  through the rock. Gems are pushed outward; moles are dazed.
+- **Dynamite aims by key or button.** Key 1 throws straight at the pointer
+  when it is over the shaft; the button (or key 1 elsewhere) starts aiming,
+  the next click throws, right-click or Escape cancels. A press that threw
+  never also digs.
+- **Bulk buy is all or nothing** for x10 and x100 (it buys fewer only at a
+  line's cap); Max buys as many as the cash allows. Holding a price button
+  repeats whatever the bulk choice buys.
+- **A line is "new" until it has been on screen for 2.5 s.** The Shop tab
+  and the group icon carry a mark meanwhile, and a note under the cash
+  counter names what opened. Seen lines are saved; a save from before
+  milestone 4 counts its old 14 lines as seen.
+- **The chain bonus counts at most six links (x3.0).** Machines and the
+  gravity extras keep cave-ins coming; uncapped, 1.2 to the power of the
+  chain's length paid x9 at link 13 and the bot's economy exploded. The
+  chain itself still counts on for the record and the call-out.
+- **A fall counts at most 16 rows for its impact.** The rig bores shafts
+  hundreds of rows deep; rock dropping all the way down hit with the
+  energy of a 300-row fall and punched through biomes with a hundred times
+  the HP.
+- **Drill 4x and moles 2.5x pick power** at a level. With 1.5x, a level-5
+  rig at 150 m needed almost three minutes a row; a bought machine has to
+  be seen working.
+- **Rich Veins regenerates untouched ground.** Ore density depends on a
+  biome's richness, so raising it re-generates the cells below the dig
+  front that were never touched, deterministically from the seed. Dug,
+  damaged or rubble cells keep what they are.
+- **No save format bump.** The new fields (charges, free throw, trips,
+  gallery rows, seen lines) have defaults when missing.
+- **The Quake button stays out.** Abilities are Dynamite and Overdrive; the
+  Quake still starts by itself (T3 default).
+
+Measured, and left for milestone 11: the economy outruns the 2-hour target
+past about 250 m for an optimal bot, with or without machines, and already
+did with milestone 3's lines. See BALANCE.md, "Measured (milestone 4)".
+
+Could not be done here: hearing the new sounds (the drill's running grind
+above all), seeing the moles walk and the blast in real time, and frame
+times with many moles on real hardware.
+
+## 2026-11-30 - Twist gate treated as passed
+
+The owner said "Start with Milestone 4" without commenting on cave-ins.
+Following the standing rule (unanswered questions take the default), the
+twist gate is treated as passed: cave-ins stay the core mechanic, and the
+three open defaults of milestone 3 stand: a cave-in pays cash on the spot
+(T2), a full seismograph starts the Quake by itself (T3), rubble spills a
+little and then stays put (T4). The owner can still redirect any of them.
+
 ## 2026-11-30 - Milestone 3 built: decisions made along the way
 
 The owner said "Start with Milestone 3". These choices were not in the plan,

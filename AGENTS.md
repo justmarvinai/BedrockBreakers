@@ -30,9 +30,10 @@ environment checks outside the repository are fine; changes to `src/`,
 
 ## State of the code
 
-Milestones 1 (the look), 2 (the core loop) and 3 (cave-ins) are built.
-Milestone 3 is waiting for the owner's verdict: it is the "twist" gate, and
-nothing of milestone 4 or later may be built before the owner approves it.
+Milestones 1 (the look), 2 (the core loop), 3 (cave-ins) and 4 (shop and
+machines) are built. Milestone 4 is waiting for the owner's play-test; the
+twist gate after milestone 3 was treated as passed (see DECISIONS.md).
+Nothing of milestone 5 may be built before the owner says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -42,8 +43,12 @@ nothing of milestone 4 or later may be built before the owner approves it.
 - What exists: ore in veins, gems, the lift, selling, depth flags, one save
   slot with autosave, the string table; support and cave-ins
   (`game/support.ts`, `game/collapse.ts`), rubble, chains, the seismograph
-  and Quake, soft seams, fourteen shop lines on two pages, a Journal tab, a
-  four-prompt tutorial.
+  and Quake, soft seams, a four-prompt tutorial; all 45 shop lines in nine
+  groups (39 offered) with milestone extras and bulk buying; crits,
+  splinters, luck; the drill rig and Overdrive (`game/drill.ts`), moles
+  that cut galleries and set cave-ins off (`game/moles.ts`), dynamite
+  (`game/dynamite.ts`); the dock tabs Shop, Crew, Journal and the gear; an
+  ability bar (keys 1 and 2).
 - Cave-ins in one paragraph: rock is held up only by rock that connects it
   to the ground below the deepest dug row, or by rubble directly under it.
   Unsupported rock trembles 0.5 s, then leaves the grid and falls as bodies
@@ -51,7 +56,13 @@ nothing of milestone 4 or later may be built before the owner approves it.
   becomes a rubble tile. The view never re-bakes terrain for this: it draws
   the baked pixels of each piece where the piece is (`view/debris.ts`) and
   the affected rows are re-baked afterwards, bottom-up.
-- Not yet: machines, more shop lines, levels, bosses, prestige.
+- Machines in one paragraph: each is a module the simulation owns and
+  hosts (`DrillHost`, `CrewHost`); every tile they break goes through
+  `Sim.hitTile`, so ore, splinters and cave-ins work the same for all of
+  them. Upgrades become numbers in `Sim.recompute()`, and milestone extras
+  become ids in `sim.extras` (ask `extras.has(...)`, never a level).
+  `view/machines.ts` draws them.
+- Not yet: slabs, the Workshop, more biomes, levels, bosses, prestige.
 - Developer keys exist only with `?debug`. `?seed=N` and `?fresh` runs are
   not saved; the smoke test relies on that.
 - Open boxes are listed in `ROADMAP.md`.
@@ -252,3 +263,20 @@ for performance numbers.
   the button goes down. Scripts must move first, then press.
 - Removing the tile *below* a keystone drops the keystone too. When a test
   expects "N tiles fall", count what really hangs on the tile.
+- Interface draw commands are closures that run later, every frame. They
+  must capture values that do not change afterwards: a `y` that is moved
+  down after the push draws everything at the final `y` (the shop's group
+  bar vanished under the first row that way). Copy to a `const` first.
+- Machines break tiles on their own. A test that proves "the click did not
+  dig" by counting broken tiles fails once a rig or a mole is working; ask
+  the pick instead (`sim.sinceSwing`).
+- Buying many levels in a test can cross a milestone and change the rules:
+  Pick Power 25 adds Spark Strike, which damages extra tiles with every hit.
+- Anything of the form `base ^ n`, where the player can grow `n` without
+  bound, runs away once machines feed it. The chain bonus and fall energy
+  are capped for that reason (`CHAIN_MAX_LINKS`, `FALL_ROWS_MAX`).
+- A running sound (the drill's grind) keeps playing when the page is hidden:
+  the loop stops, WebAudio does not. `audio.pause()` is wired to visibility.
+- The bottom center of the play area is shared by the ability bar, the hint
+  line, the tutorial plate and the arrow to a cage below the view; they make
+  room for each other (`ui.barRoom`, `cageBelow` in the HUD).

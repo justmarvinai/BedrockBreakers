@@ -103,6 +103,89 @@ Without the bounty the caver earned only about 30 % more than the digger at
 100 m, for more work: not enough to change how anyone plays.
 Not measured: a human hand, and whether it is fun.
 
+## Shop and machines (built in milestone 4; first numbers)
+
+Every cost is `base x 1.15^level` (bases and caps in CONTENT.md). Pick
+power below means `pickPower(level)` of the same table.
+
+| Number | Value | Meaning |
+| --- | --- | --- |
+| Crit chance | 5 % at level 1, +1.5 % a level, cap 50 % | Critical Eye, 31 levels |
+| Crit damage | `x(3 + 0.25 L)` | Heavy Head; Double Crit rolls a crit once more |
+| Splinter | 6 % at level 1, +1.25 % a level, cap 55 % | A broken tile hits its four neighbors for 40 % of the damage; 3 generations with Chain Splinter |
+| Luck | 4 % at level 1, +1 % a level, cap 60 % | Double ore; a fifth of them triple with Triple Find |
+| Spark Strike, Crackle | 25 % of a hit | To one exposed tile within 2.5 tiles / to the four tiles around a crit |
+| Momentum | up to +50 % swings over 3 s of holding | |
+| Market Contact | `x(1 + 0.1 L)` sale price | Bonus Trip: every 10th trip x2 |
+| Quick Hands | waiting and unloading `x0.92^L`, 26 levels | Instant Unload at 25 |
+| Express Sale | sells 50 m below the surface | When the shaft is deeper than that |
+| Deep Magnet | every 1.5 s | Pulls the nearest ore-bearing rubble apart within the magnet's range |
+| Drill | `4 x pickPower(L - 1)` damage per second per tile | Level 1 installs the rig; Second Bit x2; Spark Bit adds 25 % to the row below |
+| Bit Width | 2, 3, 4 columns | |
+| Overdrive | x5 for `3 + 0.5 L` s, 45 s cooldown | 30 levels; Hot Cables doubles the lift's speed meanwhile |
+| Moles | `2.5 x pickPower(L)` damage per second | Claws; Sharp Claws: crits at the pick's chance, at least 10 % |
+| Mole speed | `2.5 + 0.15 L` tiles per second | Legs, 40 levels |
+| Sacks | L gems per mole | 20 levels; Collector picks up whatever they pass |
+| Nose | 12 % + 2.7 % a level, cap 90 % | Chance a mole goes after ore it smells |
+| Galleries | the next seam 5-18 rows below the last, else a plain row 12 below | One mole per side; the charge pops 0.8 s after the mole is clear |
+| Blast damage | `12 x pickPower(L - 1)` | Powder; level 1 brings a full store |
+| Blast radius | `1.6 + 0.1 L` tiles, cap 4.6 | The rim takes 50 % |
+| Charges | one per `40 x 0.94^L` s; store 1 + Stockpile (up to 5) | Fuse Factory, 30 levels |
+| Shaped Charge | keystones take `x(1 + 0.5 L)` | Pillar Breaker: keystones always break |
+| Burning Ground | 15 % of the blast's damage per second for 4 s | |
+| Aftermath | a second blast at 60 % after 0.4 s | |
+| Jackpot | 10 % of cave-ins pay x5 | Dividend 25 |
+| Splash | 50 % of the impact to the tiles beside | Collapse Power 25 |
+| Crack Supports | 25 % of the impact to keystones within 3 tiles | At most 3 landing columns per tick |
+| Echo Charge | chains fill the seismograph twice as fast | |
+| Chain bonus | x1.2 a link, **at most 6 links (x3.0)** | New cap, see DECISIONS.md |
+| Fall energy | Collapse Power x rows, **at most 16 rows** | New cap, see DECISIONS.md |
+| Rich Veins | ore thresholds 0.04 lower in untouched ground of the biome | |
+| Lantern Oil | radius `132 + 6 L` px, 30 levels | Bright Lantern adds a second light 1.8x as wide |
+
+### Measured (milestone 4)
+
+Headless bots, seeds 7 and 99. "Caver" plays like the milestone 3 caver
+(cuts every seam, digs exposed ore, buys the cheapest line); "with
+machines" also buys each machine as soon as it can, throws dynamite at the
+dig front whenever a charge is ready and keeps Overdrive running.
+
+| Depth | Caver, milestone 3's 14 lines | Caver, all lines, no machines | Caver with machines |
+| --- | --- | --- | --- |
+| 150 m | 9.4-9.6 min | 9.3 min | 9.6-9.7 min |
+| 250 m | 13.8-14.1 min | 12.8-13.6 min | 14.7-14.8 min |
+| 400 m | 15.9-16.2 min | 13.4-14.2 min | 15.7-16.6 min |
+| 600 m (the Core) | 21.7-23.8 min | 13.6-14.5 min | 15.9-17.0 min |
+
+So up to about 250 m every variant is within 15 % of the others; past it,
+income grows about tenfold per 50 m and the bot reaches the Core in a
+quarter of an hour. That was already true with milestone 3's lines (22-24
+minutes); the new lines make the deep part faster still. Reach is part of
+it but not the root: a bot that never buys Reach still reached the Core in
+42 minutes. The growth curves themselves (ore value x12 per biome against
+HP x10, stacking multipliers) are milestone 11's job; slabs (milestone 5)
+add a gate every 100 m. Before the two caps above, a chain of cave-ins fed
+by impacts reached link 13 (x8.9) and the bot's economy grew by 10^4 in
+half a minute.
+
+Machines alone, from a plain digger's state at 150 m (its machines: rig
+level 1, one mole), ten minutes each:
+
+| | Depth gained | Income | Cave-ins |
+| --- | --- | --- | --- |
+| Active (digging, abilities) | 44-50 m | $295-504 per min | 0.2-0.7 per min (the mole's) |
+| Idle, buying machine levels | 13-15 m | $66-110 per min | 0.3-0.6 per min |
+| Idle, buying nothing | 8 m | $54-60 per min | 0.2-0.6 per min |
+
+Idle reaches about 30 % of active depth speed and 20-30 % of its income
+(target: about 40 % by mid-game), and one mole without upgrades causes a
+cave-in every two to three minutes (target: one every 1-2 minutes by
+mid-game, which more moles reach). With the first numbers (drill 1.5x and
+moles 1.5x pick power) idle gained 0-4 m in ten minutes; that is why both
+were raised.
+
+Not measured: a human hand, and whether the machines are fun to watch.
+
 ## Slabs (draft)
 
 Pool HP = 150 x a normal tile at that depth. Impact x3, dynamite x2. Payout:

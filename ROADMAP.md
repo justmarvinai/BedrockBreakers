@@ -5,17 +5,17 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 3 (cave-ins, the twist) is built and waiting for
-the owner's play-test and verdict. This is the second gate: nothing wider is
-built until the owner says the twist is fun, or says what to change.**
+**Current state: milestone 4 (shop and machines) is built and waiting for
+the owner's play-test. The twist gate after milestone 3 was treated as
+passed when the owner started milestone 4 without redirecting cave-ins.**
 
 | # | Milestone | You get to judge | Status |
 | - | --- | --- | --- |
 | 0 | Prototype (old plan) | Basic digging, tooling | done, superseded |
 | 1 | **Look:** renderer + art-direction slice | Does it look like a real game? Are the effects outstanding? | built; gate passed with the go-ahead for milestone 2 |
 | 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | built |
-| 3 | **Cave-ins** | Is the twist fun? | **built, awaiting your verdict (twist gate)** |
-| 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | |
+| 3 | **Cave-ins** | Is the twist fun? | built; gate treated as passed |
+| 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | **built, awaiting your play-test** |
 | 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | |
 | 6 | Biomes II | Magma, Ancient Ruins, Core | |
 | 7 | Meta | Levels and perks, museum, contracts, achievements, events | |
@@ -221,18 +221,60 @@ Left for later milestones, on purpose: machines that cause cave-ins (4),
 slabs that take triple damage from falling rock (5), natural caves and
 arches (5-6), milestone extras of the Gravity lines (4), achievements (7).
 
-**Gate: is this fun? Adjust or replace before going wider.**
+**Gate: is this fun? Adjust or replace before going wider.** Treated as
+passed (DECISIONS.md, 2026-11-30).
 
 ## Milestone 4 - Shop and machines
 
-- [ ] Dock with tabs; full shop UI: categories, milestones, bulk buy, "new" marks
-- [ ] All 45 shop lines wired, with milestone extras
-- [ ] Drills (animated rig under the lift), Overdrive
-- [ ] Moles: animated helpers, galleries, later carrying and sniffing
-- [ ] Dynamite: charge, throw, fuse, blast (HDR flash, shock ring, moving
-      shadows, scorch decal); ability bar with hotkeys and cooldowns
-- [ ] Machines cut blocks loose: automatic cave-ins
-- [ ] Crits, splinters, luck
+Goal: the mine starts working for you, and the shop becomes deep enough to
+plan in. **Built 2026-11-30; awaiting the owner's play-test.**
+
+- [x] Dock with tabs (Shop, Crew, Journal, gear); full shop UI: nine group
+      icons (dark until something opens, a mark for new lines, a dot when
+      something is affordable), bulk buy (x1, x10, x100, Max), NEW marks,
+      a track to each line's milestone, tooltips with the next extra, a
+      note under the cash counter when lines open
+- [x] All 45 shop lines in the data; 39 offered, six wait for the systems
+      they act on (geodes, fossils, heat, levels, offline, contracts). One
+      milestone extra per offered line: 33 extras, with a banner and a
+      fanfare when reached
+- [x] Drill rig: the first level of Drill Power installs an animated rig
+      at the bottom of the lift shaft (spinning bit, cables, lamp, grit);
+      the cage parks on it; Bit Width widens it to four columns; Overdrive
+      (x5) on key 2 with a cooldown
+- [x] Moles: up to eight animated helpers with helmet lamps that climb
+      walls, cut galleries along seams, carry gems to the cage (Sacks) and
+      go after ore (Nose); a Crew tab shows what each one is doing
+- [x] Dynamite: charges over time, key 1 or the button aims and throws;
+      sticks fall or get planted, sputter, blink and blast through buried
+      rock: HDR flash, shock ring, a light that rises with the smoke so
+      shadows move, scorch that fades; ability bar with hotkeys, charges,
+      cooldowns and a FREE mark
+- [x] Machines cut blocks loose: a mole finds the keystone of the block its
+      gallery undermines, plants a charge on it, gets clear and pops it
+- [x] Crits (number, flash, shock ring, short freeze), splinters, Spark
+      Strike, luck; lift, gravity and geology extras (Express Sale, Deep
+      Magnet, Bonus Trip, bigger cages, Splash, Jackpot, Crack Supports,
+      Rich Veins, Fall Numbers ...)
+- [x] Saves keep charges, trips, gallery rows and seen lines; older saves
+      load
+- [x] Smoke test buys in bulk, opens groups and tabs, lets the rig bore and
+      a mole come out, throws dynamite with key 1, aims with the button and
+      cancels with a right-click; effects lab has a machines section
+
+Changed from the plan: machines arrive through shop lines instead of
+Workshop blueprints, and two runaway terms (the chain bonus, the energy of
+very long falls) got caps. See DECISIONS.md.
+
+Measured: an optimal bot reaches 250 m in 13-15 minutes with or without
+machines, and then the economy runs away (the Core in 14-17 minutes); it
+did that already with milestone 3's lines. Left for milestone 11, with
+slabs as gates in milestone 5 (BALANCE.md, USER_QUESTIONS M1).
+
+Not judged here: every new **sound** (above all the drill's running grind),
+and **motion**: moles walking and climbing, the bit spinning, a blast in
+real time. Not measured: frame time with eight moles and a blast on real
+hardware.
 
 ## Milestone 5 - Biomes I and slabs
 

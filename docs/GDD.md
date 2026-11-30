@@ -84,7 +84,8 @@ are the core loop:
 - **Left rail:** depth gauge with biome bands and slab markers, seismograph.
 - **Shaft:** the world. HUD floats over it.
 - **Dock:** Shop, Workshop, Crew, Museum, Tectonics, Journal (stats,
-  achievements, contracts). Settings behind a gear icon.
+  achievements, contracts). Settings behind a gear icon. Built so far
+  (milestone 4): Shop, Crew, Journal and the gear.
 - Wider windows give the rail and dock more room; the shaft stays 24 tiles.
 
 ## 3. World
@@ -186,8 +187,8 @@ lantern, the lift lamp, ore, crystals and lava are the light sources.
 
 | System | Earned by | Resets on Shift | What it gives |
 | --- | --- | --- | --- |
-| Cash | selling ore | yes | Shop levels (45 repeatable lines) |
-| Plate Cores | slabs, contracts, deep cave-ins | yes | Workshop blueprints: pick tiers, machines, abilities |
+| Cash | selling ore | yes | Shop levels (45 repeatable lines), including the first machines |
+| Plate Cores | slabs, contracts, deep cave-ins | yes | Workshop blueprints: pick tiers, more machines, abilities |
 | Miner level | XP from every tile | yes | A perk choice (1 of 3) per level |
 | Museum | fossils, relics, oddities | no | Set bonuses, a visibly growing museum |
 | Trophies | achievements | no | Small permanent bonuses |
@@ -212,10 +213,39 @@ Full lists are in CONTENT.md.
   cage's load and heals cracked tiles.
 - **Drills:** mounted under the lift, bore the center shaft down. They make
   the game idle and cut the vertical half of every block.
+  As built (milestone 4): the first level of Drill Power installs a rig at
+  the bottom of the lift shaft; the cage parks on top of it. It grinds the
+  row under the two lift columns (three, then four with Bit Width) and lowers
+  itself when the row is open; a player who digs the shaft deeper by hand
+  just moves it down. Overdrive (key 2 or its button) runs it five times as
+  fast for 3 s and more with the Overdrive line, then waits 45 s.
 - **Moles:** animated helpers that tunnel sideways, later carry gems and sniff
   out ore. They cut the horizontal half.
+  As built (milestone 4): moles come out at the bottom of the shaft (one per
+  Headcount level, up to eight) and climb any wall. One mole per side cuts a
+  gallery from the shaft toward the wall along the next soft seam, tests
+  each tile it reaches for being a keystone, plants a small charge there,
+  walks to a column the fall cannot reach and lets it pop: an automatic
+  cave-in. Each side works its way down the mine, a gallery 5-18 rows below
+  the last. The others gather loose gems (with Sacks), carry them to the
+  cage, and with Nose dig out ore they smell. Falling rock and blasts never
+  hurt them: they are knocked aside and see stars for two seconds.
 - **Dynamite:** charges over time, thrown at the pointer, damages buried tiles
   too. The tool for a pillar you cannot reach.
+  As built (milestone 4): the first level of Powder comes with a full store
+  of charges (one, up to five with Stockpile); a new charge takes 40 s, less
+  with Fuse Factory. Key 1 throws at the pointer; the button (or key 1 away
+  from the shaft) aims first. A stick in the open falls until it rests; one
+  thrown at rock is planted. After 1.2 s it blasts every tile in its radius,
+  buried or not, more at the middle, pushes gems away and dazes moles.
+- **Lift extras** (milestone 4): Market Contact raises the sale price, Quick
+  Hands shortens waiting and unloading; Cage Size milestones swap in three
+  bigger cages; Express Sale sells 50 m below the surface; Deep Magnet pulls
+  ore-bearing rubble apart near the cage.
+- **Crits, splinters, luck** (milestone 4): a crit multiplies a hit (with a
+  number, a flash and a short freeze); a splinter hits the four neighbors of
+  a broken tile for 40 % of the damage; a lucky ore tile drops double (or
+  triple) ore.
 - **Workshop machines:** ore scanner, auto-mortar, pillar charges, seismic
   hammer, conveyor, coolant pump, lantern rig.
 

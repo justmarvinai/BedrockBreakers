@@ -16,7 +16,80 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 3 - Cave-ins (built, waiting for your verdict)
+## Milestone 4 - Shop and machines (built, waiting for your play-test)
+
+Judge two things above all: *do the machines make the mine feel alive and
+working for you,* and *is the shop clear and worth planning in?*
+
+### Try this first (about ten minutes)
+
+1. Open `/?fresh` and play as before: dig, sell, buy. The Shop now has a
+   row of **group icons** (Pick, Lift, Drills, Crew, Explosives, Gravity,
+   Geology, Biome kit). A dark icon is still locked (its tooltip says how to
+   open it), a gold mark means something new, a green dot something you can
+   afford.
+2. On the way down, new lines open at 10, 15, 20 and 30 m (Critical Eye,
+   Quick Hands, Prospector's Luck, Splinter). A note under the cash counter
+   says so; the line says NEW.
+3. **25 m: the drill rig.** Drills, then Drill Power. A rig appears at the
+   bottom of the lift shaft and bores it down by itself; the cage parks on
+   top of it. Press **2** for Overdrive.
+4. **50 m: moles.** Crew, then Headcount. A mole climbs out of the shaft,
+   goes up, cuts a gallery along a seam, plants a little charge, runs and
+   brings a block down. The **Crew tab** says what each mole is doing.
+   They start high up: scroll up with the wheel to watch.
+5. **75 m: dynamite.** Explosives, then Powder. Press **1** to throw at the
+   pointer, or click the dynamite button at the bottom and then the spot.
+   It blasts through buried rock too. Right-click or Escape cancels aiming.
+
+Faster: `/?debug`, then `=` doubles your cash and `]` doubles pick damage.
+
+### Things to try
+
+| Try | What should happen |
+| --- | --- |
+| Bulk buttons x10, x100, Max | The price shows the total and the level shows "+10"; x10 buys all ten or nothing; holding the price keeps buying |
+| Hover a line | Now and after, and the next milestone with its extra |
+| Get Reach to 10 or Cage Size to 10 | A banner with the extra's name and a fanfare; bigger cages at 10, 25 and 50 |
+| Throw at rock, then into an open room | Planted where it hits; in the open it falls to the floor first. The orange area shows what it will reach |
+| A blast near a mole, or rock falling on one | It is knocked aside and sees stars; moles are never hurt |
+| Overdrive | The rig shakes and glows white-hot, five times as fast for a few seconds; the button shows the cooldown |
+| Buy Sacks (2 moles) and Nose (3 moles) | Moles collect gems and carry them to the cage; some go after ore |
+| Critical Eye, Splinter, Luck | Gold crit numbers with a short freeze; shards flying to neighbors; "x2 ore!" |
+| `/fx` | A machines section: crits, splinter, lucky find, rig, Overdrive, moles, dynamite, banner, shop note |
+
+### What to judge
+
+- **The rig:** useful, too slow, too fast? Does its running grind get on
+  your nerves after a while?
+- **Moles:** readable at your screen size? Charming? Do their cave-ins feel
+  like a gift or like noise? Should they work closer to where you dig
+  (USER_QUESTIONS M3)?
+- **Dynamite:** does throwing feel good, and the blast? Is aiming clear?
+- **Shop:** nine groups too many? Are bulk buying, NEW marks and the
+  milestone track clear without explanation?
+- **Crits:** is the short freeze satisfying or does it stutter?
+
+### Known gaps (not bugs)
+
+- Past about 250 m the economy speeds up sharply; bots reach the Core in a
+  quarter of an hour. Known and measured, left for the balance milestone
+  (USER_QUESTIONS M1).
+- Six shop lines are not shown yet: they wait for geodes, fossils, heat,
+  levels, offline progress and contracts.
+- No Workshop yet (milestone 5); the machines come from the shop.
+- I could not hear any of the new sounds or see the moles and the bit move
+  at full speed: the screenshots here come from a slow software renderer.
+
+### Feedback that helps most
+
+- One line per machine: love it, fine, or annoying, and why.
+- Anything you could not read or did not understand without these notes.
+- F3: frame time with several moles, the rig in Overdrive and a blast.
+
+---
+
+## Milestone 3 - Cave-ins (built; gate treated as passed)
 
 **This is the second gate.** Cave-ins are what is supposed to make this game
 its own. Please judge one thing above all: *is bringing rock down fun, and

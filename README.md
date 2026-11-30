@@ -9,10 +9,11 @@ Pixel art with GPU lighting and effects, built for desktop (Steam target),
 playable in the browser. TypeScript + Vite + a custom WebGL2 renderer, no
 engine and no runtime dependencies.
 
-**Status:** milestone 3 of 11 is built: the renderer and the look, the core
-loop (ore, gems, the lift, selling, shop, saving), and now cave-ins, the
-game's twist. It is waiting for the owner's verdict on whether the twist is
-fun. See [ROADMAP.md](ROADMAP.md).
+**Status:** milestone 4 of 11 is built: the renderer and the look, the core
+loop (ore, gems, the lift, selling, saving), cave-ins (the game's twist),
+and now the full shop with machines: a drill rig, moles that bring blocks
+down by themselves, and dynamite. It is waiting for the owner's play-test.
+See [ROADMAP.md](ROADMAP.md).
 
 ## Run it
 

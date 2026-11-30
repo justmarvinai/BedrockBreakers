@@ -11,27 +11,71 @@ How each of these looks and sounds when it happens is the effect catalog in
 [RENDERING.md](RENDERING.md), section 6. Every entry below ships together
 with its effect.
 
-Totals planned: 45 shop lines, 24 blueprints, 36 perks, 45 tree nodes,
+Totals planned: 45 shop lines (built), 24 blueprints (five of them became
+shop content in milestone 4 and need replacements), 36 perks, 45 tree nodes,
 12 Shift cards, 9 museum sets (40 pieces), 60 achievements, 7 bosses,
 5 random events.
 
 ## 1. Shop (cash, repeatable levels, cost = base x 1.15^level)
 
-Every line has milestone levels (10, 25, 50, 100) that add a visible extra,
-so long lines keep paying out surprises.
+Every line that is offered has one milestone level that adds a visible
+extra, so long lines keep paying out surprises. **All 45 lines are built
+(milestone 4); 39 are offered.** The other six wait for the system they act
+on and are not shown. The shop sorts them into nine groups; a group's icon
+stays dark until one of its lines opens.
 
-**Built so far (milestone 2), ids in brackets:** Pick Power (`pickPower`),
-Reach (`reach`), Swing Speed (`swingSpeed`), Winch (`winch`), Cage Size
-(`cageSize`), Magnet Coil (`magnet`), and two Ore Value lines, Topsoil Ore
-(`valueTopsoil`) and Stone Ore (`valueStone`). No milestone extras yet.
-The lift lines unlock with the first income, Stone Ore at 100 m.
+| Group | Line (`id`) | Each level | Base cost | Levels | Opens | Milestone extra |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pick | Pick Power (`pickPower`) | damage per hit | 10 | - | from the start | 25: **Spark Strike** (`sparkStrike`): every hit throws a spark at an exposed tile nearby |
+| | Reach (`reach`) | pick radius | 40 | 41 | from the start | 10: **Full Swing** (`fullSwing`): the rim of a swing hits as hard as its middle |
+| | Swing Speed (`swingSpeed`) | hits per second while holding | 50 | 31 | from the start | 25: **Momentum** (`momentum`): holding speeds swings up by half over 3 s |
+| | Critical Eye (`critChance`) | crit chance | 75 | 31 | 10 m | 25: **Crackle** (`crackle`): crits crack the four tiles around them |
+| | Heavy Head (`critDamage`) | crit damage | 150 | - | Critical Eye 3 | 50: **Double Crit** (`doubleCrit`): a crit can crit once more |
+| | Splinter (`splinter`) | chance a broken tile hits its neighbors | 120 | 40 | 30 m | 25: **Chain Splinter** (`chainSplinter`): splinters can splinter (3 generations) |
+| | Prospector's Luck (`luck`) | chance of double ore | 150 | 60 | 20 m | 50: **Triple Find** (`triple`): a fifth of lucky finds are triple |
+| Lift | Winch (`winch`) | cage speed | 25 | - | first sale | 25: **Express Sale** (`expressSale`): the cage sells 50 m below the surface |
+| | Cage Size (`cageSize`) | gems per trip | 40 | - | first sale | 10 / 25 / 50: **Reinforced Cage**, **Double Deck**, **Ore Hauler** (`cageTier1-3`): bigger cage sprites |
+| | Magnet Coil (`magnet`) | magnet range | 60 | 27 | first sale | 25: **Deep Magnet** (`deepMagnet`): pulls ore-bearing rubble apart near the cage |
+| | Market Contact (`market`) | sale price | 250 | - | 40 m | 50: **Bonus Trip** (`bonusTrip`): every 10th trip sells at double |
+| | Quick Hands (`quickHands`) | waiting and unloading time | 90 | 26 | 15 m | 25: **Instant Unload** (`instantUnload`) |
+| Drills | Drill Power (`drillPower`) | rig damage per second; level 1 installs the rig | 100 | - | 25 m | 25: **Spark Bit** (`sparkBit`): the bit cracks the row below the next; 50: **Second Bit** (`secondBit`): twice the damage |
+| | Bit Width (`bitWidth`) | 3, then 4 columns | 2500 | 2 | Drill Power 10 | |
+| | Overdrive (`overdrive`) | length of the Overdrive ability | 200 | 30 | Drill Power 1 | 25: **Hot Cables** (`overdriveLift`): Overdrive also doubles the lift's speed |
+| Crew | Headcount (`headcount`) | one more mole | 400 | 8 | 50 m | |
+| | Claws (`claws`) | mole damage | 150 | - | Headcount 1 | 25: **Sharp Claws** (`moleCrit`): moles land critical hits |
+| | Legs (`legs`) | mole speed | 120 | 40 | Headcount 1 | 25: **Leap** (`leap`): moles jump gaps and drop faster |
+| | Sacks (`sacks`) | gems a mole carries to the cage | 200 | 20 | Headcount 2 | 10: **Collector** (`collector`): moles pick up every gem they pass |
+| | Nose (`nose`) | chance a mole goes after ore it smells | 300 | 30 | Headcount 3 | 25: **Vein Follow** (`veinFollow`): a mole that finds ore digs out the vein |
+| Explosives | Powder (`powder`) | blast damage; level 1 brings dynamite with a full store | 500 | - | 75 m | 25: **Burning Ground** (`burningGround`): blasted rock keeps burning for 4 s |
+| | Blast Radius (`blastRadius`) | blast size | 400 | 30 | Powder 1 | 20: **Aftermath** (`aftermath`): a second blast at 60 % follows |
+| | Fuse Factory (`fuseFactory`) | time to make a charge | 350 | 30 | Powder 1 | 25: **Free Throw** (`freeThrow`): after a cave-in the next throw is free |
+| | Stockpile (`stockpile`) | one more stored charge (up to 5) | 800 | 4 | Powder 1 | |
+| | Shaped Charge (`shapedCharge`) | blast damage to keystones | 600 | - | Powder 3 | 25: **Pillar Breaker** (`pillarBreaker`): blasts always break keystones |
+| Gravity | Collapse Power (`collapsePower`) | impact energy of falling rock | 30 | - | first cave-in | 25: **Splash** (`splash`): impacts also hit the tiles beside |
+| | Loose Ground (`looseGround`) | rubble HP down | 45 | 30 | first cave-in | 25: **Self-Sweep** (`selfSweep`): rubble near the dig front falls apart |
+| | Dividend (`dividend`) | cave-in payout and loot | 60 | - | first cave-in | 25: **Jackpot** (`jackpot`): a cave-in has a 10 % chance to pay x5 |
+| | Aftershock (`aftershock`) | radius of impact damage | 80 | 31 | first cave-in | 25: **Crack Supports** (`crackSupports`): impacts crack keystones nearby |
+| | Long Echo (`longEcho`) | chain window | 70 | 32 | first cave-in | 25: **Echo Charge** (`echoCharge`): chains fill the seismograph twice as fast |
+| | Stress Sense (`stressSense`) | radius in which keystones show | 50 | 12 | first cave-in | 10: **Fall Numbers** (`fallNumbers`): keystones show how many tiles they hold |
+| Geology | Topsoil, Stone, Fossil, Crystal, Magma, Ruins, Core Ore (`valueTopsoil` ... `valueCore`) | value of that biome's ore | 50, 600, 7K, 80K, 900K, 10M, 120M | - | first sale, then the biome's depth | 25: **Rich Veins** (`richVeins`): veins grow larger in untouched ground of that biome |
+| Biome kit | Lantern Oil (`lanternOil`) | lantern radius | 2000 | 30 | 200 m | 25: **Bright Lantern** (`brightLantern`): a second, wide light |
+| | Geode Cracker (`geodeCracker`) | gems per geode | 1500 | - | waits for geodes | |
+| | Fossil Brush (`fossilBrush`) | collectible find chance | 9000 | 30 | waits for fossils | |
+| | Heat Shield (`heatShield`) | heat per hit | 1M | 30 | waits for heat | |
+| Ledger | Field Notes (`fieldNotes`) | XP gained | 500 | - | waits for levels | |
+| | Night Shift (`nightShift`) | offline efficiency | 2000 | 25 | waits for offline | |
+| | Contract Board (`contractBoard`) | contract rewards | 1000 | - | waits for contracts | |
 
-**Built in milestone 3,** all six Gravity lines, without milestone extras,
-unlocked by the first cave-in: Collapse Power (`collapsePower`), Loose
-Ground (`looseGround`, 30 levels), Gravity Dividend (`dividend`, shown as
-"Dividend"), Aftershock (`aftershock`, 31 levels), Long Echo (`longEcho`,
-32 levels), Stress Sense (`stressSense`, 12 levels: the radius in which
-keystones show without the stress view).
+How the shop is used: a bar of group icons (a gold mark: something new; a
+green dot: something affordable), the open group's lines, and a bulk choice
+(x1, x10, x100, Max). x10 and x100 buy all of it or nothing, except at a
+line's cap; Max buys as many as the cash allows. A line that just opened
+says NEW until it has been on screen for a moment; a thin track under each
+line shows the way to its milestone, and its tooltip names the extra.
+
+**Machines and abilities built (milestone 4):** the drill rig, moles and
+dynamite (see GDD.md, "Machines and helpers"); the abilities Dynamite (key
+1) and Overdrive (key 2) on a bar at the bottom of the play area.
 
 **Ores built so far:** coal (`coal`) and copper (`copper`, rare) in Topsoil,
 iron (`iron`) and silver (`silver`, rare) in Stone.
@@ -40,66 +84,24 @@ iron (`iron`) and silver (`silver`, rare) in Stone.
 shale (everything below, until each biome gets its own). Rubble exists in a
 soil and a rock variety, each with or without the ore of its biome.
 
-| Category | Line | Each level | Milestone extras (examples) |
-| --- | --- | --- | --- |
-| Pick | Pick Power | damage per hit | 25: hits throw sparks that damage a second tile |
-| | Reach | pick radius | 10: damage no longer falls off at the rim |
-| | Swing Speed | hits per second while holding | 50: holding slowly ramps up further |
-| | Critical Eye | crit chance | 25: crits crack neighbors |
-| | Heavy Head | crit damage | 50: crits can chain once |
-| | Splinter | chance a broken tile damages neighbors | 25: splinters can splinter |
-| | Prospector's Luck | chance of double ore | 50: small chance of triple |
-| Lift | Winch | cage speed | 25: cage sells on the way up above 50 m |
-| | Cage Size | gems per trip | 10 / 25 / 50: bigger cage sprite |
-| | Magnet Coil | magnet range | 25: magnet also pulls gems out of rubble |
-| | Market Contact | sell price | 50: every 10th trip sells at double |
-| | Quick Hands | unload time | 25: instant unload |
-| Drills | Drill Power | damage per second under the lift | 25: sparks, 50: second bit |
-| | Bit Width | columns drilled | caps at 4 |
-| | Overdrive | length of the Overdrive ability | 25: overdrive also speeds the lift |
-| Crew | Headcount | number of moles | caps at 8 |
-| | Claws | mole damage | 25: moles crit |
-| | Legs | mole speed | 50: moles jump gaps |
-| | Sacks | gems a mole carries to the lift | 10: unlocks carrying |
-| | Nose | chance a mole heads for ore | 50: moles find caches |
-| Explosives | Powder | blast damage | 25: blasts leave burning ground |
-| | Blast Radius | blast size | 50: second, smaller follow-up blast |
-| | Fuse Factory | charge time | 25: first throw after a cave-in is free |
-| | Stockpile | stored charges | caps at 5 |
-| | Shaped Charge | damage to slabs and supports | 25: blasts always break pillars |
-| Gravity | Collapse Power | impact energy of falling rock | 25: impacts splash sideways |
-| | Loose Ground | rubble HP reduction | 50: rubble under 10 % HP sweeps itself |
-| | Gravity Dividend | value bonus for loot from cave-ins | 25: chance of a geode per cave-in |
-| | Aftershock | radius of impact damage | 50: aftershocks crack supports |
-| | Long Echo | chain window length | 25: chains add seismograph charge |
-| | Stress Sense | keystones highlight without the stress view | 10: shows the fall size as a number |
-| Geology | Ore Value x7 | value of one biome's ores (one line per biome) | 25: that biome's veins are larger |
-| Biome kit | Lantern Oil | light radius | Crystal Caves |
-| | Heat Shield | heat gained per hit | Magma |
-| | Fossil Brush | collectible find chance | Fossil Beds |
-| | Geode Cracker | gems per geode | Stone |
-| Ledger | Field Notes | XP gained | |
-| | Night Shift | offline efficiency | |
-| | Contract Board | contract rewards | |
-
 ## 2. Workshop (Plate Cores, one-time blueprints)
 
 | Group | Blueprint | Effect |
 | --- | --- | --- |
 | Picks | Copper, Iron, Bone, Crystal, Obsidian, Rune, Core Pick | Each: x3 pick power, a new cursor sprite, its own hit effect and light color, and one passive (Iron: hits reach one tile behind the exposed one; Crystal: crits throw a flash of light; Rune: every 20th hit is a small blast) |
-| Machines | Drill Rig | Unlocks drills |
-| | Mole Burrow | Unlocks moles |
-| | Powder Shed | Unlocks dynamite |
+| Machines | ~~Drill Rig~~ | Replaced: the first level of Drill Power installs the rig (milestone 4) |
+| | ~~Mole Burrow~~ | Replaced: the first level of Headcount (milestone 4) |
+| | ~~Powder Shed~~ | Replaced: the first level of Powder (milestone 4) |
 | | Second Cage | Two lift cages alternate |
 | | Conveyor | Loose gems and rubble creep toward the lift |
 | | Ore Scanner | Ore is visible through rock and darkness |
 | | Lantern Rig | The lift carries a strong lamp |
 | | Coolant Pump | Heat drains twice as fast |
-| Abilities | Overdrive | Drills at x5 for a few seconds |
+| Abilities | ~~Overdrive~~ | Replaced: comes with the rig (milestone 4) |
 | | Pillar Charges | Blows the lowest support of the mass under the pointer |
 | | Seismic Hammer | A shockwave that damages everything on screen and drops all unstable rock |
 | | Auto-Mortar | Dynamite fires by itself at keystones |
-| Comfort | Bulk Buy | x10 / x100 / MAX buttons |
+| Comfort | ~~Bulk Buy~~ | Replaced: part of the shop (milestone 4) |
 | | Auto-Buyer | Buys the cheapest affordable shop level (toggle per category) |
 | | Sweeper Moles | Moles clear rubble first |
 | | Fourth Contract | One more contract slot |

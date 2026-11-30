@@ -150,7 +150,9 @@ Building blocks:
   inject into it. (High and Ultra quality; a particle fallback below that.)
 - **Distortion sources:** expanding shock rings, heat haze, the Core's ripple.
 - **Lines:** crack lightning racing through rock, beams, ropes and cables.
-- **Decals:** scorch marks and chipped edges baked into the chunk's albedo.
+- **Decals:** scorch marks and chipped edges. As built (milestone 4), scorch
+  is a sprite drawn over the lit scene with alpha and fades in 30 s;
+  baking it into the chunk's albedo would cost a re-bake per blast.
 - **Screen:** shake, hit-stop, slow motion, flash, chromatic split, vignette
   pulse, biome color grade with cross-fade.
 
@@ -159,7 +161,7 @@ Catalog by event (each is built together with its feature, not later):
 | Event | Effect |
 | --- | --- |
 | Pick hit | Flash of light at the hit, sparks that light the rock, chips that bounce, crack stage, tiny shake |
-| Critical hit | Radial flash, brighter and larger number, 40 ms hit-stop, ring of sparks |
+| Critical hit (built) | Radial flash, a gold number ("84!", a white double "1.2K!!"), ring of sparks, small shock ring, ping; a 30 ms hit-stop at most twice a second, 60 ms for a double |
 | Tile breaks | Tile crumbles with a dissolve, chips in its own colors, dust puff into the dust field |
 | Pick swing (built) | The cursor pick strikes on the pointer: bite, pull out, swing back, settle; one smear arc on the way down |
 | Ore in the rock (built) | Glints twinkle on the ore's own pixels, brighter for rare ore, also in unexplored rock |
@@ -177,7 +179,14 @@ Catalog by event (each is built together with its feature, not later):
 | Rubble moving (built) | Pieces drop and slide off ledges with the look they had; a thud |
 | Chain (built) | Rising tone per link; indicator with the time left |
 | Quake (built) | Banner and alarm; pulsing warm grade, tighter vignette, slight chromatic split, constant tremor, embers, tiles cracking by themselves. (Planned, not built: screen-wide crack lightning) |
-| Dynamite | White HDR flash, shock ring, a light pulse that throws moving shadows, embers, smoke column, scorch decal |
+| Dynamite (built) | Thrown with a whoosh; the stick sputters sparks and lights its surroundings, its fuse hisses, it blinks in the last 0.4 s. The blast: white HDR flash, shock ring, sparks, embers, shake, 50 ms hit-stop, a light that rises with the smoke column so the shadows move, then a scorch decal that fades over 30 s. Aftermath: a smaller second blast. Burning ground: glowing tiles shedding embers |
+| Aiming (built) | Dynamite cursor with a sputtering fuse; the tiles the blast would reach glow orange, warmer toward the middle, where the stick will come to rest |
+| Splinter, Spark Strike, lucky find (built) | Shards in eight directions / a trail of sparks to the struck tile / a golden burst with "x2 ore!"; a short crack or a sparkle up the scale |
+| Drill rig (built) | Spinning bit (four frames), grit and dust from the face it grinds, a lamp on its housing, steel cables up to the headframe; a puff and a thump when it moves down a row; a running grind that fades with distance from the view |
+| Overdrive (built) | The rig shakes, its bits glow white-hot with a flickering orange light and a glow, sparks with the grit; "OVERDRIVE!", a rising whoosh, a falling one when it ends |
+| Moles (built) | Walk, climb, dig, fall, plant and daze frames, a helmet lamp each, chips and quiet scratching while digging, a sack when they carry; a charge with a blinking fuse, then a pop with a flash and smoke; stars and a boing when knocked aside |
+| Shop (built) | A note under the cash counter when lines open (chime); NEW marks on the line, its group and the Shop tab; a milestone banner with its extra's name and a fanfare; a charge-ready "ding" over the ability bar |
+| Deep Magnet (built) | A blue crackle from the cage to the rubble it pulls apart, a zap |
 | Slab break | Hit-stop, white-out, cracks racing across the slab, the plate splitting, chromatic pulse, light shafts through the breach, payout fountain |
 | Level-up | Radial burst from the pointer, perk cards flipping in with a shine sweep |
 | Chest / geode | Lid pop, colored rarity beam with bloom, loot arcs |
