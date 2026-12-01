@@ -1,7 +1,7 @@
 {
   "name": "bedrock-breakers",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "BEDROCK Breakers - a pixel-art incremental digging game",
   "type": "module",
   "engines": {
@@ -19,7 +19,8 @@
     "smoke:dist": "node scripts/smoke.cjs --dist",
     "verify": "npm run check && npm run smoke:dist",
     "shot": "node scripts/shot.cjs",
-    "art:png": "node scripts/shot.cjs --route /art --out artifacts/art.png --full --w 1500"
+    "art:png": "node scripts/shot.cjs --route /art --out artifacts/art.png --full --w 1500",
+    "audio:check": "node scripts/audiocheck.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

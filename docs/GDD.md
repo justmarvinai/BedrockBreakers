@@ -64,11 +64,25 @@ are the core loop:
   computed on the art-pixel grid, so it stays pixel art. Graphics quality is
   selectable (Low to Ultra).
 - Smooth camera, 60 Hz logic with interpolated rendering for high-refresh
-  monitors.
+  monitors. As built (milestone 9): the player moves the view (wheel, arrow
+  keys or W/S, Page Up/Down, Home back to the dig front); it does not follow
+  every dug row, except to keep the pick in view when it digs at the
+  bottom edge. A hint names Home when the dig front is far away.
+- Screen shake (as built in milestone 9) comes only from rock coming down:
+  a cave-in landing, a quake, an arch, a blast. The pick's own hits never
+  shake the view. It is at most 2.5 art pixels at Full and Half by default;
+  the seismograph's needle shows the ground moving without moving the view.
 - Animated machinery, helpers, critters and liquids. No player character:
   the pointer is the pick.
 - Synthesized sound effects and generated ambience layers per biome; audio
-  files can replace them later.
+  files can replace them later. As built (milestone 9): music made in code
+  too, a mood per biome (key, scale, tempo, four chords, its own timbres)
+  in three layers: a soft pad always, a wandering melody with an echo once
+  the mine gets busy, a low pulse when it is loud (a quake, a boss, a run
+  of cave-ins). Effects, music and ambience have their own volume (Off to
+  100 % in quarters, in the settings; M mutes all), and everything meets in
+  a limiter and a soft clipper, so a pile of sounds is squeezed, not
+  clipped.
 
 ### Screen layout (16:9 reference, 640x360 art pixels)
 
@@ -179,7 +193,9 @@ color grade blend over the 20 rows around each biome border.
    near; the pointer sweeps up the rest.
 5. **Haul and sell.** The lift cage rides the center shaft to the surface,
    sells, returns.
-6. **Spend.** Shop levels, Workshop blueprints, perks on level-up.
+6. **Spend.** Shop levels, Workshop blueprints, perks on level-up; from
+   30 m the factory turns sold ore into ingots for its floors (machines
+   that add to the loop: a stronger pick, drones, more for every sale).
 7. **Break the slab,** ideally by dropping a roof on it. Next biome.
 8. **Tectonic Shift** at the Core: restart with permanent power and a new world.
 
@@ -276,12 +292,17 @@ the museum and the trophies will outlast a Tectonic Shift (milestone 8).
   cage's load and heals cracked tiles.
 - **Drills:** mounted under the lift, bore the center shaft down. They make
   the game idle and cut the vertical half of every block.
-  As built (milestone 4): the first level of Drill Power installs a rig at
-  the bottom of the lift shaft; the cage parks on top of it. It grinds the
-  row under the two lift columns (three, then four with Bit Width) and lowers
-  itself when the row is open; a player who digs the shaft deeper by hand
-  just moves it down. Overdrive (key 2 or its button) runs it five times as
-  fast for 3 s and more with the Overdrive line, then waits 45 s.
+  As built (milestone 4): the first level of Drill Power installs a rig. It
+  grinds the row under its two columns (three, then four with Bit Width) and
+  lowers itself when the row is open; a player who digs deeper by hand just
+  moves it down. Overdrive (key 2 or its button) runs it five times as fast
+  for 3 s and more with the Overdrive line, then waits 45 s.
+  Changed in milestone 9: the rig bores a lane of its own, the two columns
+  right of the lift shaft, so the cage no longer rides through it. A
+  reamer on its side cuts the lift's two columns down to the rig's row as
+  it goes (with the force of its bit), so the cage follows it down side by
+  side. Bit Width widens the lane away from the lift; falling rock never
+  slides into either way down.
 - **Moles:** animated helpers that tunnel sideways, later carry gems and sniff
   out ore. They cut the horizontal half.
   As built (milestone 4): moles come out at the bottom of the shaft (one per
@@ -309,6 +330,32 @@ the museum and the trophies will outlast a Tectonic Shift (milestone 8).
   number, a flash and a short freeze); a splinter hits the four neighbors of
   a broken tile for 40 % of the damage; a lucky ore tile drops double (or
   triple) ore.
+- **The factory** (milestone 9): a tower on the surface, right of the
+  headframe, built floor by floor into the sky. It is meant to be simple
+  to run: one new currency (ingots), five floors, each a number or a
+  machine, nothing to route or wire. The **Smelter** (from 30 m, built for
+  $250) takes the ore the cage sells (the sale pays as before) into its
+  hopper: every gem brings its biome's number in ore units (Topsoil 1,
+  Stone 2, ... Core 7), ten units melt into an ingot, one unit a second at
+  first. A conveyor carries the ore from the headframe; the furnace glows,
+  the stack smokes while it works, ingots pile up on a pallet. Ingots build
+  and upgrade the floors above it (x1.15 a level, 25 levels each): the
+  **Forge** (+10 % pick power a level), the **Drone Bay** (from 60 m:
+  mining drones), the **Assembly Line** (from 120 m: +10 % for every
+  machine: rig, moles, dynamite, drones) and the **Refinery** (from
+  200 m: +4 % sale price a level). Each floor is a room seen in
+  cross-section, like the mine: a hammer, robot arms, a coin press. The
+  view can rise above the surface to see the tower. Like the shop, the
+  factory belongs to the run and starts over after a Shift.
+- **Mining drones** (milestone 9): the Drone Bay's first level sends one
+  drone, every five levels another, five at most. A drone flies from the
+  bay to the dig front, picks an exposed tile near it (ore first, never a
+  slab or the Heart, one drone per tile), hovers on its open side and
+  strikes it twice a second with 30 % of the pick's power (+15 % a level,
+  times the Assembly Line). What it breaks goes through the same rules as
+  everything else: its ore flies straight to the cage, and the rock it
+  undermines comes down. Each carries a small cold lamp, so drones light
+  the dark biomes where they work.
 - **Workshop machines** (milestone 6): ore scanner, auto-mortar, pillar
   charges, seismic hammer, conveyor, coolant pump, lantern rig, a second
   cage, the rubble chute, the slab bit, flares, auto-overdrive, sweeper
@@ -424,7 +471,8 @@ celebrated.
 
 Title screen, three save slots with export / import, pause menu, settings
 (graphics quality, pixel scale, UI scale, volumes, shake and flash intensity,
-number notation, key bindings), rich tooltips, a first-run tutorial of four prompts, a
+number notation, key bindings), rich tooltips, a first-run tutorial (as
+built in milestone 9: seven numbered prompts and a factory prompt, below), a
 journal with statistics and achievements, offline progress on return
 (capped at 8 h). See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
@@ -434,6 +482,17 @@ points a level, the tree's Night Owl by 25; at most all of it), for at
 most 8 hours and only after a minute away. A welcome-back panel says how
 long it was and what the mine earned; the run waits under it until
 "Collect". Depth does not advance offline.
+
+As built (milestone 9), the guided start teaches by watching: it never
+takes control, says the next thing when it fits, and skips what the
+player has already done. First steps: 1 dig (an arrow at the shaft's
+floor), 2 ore bursts into gems, sweep them to the cage (an arrow at the
+nearest ore), 3 the cage rides up and sells, 4 spend it in the shop (an
+arrow at Pick Power's price). Then the first cave-in's prompts, numbered
+5-7 (dig along the seam, the keystone, what a cave-in leaves). At 30 m a
+prompt with the factory's icon points at the Factory tab and then at the
+Smelter; it ends when the Smelter stands, or after 40 s. Progress is saved;
+a save from before the guided start begins after its first steps.
 
 ## 9. Number formatting
 

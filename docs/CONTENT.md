@@ -361,3 +361,22 @@ As built (milestone 7):
   along a floor near the dig front; click it for a rare chest) and the
   **Tremor** (every damaged tile within 14 rows of the dig front breaks).
   The Firefly Swarm is not built.
+
+## 9. The factory (ingots, built in milestone 9)
+
+A tower on the surface beside the headframe, one floor above the other,
+built and upgraded in the Factory tab (from 30 m). Ingots come only from
+the Smelter, which melts the ore the cage sells (the sale pays in full as
+before). Like the shop it belongs to the run. Floors stop at level 25;
+every level costs x1.15 the last.
+
+| id | Floor | Opens | First level | Each level |
+| --- | --- | --- | --- | --- |
+| `smelter` | Smelter | 30 m | $250 (then from 2 ingots) | melts 25 % faster (1 ore unit a second at level 1); the hopper holds 2 minutes of work |
+| `forge` | Forge | 30 m, on the Smelter | 3 ingots | +10 % pick power |
+| `droneBay` | Drone Bay | 60 m, on the Forge | 6 ingots | a drone at level 1, another every 5 levels (5 at most); each strikes twice a second with 30 % of the pick's power, +15 % a level |
+| `assembly` | Assembly Line | 120 m, on the Drone Bay | 10 ingots | +10 % for every machine (rig, moles, dynamite, drones) |
+| `refinery` | Refinery | 200 m, on the Assembly Line | 15 ingots | +4 % sale price |
+
+Ore units per gem: the number of the gem's biome (Topsoil 1 ... Core 7;
+the Abyss's ore counts as the Core's). Ten units make an ingot.

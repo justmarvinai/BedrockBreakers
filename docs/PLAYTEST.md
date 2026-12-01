@@ -16,7 +16,95 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 8 - Tectonic Shift (built, waiting for your play-test)
+## Milestone 9 - Juice and audio, the factory (built, waiting for your play-test)
+
+Judge three things above all: *are your four fixes right (the shake, the
+camera, the hover box, the rig beside the cage)*, *is the factory easy to
+run and does it add to the loop rather than distract from it*, and *does
+the game sound good now (the music, the mix)*.
+
+Use headphones or speakers for this one: much of it is sound, and I cannot
+hear it.
+
+### Your fixes (five minutes, a new game: `/?fresh`)
+
+1. **Screen shake.** Dig: the view should never shake. Bring a block down
+   (dig along the sand seam to the wall): a short, small shake when it
+   lands. Try Off, Half (the default) and Full in the settings (the gear).
+   Tell me if Half is still too much.
+2. **The camera.** Dig downward: the view only comes down when you dig at
+   its bottom edge. Wheel, arrow keys or W/S look around; Home brings you
+   back to the dig front (a hint says so when you are far away).
+3. **The hover box** sits on the tile under the pointer everywhere in the
+   shaft (dim where the pick cannot strike).
+4. **The rig** (Drill Power, from 25 m) digs its own lane to the right of
+   the cage's shaft and cuts the cage's way down beside it as it goes. The
+   cage should never be inside the rig.
+
+### The guided start (a new game, five minutes)
+
+Seven numbered prompts: dig, sweep gems to the cage, the cage sells, buy in
+the shop, then the first cave-in's three. Each moves on as soon as you
+have done the thing. Arrows point into the shaft, at ore, at the Shop tab
+and at Pick Power's price. Too much? Too little? Anything confusing?
+
+### The factory (ten to twenty minutes)
+
+1. At **30 m** a prompt with a little factory icon points at the new
+   **Factory** tab; scaffolding appears right of the headframe. Build the
+   **Smelter** ($250).
+2. From now on every sale also fills its hopper: the conveyor carries ore
+   from the headframe, the furnace glows and the stack smokes, ingots pile
+   up on the pallet ("+1 ingot"). The tab shows the hopper and the next
+   ingot. Better ore (deeper biomes) is worth more ingots.
+3. Ingots build the floors above: the **Forge** (pick power), the **Drone
+   Bay** (60 m: mining drones), the **Assembly Line** (120 m: every
+   machine) and the **Refinery** (200 m: sale price). Each floor is a room
+   with its machine at work. Scroll up to see the tower.
+4. **Drones** fly from the bay to the dig front, drill exposed rock (ore
+   first) and send what they free to the cage. They light the dark
+   biomes. Watch them bring rock down.
+
+Quick look without the climb: `/?debug&fresh`, `J` once (it digs down to
+the Hardpan and breaks it, about 100 m), `=` a few times for cash, then
+build in the Factory tab.
+
+### Sound and music
+
+- **Music:** a mood per biome; it grows busier when you dig hard, bring
+  rock down, or fight a slab. Does it fit? Is it too loud, too quiet, too
+  repetitive?
+- **The mix:** the settings have three volumes now (effects, music,
+  ambience). M still mutes everything.
+- New sounds: an ingot's pour, a floor going up, the drones' buzz, the
+  Forge's distant clank.
+
+### Performance (please)
+
+On the machine you care about (and a Steam Deck, if you have one), open
+`/?bench&q=medium` (and `&q=high`): 30 seconds of heavy play, then a panel
+with frame times (mean, median, p95, worst). Send me the numbers (they are
+in the browser console as one JSON line too). F3 shows frame times while
+you play, and GPU time where the browser offers it.
+
+### Also new
+
+- Cash numbers come in sizes: a small trickle, a usual sale, a big one, and
+  a huge one (well above your usual sale, and the first sale of a run) that
+  drops in and makes the counter jump.
+- A price you can pay catches a shine now and then; a dock page slides in.
+
+### What helps most
+
+- Is Half shake now comfortable? Should the default be Off?
+- Does the free camera ever get in your way (losing the dig front)?
+- Is the factory simple enough? Is it worth its tab?
+- Music: keep, change, or off by default?
+- The `?bench` numbers from your hardware.
+
+---
+
+## Milestone 8 - Tectonic Shift (played)
 
 Judge two things above all: *does a Tectonic Shift feel like a reward you
 want to earn again (the shards, the tree, the card), and does the next run

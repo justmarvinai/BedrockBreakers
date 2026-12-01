@@ -31,11 +31,12 @@ environment checks outside the repository are fine; changes to `src/`,
 ## State of the code
 
 Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
-machines), 5 (biomes I and slabs), 6 (biomes II), 7 (meta) and 8 (the
-Tectonic Shift) are built. Milestone 8 is waiting for the owner's
-play-test; the twist gate after milestone 3 was treated as passed (see
-DECISIONS.md). Nothing of milestone 9 may be built before the owner says
-so.
+machines), 5 (biomes I and slabs), 6 (biomes II), 7 (meta), 8 (the
+Tectonic Shift) and 9 (juice and audio, with the factory and the guided
+start the owner asked for) are built. Milestone 9 is waiting for the
+owner's play-test; the twist gate after milestone 3 was treated as passed
+(see DECISIONS.md). Nothing of milestone 10 may be built before the owner
+says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -119,8 +120,31 @@ so.
   (`game/offline.ts`) is applied by boot, which knows the clock. The
   session pauses the run for the Shift's heave and cards, the welcome-back
   panel and the credits.
-- Not yet: the full sound set and music, the performance pass (milestone
-  9); the title screen, slots and settings (milestone 10).
+- The factory in one paragraph (milestone 9): `game/factory.ts` holds
+  five floors bought with ingots (the Smelter's first level with cash);
+  every gem the cage catches adds its biome's number to `Sim.cargoUnits`,
+  and a sale hands the sold share to the Smelter's hopper (`feedSmelter`),
+  which melts into ingots in `Factory.update`. Floors are numbers in
+  `Sim.recompute` (after everything else). Drones (`game/drones.ts`) hit
+  through `Sim.droneHit` like the rig through `drillHit`; what they free
+  is tagged for the cage. The tower and drones are drawn by
+  `view/factory.ts` (art in `art/factory.ts`); the camera's `sky` lets the
+  view rise to the tower's top.
+- The rig (milestone 9) bores its own lane, the two columns right of the
+  lift's, and reams the lift's columns down to its row (`Drill.ream`);
+  Bit Width widens the lane away from the lift. The camera only moves when
+  the player moves it (and `reveal` keeps the pick in view at the bottom
+  edge); screen shake comes only from rock coming down (`Fx.shake`; the
+  seismograph's needle is `groundShake`).
+- The guided start (`ui/tutorial.ts`) reads the Sim and never steers it;
+  its progress is `Sim.onboarding` (saved). It points at world cells and
+  at interface controls by their `ui.rects` ids.
+- Audio (milestone 9): effects, music and ambience buses meet in a master
+  gain, a limiter and a soft clipper (`engine/audio.ts`); music is
+  `engine/music.ts`, driven by `Session.musicTick` (the biome in view, how
+  busy the mine is).
+- Not yet: the title screen, slots and settings, key bindings (milestone
+  10); measured performance on real hardware (the owner's, with `?bench`).
 - Developer keys exist only with `?debug` (`J` digs down to the next slab,
   stops at the Heart's chamber, then goes 100 m at a time). `?seed=N` and
   `?fresh` runs are not saved; the smoke test relies on that.
@@ -206,6 +230,7 @@ npm run build          # typecheck + production bundle in dist/
 npm run smoke          # real-input end-to-end test (headless Chromium)
 npm run verify         # tests + build + smoke test on the production bundle
 npm run art:png        # render the /art gallery to artifacts/art.png
+npm run audio:check    # render the music and an effects pile-up offline; fails at full scale
 npm run shot -- --out artifacts/x.png --w 1920 --h 1080 --route "/?q=high&seed=7" --dig 30 --tile 12,28
 ```
 
@@ -218,11 +243,14 @@ it to `package.json`. The page exposes `window.__bb` for scripts.
 `--wait <ms>`. Pages: `/` game, `/art` gallery, `/fx` effects lab. Query
 options: `?q=low|medium|high|ultra`, `?light=banded`, `?glow=soft`,
 `?scale=N`, `?seed=N` (fixed world, not saved), `?fresh` (ignore the save),
-`?debug` (developer keys).
+`?debug` (developer keys), `?bench` (a 30-second stress scene with
+frame-time percentiles; for real hardware, combine with `?q=`).
 
 To catch a moment in a screenshot, freeze the simulation from `--eval`:
 `window.__bb.game.loop.hitStop(30)`, then set the state you want (for
-example `game.sim.sinceSwing = 0.05` for a pick frame).
+example `game.sim.sinceSwing = 0.05` for a pick frame). The interface is
+built in `update()`: to freeze it at a chosen tick, set `game.ticks`, call
+`game.update()` once, then the hit-stop.
 
 Headless Chromium here renders WebGL2 through a software GPU without any
 flags (multiple render targets, half-float targets and float filtering were
@@ -415,3 +443,23 @@ for performance numbers.
   `Session.pausedTick` as well.
 - An endless blow (`Infinity`, meant for keystones) is never the Heart's:
   `Heart.hit` ignores it, and keystone searches skip pooled tiles.
+- The dev server serves the files as they are on disk. Editing `src/`
+  while `npm run smoke` runs can hand a later step (a reload) a
+  half-finished change; the smoke test then fails for no reason of its own.
+- Vitest 5 does not print the console output of passing tests: a scratch
+  bot has to write its numbers to a file.
+- `batch.drawn` keeps counting until the F3 overlay resets it: count a
+  frame's quads as the difference across the frame.
+- A soft clipper whose tanh curve is scaled to reach the ceiling also
+  raises quiet sound (its slope at zero is above one). Keep the curve
+  linear below its knee and feed the shaper half the signal.
+- The pick only strikes rock that is open on a side. A scripted cut must
+  start at the open end and work outward.
+- The rig's lane does not open the cage's way down; its reamer does
+  (`Drill.ream`). Without it the cage stays behind while the rig goes
+  down, and the idle loop stops paying.
+- One seed is not a measurement. A change looked seven minutes slower to
+  the Core on one seed; over eight seeds it was within 2 %. Compare
+  pacing on eight seeds before believing a difference.
+- The shop's prices are drawn by `priceButton`, not `button`: an effect
+  for every price (the shine) has to go into both.

@@ -462,6 +462,48 @@ nothing under a minute away (`OFFLINE_MIN_SECONDS`). `incomeRate` is the
 moving average the contracts already use (about three minutes, contract
 pay left out). Depth does not advance offline.
 
+## The factory (built in milestone 9)
+
+- **Ingots:** every gem the cage sells brings ore units (its biome's
+  number, 1-7) into the Smelter's hopper; `SMELT_UNITS_PER_INGOT` = 10
+  units make an ingot. The Smelter melts `1 x (1 + 0.25 x (level - 1))`
+  units a second and its hopper holds 120 s of that (more ore is simply
+  sold). Early on the cage is the limit (about 8-30 units a trip), later
+  the Smelter.
+- **Costs:** the Smelter's first level is $250, every other first level
+  and every upgrade is ingots, `ceil(base x 1.15^level)` with bases 2
+  (Smelter), 3 (Forge), 6 (Drone Bay), 10 (Assembly Line), 15 (Refinery).
+  Floors stop at level 25 (`FACTORY_MAX_LEVEL`): an uncapped multiplier
+  line runs away once income soars.
+- **Effects at level 25:** Forge pick power x3.5, Assembly Line machines
+  x3.5, Refinery sale price x2, Drone Bay five drones at 30 % x 4.6 = 138 %
+  of the pick each, twice a second (a pick held down swings six times a
+  second, so five such drones dig about as much as two players).
+- **Drones** fly at 150 px/s (three times that when far), look for rock
+  within six rows above the dig front and one below, and never touch a slab
+  or the Heart.
+
+### Measured (milestone 9)
+
+The bot of milestones 6-8, which now also builds the cheapest factory
+floor it can afford; first run, minutes, average of eight seeds (1-8):
+
+| | 100 m | 200 m | 300 m |
+| --- | --- | --- | --- |
+| Milestone 8 code | 6.45 | 12.94 | 15.08 |
+| Milestone 9, no factory | 6.65 | 12.79 | 15.35 |
+| Milestone 9, no factory, no reamer | 6.55 | 13.15 | 15.98 |
+| Milestone 9 with the factory | 6.65 | 12.44 | 14.39 |
+
+To the Core (600 m), seeds 7 and 99: 25.9 and 21.0 minutes without the
+factory, 22.6 and 16.9 with it (milestone 8: 27.3 and 15.9). By the Core
+the bot had the Smelter at 15-17, the Forge at 12-13, the Drone Bay at 7-8
+(two drones), the Assembly Line at 3-5 and the Refinery at 0-1, from 300-400
+ingots. The drones broke only 11-20 tiles on the way: their worth is the
+idle digging they add and the cave-ins they start, not depth. The factory
+makes the first run about 5 % faster by 300 m and 13 % by the Core;
+milestone 11 tunes it with the rest.
+
 ## Tuning method (balance milestone)
 
 1. `npm run sim`: the pure game logic with a scripted player (digs the best

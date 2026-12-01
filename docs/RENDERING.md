@@ -169,9 +169,9 @@ Catalog by event (each is built together with its feature, not later):
 
 | Event | Effect |
 | --- | --- |
-| Pick hit | Flash of light at the hit, sparks that light the rock, chips that bounce, crack stage, tiny shake |
+| Pick hit (built) | Flash of light at the hit, sparks that light the rock, chips that bounce, crack stage. No shake: the owner's call in milestone 9, only falling rock shakes the view |
 | Critical hit (built) | Radial flash, a gold number ("84!", a white double "1.2K!!"), ring of sparks, small shock ring, ping; a 30 ms hit-stop at most twice a second, 60 ms for a double |
-| Tile breaks | Tile crumbles with a dissolve, chips in its own colors, dust puff into the dust field |
+| Tile breaks (built) | Chips in its own colors, a dust puff into the dust field, a light flash. Not built: a dissolve. The tile is re-baked the moment it breaks, so a dissolve would need a copy of its old pixels kept on the GPU; the chips and dust carry the moment well enough |
 | Pick swing (built) | The cursor pick strikes on the pointer: bite, pull out, swing back, settle; one smear arc on the way down |
 | Ore in the rock (built) | Glints twinkle on the ore's own pixels, brighter for rare ore, also in unexplored rock |
 | Ore breaks (built) | Gems arc out, sparkle burst, short light pulse in the ore's color, new gems flash white |
@@ -232,7 +232,12 @@ Catalog by event (each is built together with its feature, not later):
 | Tectonic Tree (built) | A constellation over the dimmed play area: links in each branch's color once taken, nodes in slots (brass when owned, a pulsing glow in the branch's color when they can be taken, dark when out of reach), keystones larger with a gold edge, the price under the nodes within reach; taken: the node flashes white, a rising ping (a chord for a keystone) |
 | Slab fragment, Breaker (built) | Plate Tectonics: pink core sparks, a beam and a light, "+1 Plate Core: a slab fragment". Breaker: the Seismic Hammer's whole show and "Breaker!" |
 | Welcome back (built) | A panel over the darkened screen: the time away, the amount in the display face with a coin, what share of the income it was; coins and a warm chord on Collect, then the counter rolls up |
-| UI | Shine sweep on affordable buttons, glow on rare frames, sliding panels, dissolving transitions. As built: the interface has two layers; the perk cards, the achievement toast and the tooltip are drawn over the floating numbers and banners |
+| UI | Shine sweep on affordable buttons, glow on rare frames, sliding panels, dissolving transitions. As built: the interface has two layers; the perk cards, the achievement toast and the tooltip are drawn over the floating numbers and banners. Milestone 9: every price that can be paid catches a slanted shine about every three seconds (each at its own time); a dock page slides up into place when its tab opens; rare frames glow (the perk cards). Dissolving transitions wait for the game shell |
+| Numbers by size (built, milestone 9) | Cash numbers are drawn by how they compare with a usual sale: a trickle small and quick, a usual one bold, a big one in the display face, a huge one (2.5x the usual or more, and the first sale of a run) drops in white on a dark plate, stays longer and punches the cash counter. "Zoom punches" are these: the world never zooms (section 2) |
+| Screen shake (milestone 9) | Only rock coming down shakes the view: a cave-in landing, a quake, an arch, a blast, the Seismic Hammer. At most 2.5 art pixels at Full, the square of the shake's strength, mostly vertical; Half is the default. The seismograph's needle swings on its own (the ground moving without the view moving) |
+| Factory (built, milestone 9) | A tower of rooms in cross-section beside the headframe, lit like everything else. The Smelter: ore rides an inclined conveyor from the headframe and fills the hopper (its fill shows), the furnace's fire flickers in three frames (dimmer while it waits), a warm light; a pour lights the molds and throws sparks, with a hiss and a clink, and "+1 ingot"; ingots pile up on a pallet. The Forge's power hammer lifts slowly and drops (sparks off the glowing bar, a distant clank), its hearth's coals flicker; the Drone Bay's pad lights chase; the Assembly Line's belt runs with parts and two robot arms; the Refinery's press stamps and its gauge glows. A smokestack up the side smokes (steadily while the furnace works), the roof's beacon blinks red. Scaffolding stands where the next floor can go up. A new floor: dust along its deck, weld sparks, a warm flash, rivets and a rising chord, a banner with what it does |
+| Drones (built, milestone 9) | Small quadcopters (two rotor frames, an amber stripe) with a cold lamp that lights where they work; they bob while hovering and shake while drilling; each strike throws grit and cold sparks with a thin buzz (one in nine ticks at most) |
+| Guided start (built, milestone 9) | The tutorial's plate with "n/7"; arrows in the world (into the shaft's floor, at the nearest ore) and at interface controls (the Shop tab, Pick Power's price, the Factory tab, the Smelter's price), bobbing toward them; the factory's prompt shows the factory's icon instead of a number |
 
 ### Falling rock without re-baking (milestone 3)
 
@@ -276,6 +281,7 @@ the final blit).
 | Distortion | off | on | on | on |
 | Dust field | particles | particles | fluid | fluid, finer |
 | GPU particles | 5k | 15k | 40k | 80k |
+| Point lights per frame (milestone 9) | 48 | 64 | 96 | 128 |
 | Light shafts | off | on | on | on |
 
 The level is chosen automatically from measured frame time on first start
@@ -301,8 +307,23 @@ and can be changed in settings. Low must still look good, not broken.
   switches and a frame-time readout.
 - `npm run art:png`, `npm run shot`: headless renders for review.
 - F3 overlay: fps, frame time, quality, draw calls. F4 cycles through the
-  render targets (albedo, normal, emissive, light, bloom).
+  render targets (albedo, normal, emissive, light, bloom). Milestone 9
+  added the last five seconds' frame times (mean, p95, worst), the GPU's
+  time per frame where the browser offers a timer
+  (`EXT_disjoint_timer_query_webgl2`, `engine/gl/timer.ts`; desktop
+  Chrome and Edge do, most others do not) and the lights drawn.
+- `?bench` (milestone 9): a 30-second stress scene on a seeded, unsaved
+  run: a ragged pit, every machine and five drones, dynamite every second,
+  a block of rock brought down every five seconds, a crit-heavy pick. It
+  records every frame after a 3 s warm-up and shows the mean, median, p95,
+  p99 and worst frame (and the GPU's, where it can), peak quads and lights,
+  and logs the same as JSON. Combine with `?q=`. This is how the owner
+  measures the targets of section 7 on real hardware; the headless
+  software renderer here says nothing about speed.
+- `node scripts/audiocheck.cjs` (milestone 9): renders the music of every
+  biome (quiet and busy) and a pile-up of effects offline through the
+  game's own mix and reports peak and loudness; full scale fails it.
 - Shaders live in `render/shaders.ts` as strings; Vite reloads the page when
   they change.
-- Not built yet: GPU timer queries in the overlay, a fixed clock for
-  reproducible captures, golden-image comparison (milestone 9).
+- Not built yet: a fixed clock for reproducible captures, golden-image
+  comparison.

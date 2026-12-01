@@ -3,6 +3,92 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 9 built: decisions made along the way
+
+The owner said "Start with Milestone 9", asked for four fixes first, and
+offered two additions (a simple factory, a guided start) "if it fits".
+Both fit; "for all questions go with your recommended defaults". These
+choices were not in the plan, or changed it.
+
+- **Screen shake only from rock coming down.** The owner found it far too
+  strong even at Half, and asked that digging never shake. Now: a cave-in
+  landing, a quake, an arch, a blast, the Seismic Hammer, the slab and
+  Heart breaks shake the view; the pick, crits, slab hits, chests, the
+  rig and everything else do not. The strength is the square of a decaying
+  trauma, at most 2.5 art pixels at Full (it was up to 10), mostly
+  vertical; Half stays the default. The seismograph's needle swings on its
+  own value, so the ground can be seen moving without the view moving.
+- **A camera the player moves.** It used to follow every row dug. Now the
+  wheel (3 rows a notch), arrow keys or W/S, Page Up/Down move it, Home
+  brings it back to the dig front, and a hint names Home when the front is
+  far away. The one exception: when the pick breaks a tile below 82 % of
+  the view's height, the view comes down to put that row at 55 %, so a
+  player digging down never digs blind.
+- **The hover box is always shown** (dim where the pick would not strike).
+- **The rig has a lane of its own.** The two columns right of the lift's;
+  the cage no longer rides through it. Alone, that would leave the cage
+  behind while the rig goes down, and the idle loop would stop paying. So
+  the rig reams the lift's two columns down to its own row as it goes
+  (with the force of its bit, on top of it): the two stay side by side and
+  the cage follows. Bit Width now widens the lane away from the lift.
+  Measured (bots, eight seeds, first 300 m): without the reamer 6 % slower
+  than with it; with it within 2 % of milestone 8. (One seed looked seven
+  minutes slower at first; over eight seeds that was that seed's chaos.
+  The bot digs the cage's shaft itself, so an idle player would feel the
+  reamer more.)
+- **The factory is meant to be easy to run.** One new currency (ingots),
+  five floors in a fixed order, each a plain number or a machine; no
+  routing, belts to place or recipes. Ingots come from the ore the cage
+  sells *without taking anything from the sale*, so the factory never
+  competes with the shop for cash. It opens at 30 m (after the first steps
+  and the first cave-in), the Smelter costs $250 (a first purchase anyone
+  can make by then), the floors above open at 30, 60, 120 and 200 m.
+- **The factory belongs to the run** and starts over after a Shift, like
+  the shop (USER_QUESTIONS F1). Floors stop at level 25: the Forge then
+  gives x3.5 pick power, the Assembly Line x3.5 machines, the Refinery x2
+  sale price (it was +8 % a level, halved: price multiplies everything).
+- **Drones** are the factory's automation for the mine: they strike with a
+  share of the pick's power (so they grow with the player), dig near the
+  dig front (ore first), never touch a slab or the Heart, and what they
+  undermine comes down: they make cave-ins like everything else.
+- **The guided start** is seven numbered prompts: four first steps (dig,
+  sweep up gems, the sale, the shop) and the first cave-in's three (its
+  old four prompts, with the keystone one as a variant of the second),
+  then a prompt with the factory's icon at 30 m. It watches and never
+  takes control; each step ends when the player has done the thing, in
+  any order. Saves from before begin after the first steps.
+- **Music is made in code** like the effects (Q6): a mood per biome, three
+  layers that follow how busy the mine is. Defaults: effects 100 %, music
+  50 %, ambience 75 %. A limiter and a soft clipper sit on the master: a
+  pile-up of effects measured +0.1 dBFS with the limiter alone, -2.4 with
+  both.
+- **No zoom punches.** The world never zooms (pixel art, RENDERING section
+  2). The "punch" is in the interface: a huge number drops in on a plate
+  and the cash counter pulses.
+- **Not built:** a dissolve for breaking tiles (the tile is re-baked at
+  once; a dissolve would need a GPU copy of its old pixels) and sun shafts
+  in Topsoil (the daylight that reaches into the shaft carries it).
+- **Performance is measured by the owner.** Built here: a light cap per
+  quality, the GPU timer and frame-time percentiles in F3, and `?bench`.
+  The headless renderer here is software and says nothing about speed (T5
+  stays open).
+
+## 2026-12-01 - Milestone 8's open questions keep their defaults
+
+The owner said "Start with Milestone 9" and "for all questions go with
+your recommended defaults". So: the snowball after a Shift is tuned in
+milestone 11 (T1); the Heart heals on its beat, pool 200 Bedrocks (T2);
+the Shift is made when a card is taken (T3); the Abyss is deep, not
+endless (T4). Sound and performance stay open until the owner hears and
+measures them (T5).
+
+The same message asked for four fixes before milestone 9: a much weaker
+screen shake that only falling rock sets off, a camera the player moves
+(not one that follows every dug row), the hover box always visible, and
+the drill rig out of the cage's way. It also asked, optionally, for a
+simple factory on the surface that builds up into the sky and for a
+guided start. Both are built with milestone 9 (see the next entry).
+
 ## 2026-12-01 - Milestone 8 built: decisions made along the way
 
 The owner said "Start with Milestone 8". These choices were not in the

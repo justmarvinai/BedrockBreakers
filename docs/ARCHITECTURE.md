@@ -27,13 +27,17 @@ src/
     display.ts            window -> pixel scale -> art-pixel view size
     loop.ts               60 Hz simulation, interpolated render, hit-stop
     input.ts              pointer, wheel, keys (latched per tick)
-    audio.ts              WebAudio synth voices
+    audio.ts              WebAudio synth voices; the mix (effects, music and ambience
+                          buses, master, limiter, soft clipper), a voice cap
+    music.ts              music made in code: a mood per biome, pad, melody, pulse
+    perf.ts               frame-time summaries (mean, median, p95, p99, worst)
     rng.ts                seeded hash, value noise, PRNG (world generation)
     gl/                   the only code that talks to WebGL2
       device.ts           context, capabilities, context loss
       shader.ts           compile, link, uniform cache
       target.ts           textures and render targets
       batch.ts            instanced quad batch
+      timer.ts            GPU time per frame, where the browser offers a timer
   render/                 the frame graph (see RENDERING.md)
     frame.ts              targets and pass order
     shaders.ts            every GLSL program (TypeScript strings)
@@ -56,6 +60,8 @@ src/
                           new blueprints and collection pieces
     meta.ts               icons of perks, trophies and events, the museum's pieces
     prestige.ts           the Core Shard, the Heart's icon, the four keystones
+    factory.ts            the factory's floors and moving parts, roof, stack,
+                          scaffold, conveyor, drones, ingots and their icons
     font.ts               the hand-drawn face and its derived faces
     uikit.ts              frames and icons
   game/                   rules and state (no DOM, no GPU, no audio)
@@ -65,7 +71,11 @@ src/
     digging.ts            which tiles a pick hit damages
     support.ts            what holds the rock up; what falls if a tile goes; keystones
     collapse.ts           cave-ins: tremble, let go, fall, impact, shatter or rubble, chains
-    drill.ts              the drill rig: follows the shaft bottom, grinds the row below, Overdrive
+    drill.ts              the drill rig: its own lane beside the lift shaft, grinds the row
+                          below, Overdrive
+    factory.ts            the factory: floors, ingot costs, the Smelter's hopper and melt,
+                          what each floor gives
+    drones.ts             mining drones: choose a tile near the dig front, fly, strike
     moles.ts              the crew: pathing, galleries, keystone charges, carrying, sniffing ore
     dynamite.ts           charges, sticks (falling, planted, fuse), blasts, burning ground
     slabs.ts              the boss plates: pools, rules (and The Bedrock's phases),
@@ -104,9 +114,12 @@ src/
     deep.ts               lava (sprites, light, haze), embers, flares, ruin torches,
                           rune light, the Core's heartbeat, Ore Scanner / Seam Finder
     meta.ts               the golden vein (seams, glints, light) and the lost cart
+    factory.ts            the tower, its moving parts, the conveyor's ore, the drones,
+                          their lights
     terrain.ts            chunk textures, background baking, partial re-bakes
     backdrop.ts           sky, parallax hills, the museum on the surface
-    camera.ts             follow + free look, interpolated
+    camera.ts             moved by the player (wheel, keys, Home); comes down only to
+                          keep the pick in view; may rise to the factory's tower
     fx.ts                 the effect director (catalog entries live here)
   ui/
     layout.ts             rail / shaft / dock for any view size
@@ -117,16 +130,19 @@ src/
                           toasts, tooltips (immediate mode, two layers)
     floaters.ts           "+$" numbers, banners (queued), the magnitude call-out
     strings.ts            the string table: every word the player reads
-    tutorial.ts           the first cave-in in four prompts
+    tutorial.ts           the guided start (first steps, the first cave-in, the factory)
   debug/
     gallery.ts            the /art page
     fxlab.ts              the /fx page
-scripts/                  shot.cjs, smoke.cjs
+    bench.ts              `?bench`: the stress scene and its report
+scripts/                  shot.cjs, smoke.cjs, audiocheck.cjs
 tests/                    world, art, sim (rules, shop, save), cavein (support, collapse, seams),
                           machines (shop, crits, drill, moles, dynamite, extras, save),
                           slabs (pools, rules, the break, finds, workshop, save), deep, meta,
                           heart (the deep world, the Heart), prestige (tree, cards, Shift,
-                          offline, the legacy's save), strings
+                          offline, the legacy's save), factory (floors, smelting, drones,
+                          save), onboarding (the guided start), camera (and frame
+                          statistics), strings
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
@@ -135,6 +151,7 @@ Planned additions, by milestone (create them when the milestone starts):
 | --- | --- |
 | 6 | `game/heat.ts`, `art/materials/*` per biome if `materials.ts` grows too long |
 | 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` (built, with `game/heart.ts` and `game/shift.ts`) |
+| 9 | built: `game/factory.ts`, `game/drones.ts`, `art/factory.ts`, `view/factory.ts`, `engine/music.ts`, `engine/perf.ts`, `engine/gl/timer.ts`, `debug/bench.ts` |
 | 10 | `ui/menus/*`, `platform/host.ts` |
 | 11 | `scripts/sim.ts` |
 
@@ -367,6 +384,30 @@ never touch the world's tiles directly.
   `offlineGain(sim, seconds)` and `applyOffline` are pure; boot hands the
   result to the session for the welcome-back panel.
 
+## The factory and the guided start (milestone 9)
+
+- **The factory is a module the Sim owns** (`Sim.factory`, `Sim.drones`),
+  like the drill and the crew. Its floors become numbers in
+  `Sim.recompute` (pick power, machines, sale price) after everything else;
+  the drones are set to their count there and updated in `Sim.machines`.
+- **Ore units travel with the cage.** Every gem caught adds its biome's
+  number to `Sim.cargoUnits`; a sale hands the sold share of them to the
+  Smelter's hopper (`feedSmelter`), which melts a little every tick in
+  `Factory.update`. The sale's cash is untouched. The save puts the cage's
+  units into the hopper, as if it had sold.
+- **Drones hit through `Sim.droneHit`** (a `DroneHost`): like the drill's
+  hits it goes through `hitTile`, so slabs, ore, splinters and cave-ins
+  work as for everything else; what a drone frees is tagged for the cage.
+  Drones never choose a pooled tile.
+- **Buying a floor is a `SimInput`** (`floor`), answered by a `floor`
+  event (or `denied`); the Smelter pours `ingot` events, each drone blow a
+  `droneHit` event for the view's sparks and buzz.
+- **The guided start lives in the interface** (`ui/tutorial.ts`), like
+  the first cave-in's prompts before it: it reads the Sim, never steers it,
+  and keeps its progress in `Sim.onboarding` (saved) so it survives a
+  reload. It points at world cells and at interface controls by the ids
+  they register in `ui.rects`.
+
 ## Display and resolution
 
 ```
@@ -502,6 +543,8 @@ correctness and screenshots.
 | `npm run verify` | tests + build + smoke test on the production bundle |
 | `npm run art:png` | Renders the `/art` gallery for review |
 | `npm run shot -- ...` | Screenshot of any game state at any resolution |
+| `npm run audio:check` | Renders the music and a pile-up of effects offline through the game's mix; fails at full scale |
+| `?bench` | A 30-second stress scene with frame-time (and GPU) percentiles: for real hardware |
 | `npm run sim` | Headless balance run with a scripted player (arrives with the balance milestone) |
 
 The page exposes `window.__bb` for these scripts and the console.

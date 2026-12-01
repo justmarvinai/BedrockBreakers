@@ -1,8 +1,8 @@
-# Questions for you (v10)
+# Questions for you (v11)
 
-**Status: milestone 8 (Tectonic Shift) is built and waiting for your
-play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 9
-is started.
+**Status: milestone 9 (juice and audio, with the factory and the guided
+start you asked for) is built and waiting for your play-test.** What to try
+is in `docs/PLAYTEST.md`. Nothing of milestone 10 is started.
 
 Working agreement:
 
@@ -61,9 +61,88 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 8)
+## Waiting for you now (after milestone 9)
 
-Nothing here blocks. Unanswered questions keep their defaults.
+Nothing here blocks. Unanswered questions keep their defaults. Your four
+fixes are built as you described them; the questions below are about how
+far to take them, and about the two additions.
+
+### F1. The factory starts over after a Shift
+
+The factory belongs to the run, like the shop: a Shift tears it down.
+Rebuilding it is quick (the Smelter at 30 m, ingots come fast early on),
+and keeping it would add to the snowball after a Shift (T1).
+
+- **Default (built):** it starts over.
+- Alternative: keep it through a Shift, or keep a share through a new
+  node of the Tectonic Tree.
+
+### F2. How much the factory gives
+
+Floors stop at level 25: the Forge x3.5 pick power, the Assembly Line x3.5
+machines, the Refinery x2 sale price, five drones. Measured with the bots
+(eight seeds): the first run is about 5 % faster by 300 m and about 13 %
+faster to the Core with the factory than without.
+
+- **Default (built):** as described; final tuning in milestone 11.
+- Alternative: more (a factory you must build to keep up) or less (a
+  side project).
+
+### F3. Drones never touch slabs or the Heart
+
+They dig rock near the dig front (ore first) and start cave-ins, but a
+boss is yours (and your rig's, moles' and dynamite's).
+
+- **Default (built):** as described.
+- Alternative: drones help against slabs too.
+
+### F4. The guided start cannot be skipped
+
+Each prompt goes away as soon as you have done its thing, so an
+experienced player clears them in a minute. A "skip the tutorial" switch
+belongs with the settings of milestone 10.
+
+- **Default (built):** no skip button yet; one in milestone 10.
+
+### F5. Screen shake: Half by default
+
+Only rock coming down shakes the view now, at most 2.5 art pixels at Full
+(it was up to 10).
+
+- **Default (built):** Half.
+- Alternative: Off by default (you said it made you motion sick; tell me
+  if Half still does).
+
+### F6. Music made in code
+
+A mood per biome in three layers that follow how busy the mine is. Music
+at 50 % and ambience at 75 % by default. Audio files can replace it later.
+
+- **Default (built):** as described.
+- Alternative: music off by default, or only between moments (no music
+  while digging).
+
+### F7. Still open from earlier milestones
+
+- **Sound:** everything new in milestone 9 (the music, the mix, the
+  factory, the drones). I can measure levels (`npm run audio:check`) but I
+  cannot hear any of it.
+- **Performance:** please run `/?bench&q=medium` and `/?bench&q=high` on
+  the machines you care about and send me the numbers (T5).
+
+### Settled by your go-ahead for milestone 9
+
+| Was | Outcome |
+| --- | --- |
+| T1. Runs after a Shift snowball | Default kept: tuned in milestone 11. |
+| T2. The Heart heals on its beat | Default kept. |
+| T3. The Shift happens when a card is taken | Default kept. |
+| T4. The Abyss is deep, not endless | Default kept. |
+| T5. Sound and performance | Still open (F7): the tools to measure are built. |
+
+---
+
+## Questions after milestone 8, kept for reference
 
 ### T1. After a Shift the runs get fast, and keep getting faster
 

@@ -5,8 +5,79 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 9 (juice and audio), after the owner's
-play-test of milestone 8.
+Nothing yet. Next: milestone 10 (the game shell), after the owner's
+play-test of milestone 9.
+
+## [0.10.0] - 2026-12-01 - Milestone 9: Juice and audio, the factory
+
+The owner's fixes first, then a factory on the surface, a guided start,
+music, the mix, and tools for measuring speed on real hardware.
+
+### Changed (the owner's fixes)
+
+- **Screen shake** is far weaker and only comes from rock coming down (a
+  cave-in landing, a quake, an arch, a blast, the Seismic Hammer); the
+  pick's own hits never shake the view. At most 2.5 art pixels at Full,
+  Half by default. The seismograph's needle shows the ground moving
+  without moving the view.
+- **The camera is the player's:** wheel, arrow keys or W/S, Page Up/Down,
+  and Home back to the dig front. It no longer follows every dug row; it
+  only comes down when the pick digs at the bottom edge of the view. A
+  hint names Home when the dig front is far away.
+- **The hover box** is always shown over the tile under the pointer, dim
+  where the pick would not strike.
+- **The drill rig bores a lane of its own** beside the lift shaft: the cage
+  no longer rides through the rig. A reamer on the rig cuts the cage's way
+  down beside it as it goes, so the cage still follows the rig down. Bit
+  Width widens the lane away from the lift; falling rock never slides into
+  either way down.
+
+### Added
+
+- **The factory:** a tower on the surface beside the headframe, built
+  floor by floor into the sky (the view can rise to see it), run from a
+  new Factory tab. From 30 m a **Smelter** ($250) melts the ore the cage
+  sells into **ingots** (the sale pays as before; better ore is worth more
+  ingots); ingots build and upgrade the **Forge** (pick power), the
+  **Drone Bay** (from 60 m), the **Assembly Line** (from 120 m: every
+  machine) and the **Refinery** (from 200 m: sale price), 25 levels each.
+  Each floor is a room in cross-section with its own machine at work: a
+  furnace, a power hammer, charging pads, a belt with robot arms, a coin
+  press; a conveyor carries ore from the headframe, the stack smokes, the
+  beacon blinks, ingots pile up. Scaffolding marks the next floor.
+- **Mining drones** from the Drone Bay (one, then one more every five
+  levels, five at most) fly down to the dig front, pick an exposed tile
+  (ore first), hover beside it and drill it; what they free flies to the
+  cage, and what they undermine comes down. Each lights its work with a
+  small lamp.
+- **A guided start:** seven numbered prompts that watch what the player
+  does (dig, sweep up gems, the cage sells, spend it in the shop, then
+  the first cave-in's three), with arrows into the world and at interface
+  controls; at 30 m a prompt points at the Factory and the Smelter.
+  Saves from before begin after the first steps.
+- **Music** made in code: a mood per biome (key, scale, tempo, chords,
+  timbres) in three layers, a pad always, a melody with an echo once the
+  mine is busy, a pulse when it is loud (a quake, a boss, cave-ins).
+- **The mix:** effects, music and ambience on their own volumes (Off to
+  100 % in the settings), a limiter and a soft clipper on the master (a
+  pile-up of effects measured -2.4 dBFS at its peak), at most 40 sounds
+  at once.
+- **Numbers by size:** cash numbers are drawn by how they compare with a
+  usual sale, from a small quick trickle to a huge one that drops in white
+  on a dark plate and punches the cash counter (the first sale of a run is
+  one).
+- **Interface juice:** a shine sweeps now and then over every price that
+  can be paid; a dock page slides up into place when its tab opens.
+- **Performance tools:** the F3 overlay shows the last five seconds' frame
+  times (mean, p95, worst), the GPU's time per frame where the browser
+  offers a timer, and the lights drawn. `?bench` runs a 30-second stress
+  scene and reports frame-time percentiles (and the GPU's) on screen and as
+  JSON: the way to measure the targets on real hardware. A cap on point
+  lights per frame by quality. `npm run audio:check` renders the music and
+  a pile-up of effects offline through the game's mix and fails at full
+  scale.
+- **Sounds:** an ingot's pour (a hiss and a clink), a floor going up
+  (rivets and a rising chord), the drones' buzz, the Forge's distant clank.
 
 ## [0.9.0] - 2026-12-01 - Milestone 8: Tectonic Shift
 

@@ -5,10 +5,11 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 6 (biomes II) is built and waiting for the
-owner's play-test. The owner moved on from milestone 5 without comments;
-its open questions kept their defaults. The twist gate after milestone 3 was
-treated as passed when the owner started milestone 4 without redirecting
+**Current state: milestone 9 (juice and audio, with the factory and a
+guided start the owner asked for) is built and waiting for the owner's
+play-test. Milestones 6-8 were played and moved on from; their open
+questions kept their defaults. The twist gate after milestone 3 was treated
+as passed when the owner started milestone 4 without redirecting
 cave-ins.**
 
 | # | Milestone | You get to judge | Status |
@@ -19,10 +20,10 @@ cave-ins.**
 | 3 | **Cave-ins** | Is the twist fun? | built; gate treated as passed |
 | 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | built |
 | 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | built |
-| 6 | Biomes II | Magma, Ancient Ruins, Core | **built, awaiting your play-test** |
-| 7 | Meta | Levels and perks, museum, contracts, achievements, events | |
-| 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | |
-| 9 | Juice and audio | Final effects pass, sound, ambience | |
+| 6 | Biomes II | Magma, Ancient Ruins, Core | built |
+| 7 | Meta | Levels and perks, museum, contracts, achievements, events | built |
+| 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | built |
+| 9 | Juice and audio | Final effects pass, sound, music, ambience; the factory, the guided start | **built, awaiting your play-test** |
 | 10 | Game shell | Title, save slots, settings, tutorial, accessibility | |
 | 11 | Balance and content tuning | The 2-hour first run, the 45-minute rerun | |
 
@@ -445,12 +446,42 @@ Heart's beat and break, the credits' scroll).
 
 ## Milestone 9 - Juice and audio
 
-- [ ] Effects pass over every entry of the effect catalog (RENDERING.md
-      section 6) and the reward table (GDD section 7)
-- [ ] Full sound set, mixing, ambience and music layers per biome
-- [ ] Hit-stop, zoom punches, screen flash, trails, number styles by size
+First, the owner's four fixes (built): a far weaker screen shake that only
+falling rock sets off; a camera the player moves (it comes down only to
+keep the pick in view at the bottom edge; Home goes back); the hover box
+always shown; the drill rig in a lane of its own beside the lift shaft.
+
+- [x] Effects pass over every entry of the effect catalog (RENDERING.md
+      section 6) and the reward table (GDD section 7). As built: every
+      entry is built or says why not (the pick no longer shakes the view;
+      a tile's dissolve and the sun shafts are not built); prices that can
+      be paid shine now and then; a dock page slides into place.
+- [x] Full sound set, mixing, ambience and music layers per biome. As
+      built: music made in code, a mood per biome in three layers (pad,
+      melody, pulse) that follow how busy the mine is; effects, music and
+      ambience buses with their own volumes; a limiter and a soft clipper;
+      a voice cap; `npm run audio:check` measures levels offline.
+- [x] Hit-stop, zoom punches, screen flash, trails, number styles by size.
+      As built: hit-stop, flash and trails were there; cash numbers now
+      come in four sizes by how they compare with a usual sale, the huge
+      one with a punch of the counter. The world never zooms (pixel art):
+      the punches are in the interface.
 - [ ] Performance pass on real hardware: integrated graphics and Steam Deck
-      at Medium, a mid desktop GPU at High, with caps reached
+      at Medium, a mid desktop GPU at High, with caps reached. Built here:
+      the tools (F3 frame-time percentiles and GPU time, `?bench`) and a
+      light cap per quality. **The measuring is the owner's:** the
+      software renderer here says nothing about speed.
+
+Added at the owner's request (built):
+
+- [x] The factory: a tower of five floors on the surface (Smelter, Forge,
+      Drone Bay, Assembly Line, Refinery), ingots from the ore the cage
+      sells, a Factory tab; mining drones that dig at the front
+- [x] A guided start: seven numbered prompts (four first steps and the
+      first cave-in's three) with arrows into the world and at the
+      interface, and a prompt for the Smelter at 30 m
+- [x] Smoke test: builds the Smelter and the Forge through the Factory tab;
+      unit tests for the factory, drones, the guided start and the camera
 
 ## Milestone 10 - Game shell
 
