@@ -85,16 +85,23 @@ are the core loop:
 - **Shaft:** the world. HUD floats over it.
 - **Dock:** Shop, Workshop, Crew, Museum, Tectonics, Journal (stats,
   achievements, contracts). Settings behind a gear icon. Built so far
-  (milestone 7): Shop, Workshop, Crew, Journal (contracts, trophies,
-  records, finds), Museum and the gear. The HUD shows the miner's level
-  under the depth and the contracts, buffs and the golden vein's clock under
-  the cage.
+  (milestone 8): Shop, Workshop, Crew, Journal (contracts, trophies,
+  records, finds), Museum, Tectonics (from the Core) and the gear. The HUD
+  shows the miner's level under the depth and the contracts, buffs and the
+  golden vein's clock under the cage.
 - Wider windows give the rail and dock more room; the shaft stays 24 tiles.
 
 ## 3. World
 
 - 24 columns x 700 rows, 1 row = 1 m, generated from a seed. After the Core,
   an endless "Abyss" continues below for post-game play.
+  As built (milestone 8): 1300 rows. Under The Bedrock (697-699 m) lie a
+  three-row ceiling, the Heart's chamber (703-708 m, an oval cave with the
+  Heart in its middle) and a three-row floor; the Abyss begins at 712 m.
+  Its rock is the Core's in cold blue with veins of light, harder by x1.5
+  every 100 m on top of the usual x10, its ore richer by x12: every 100 m
+  is harder than the last. 588 m of it: nobody is meant to reach the
+  bottom.
 - Seven biomes of 100 m. The last 3 rows of each are the slab.
 
 | # | Biome | Depth | Signature mechanic | Ores (common / rare) |
@@ -341,9 +348,8 @@ and lets lava seep up every tenth of its pool; the **Sealed Floor** takes
 nothing until its four rune locks are broken (a broken lock is plate
 again); **The Bedrock** takes the rules of the five slabs above, one per
 fifth of its pool, and at four fifths seals itself with four rune locks.
-Under it, for now, only a banner: the Heart comes with milestone 8. The
-payout is 400 tiles' worth of the biome's common ore at the market's price
-(see BALANCE.md).
+Under it lies the Heart (milestone 8, below). The payout is 400 tiles'
+worth of the biome's common ore at the market's price (see BALANCE.md).
 
 ### Tectonic Shift (prestige)
 
@@ -352,11 +358,51 @@ shards and the tree. Each Shift also offers a **Shift card** (1 of 3): a
 permanent world rule such as "Brittle World: cave-ins +50 %, tile HP +15 %".
 Runs after the first take about 45 minutes and play differently.
 
+As built (milestone 8): a **Tectonics** tab appears when a run reaches
+600 m. It shows the Core Shards a Shift would give now, part by part: 10,
+4 per slab broken, the square root of the run's cash in trillions, 25 for
+the Heart, times the museum's Heart of the World and the tree's Shard
+Seeker. "Shift" asks to be confirmed (what stays, what goes); then the
+ground heaves for a moment and three Shift cards are dealt. Taking one
+makes the Shift: a white-out, a new world from a new seed, and the
+Tectonic Tree opens so the shards can be spent. "Back" returns to the run
+as it was; the run waits (and is not saved) while the cards are up, and
+the three cards come from the run's seed, so closing the game does not
+deal others. What stays: Core Shards, the tree, the cards, the museum,
+trophies, the Heart (once broken) and records of all runs. What goes:
+cash, shop levels, Plate Cores, blueprints, perks, contracts, the world.
+The first cave-in's tutorial is not taught again.
+
+The **Tectonic Tree** is a constellation over the play area: a spine
+(Gravity) and three branches (Force, Fortune, Machines), 45 nodes. A node
+can be taken once the one it grows from is owned; it counts at once, and
+nodes that start every run with something (a pick, dynamite, the rig, a
+mole, Stress Sense, seed money) also hand it over at once. Each line ends
+in a keystone (see CONTENT.md).
+
+**Shift cards** stack: twelve, each a gain and a cost (CONTENT.md). Narrow
+Shaft makes the outer columns casing, which moles stop at and slabs keep;
+Lantern Dark shrinks every light the game knows, so the Mirror Plate is
+harder too.
+
 ### Ending
 
 Under the seventh slab sits the Heart. Breaking it (expected after several
 Shifts) rolls the credits and opens the Abyss: endless depth with rising
 difficulty, for players who want to keep going.
+
+As built (milestone 8): the Heart is 22 tiles of glowing rock in the
+shape of a heart, in the middle of its chamber, with one pool two hundred
+times The Bedrock's. Like a slab it takes falling rock x3 and dynamite x2,
+and it takes no damage of its own tiles. It **beats** every 1.6 s, and
+every beat heals 0.4 % of its pool, 3 % once nothing has hit it for 5 s:
+a miner who cannot outpace the beat cannot break it, whatever the time.
+Its light swells with each beat. Its tiles hold by themselves (they never
+fall, and rock resting on them stays), and while it is whole nothing below
+its chamber can be dug. Broken, it pays 2000 tiles' worth of Core ore,
+twelve Plate Cores and a legendary chest, adds 25 Core Shards to the next
+Shift, rolls the credits (a click goes on) and opens the Abyss. Worlds
+made afterwards have no Heart; its chamber stays, empty.
 
 ## 7. Reward design ("dopamine systems")
 
@@ -381,6 +427,13 @@ Title screen, three save slots with export / import, pause menu, settings
 number notation, key bindings), rich tooltips, a first-run tutorial of four prompts, a
 journal with statistics and achievements, offline progress on return
 (capped at 8 h). See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
+As built (milestone 8), offline progress: on loading, the time since the
+save pays the recent income rate times 50 % (Night Shift raises it by 2
+points a level, the tree's Night Owl by 25; at most all of it), for at
+most 8 hours and only after a minute away. A welcome-back panel says how
+long it was and what the mine earned; the run waits under it until
+"Collect". Depth does not advance offline.
 
 ## 9. Number formatting
 

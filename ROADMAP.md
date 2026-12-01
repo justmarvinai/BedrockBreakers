@@ -410,10 +410,38 @@ haze, the heartbeat).
 
 ## Milestone 8 - Tectonic Shift
 
-- [ ] Shift flow: preview of shards, confirmation, world reset, new seed
-- [ ] Tectonic Tree UI (45 nodes, 4 keystones); Shift cards (12)
-- [ ] Offline progress with a welcome-back panel
-- [ ] The Heart, credits, the Abyss
+- [x] Shift flow: preview of shards, confirmation, world reset, new seed.
+      As built: a Tectonics tab from the Core (600 m) shows what a Shift
+      gives, part by part; confirmed, the ground heaves, three Shift cards
+      are dealt, and taking one makes the Shift (Back returns to the run).
+- [x] Tectonic Tree UI (45 nodes, 4 keystones); Shift cards (12). As
+      built: the tree is a constellation over the play area (a spine and
+      three branches, a click takes a lit node); it opens by itself after a
+      Shift. Cards stack; each is a gain and a cost.
+- [x] Offline progress with a welcome-back panel (Night Shift opens at
+      100 m; all 45 shop lines are offered now)
+- [x] The Heart, credits, the Abyss. As built: the world is 1300 rows; the
+      Heart lies in a chamber under The Bedrock, heals on every beat, and
+      breaking it rolls the credits and opens the Abyss (588 m of rock that
+      gets harder faster than richer)
+- [x] Saves keep the legacy (shards, tree, cards, records), the run's world
+      rules and the Heart; saves of 700 rows load into the deeper world
+- [x] Smoke test: the Tectonics tab, a tree node and a whole Shift by real
+      clicks; the welcome-back panel after two hours away; effects lab
+      buttons for the new effects
+
+Changed from the plan: "endless" Abyss means 588 m that nobody is meant to
+reach the bottom of; "start with" nodes also hand their item over at once
+when bought; the Shift is made when the card is taken, not on confirming.
+See DECISIONS.md and USER_QUESTIONS.md (T1-T5).
+
+Measured (bots, two seeds): the second run reaches the Core 2.4-3.1x faster
+than the first; later runs snowball to a minute or two. The Heart is a
+wall on the first runs and falls after 3-4 Shifts in a 10-13 minute fight
+(the plan: 4-6 Shifts). Final tuning in milestone 11.
+
+Not judged here: every new sound and motion in real time (the heave, the
+Heart's beat and break, the credits' scroll).
 
 ## Milestone 9 - Juice and audio
 

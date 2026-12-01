@@ -3,6 +3,87 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 8 built: decisions made along the way
+
+The owner said "Start with Milestone 8". These choices were not in the
+plan, or changed it, and should not be undone by accident.
+
+- **The world is 1300 rows.** Under The Bedrock: a three-row ceiling, the
+  Heart's chamber (an oval cave, 703-708 m), a three-row floor, then the
+  Abyss from 712 m. "Endless" became "deeper than anyone will dig": 588 m
+  of Abyss in which every 100 m is about a quarter harder to pay for than
+  the last (HP x1.5 per 100 m on top of the usual x10, value x12). A world
+  that grows as it is dug would be a bigger change (USER_QUESTIONS T4).
+  Saves of 700 rows load into the deeper world.
+- **The Heart is a boss of its own, not an eighth slab.** 22 tiles in the
+  shape of a heart, one pool 200 x The Bedrock's, falling rock x3 and
+  dynamite x2 like a slab. It **heals on its beat** (0.4 % of the pool
+  every 1.6 s, 3 % once it has not been hit for 5 s), so time alone does
+  not break it: the damage has to outpace the beat. Its tiles are
+  *anchors* for the support solver (they hold by themselves and never
+  fall), *pooled* like slab tiles (no damage of their own), and while it
+  is whole nothing under its chamber can be dug (`Slabs.floor`). An endless
+  blow is never the Heart's. Measured with the bots (pick only): with a
+  pool of 100 Bedrocks it fell after 3-4 Shifts in about 4 minutes of
+  fighting; with 200 still after 3-4 Shifts, but in 10-13 minutes, which
+  is a better fight. The plan's 4-6 Shifts waits for the balance
+  milestone.
+- **Breaking the Heart** pays 2000 tiles' worth of Core ore, 12 Plate
+  Cores and a legendary chest, adds 25 Core Shards to the next Shift, rolls
+  the credits (skippable) and opens the Abyss. Worlds made afterwards have
+  no Heart; its chamber stays, empty. The credits name no one.
+- **The Shift opens at 600 m** and pays `10 + 4 per slab broken + the
+  square root of the run's cash in trillions (+25 for the Heart)`, times
+  the museum's Heart of the World and the tree's Shard Seeker. The draft
+  said lifetime cash; it is the run's, or every later Shift would pay for
+  the earlier runs again.
+- **The Shift is made when a card is taken,** not when it is confirmed:
+  confirm, the ground heaves (1.6 s), three cards; "Back" returns to the
+  run unchanged. The run waits and is not saved while the cards are up,
+  and the three cards come from the run's seed and the number of Shifts,
+  so closing the game does not deal others (T3).
+- **What a Shift keeps:** shards, the tree, the cards, the museum,
+  trophies, the Heart once broken, records of all runs (deepest, cash of
+  all runs, fastest run to the Core), the shop's NEW marks, and the
+  tutorial's progress. Everything else goes: cash, shop levels, Plate
+  Cores, blueprints, perks, contracts, the world.
+- **The tree:** 45 nodes as a constellation over the play area (spine at
+  x = 0, branches out to the sides; positions are data in
+  `game/tree.ts`), 346 shards in all. It opens by itself after a Shift. A
+  node counts at once; **"start with" nodes also hand their item over at
+  once** (otherwise buying Copper Start right after a Shift did nothing
+  until the next one). Measured: Copper Start at 4 shards and $1,000 of
+  seed money made the second run 5x faster than the first; at 6 shards
+  and $500 it is 2.4-3.1x, as the plan asks. Iron Start went from 10 to
+  14.
+- **Twelve cards, each a gain and a cost, stacking.** Two were changed to
+  fit what exists: Deep Roots is "cave-ins pay more, rubble is tougher";
+  Restless Ground is "a Tremor every two minutes, quakes sooner, rock a
+  little tougher". Narrow Shaft puts casing in the outer columns (the
+  grid keeps it; moles stop at it; a slab break keeps it). Lantern Dark
+  shrinks the lights the Mirror Plate counts as well.
+- **Offline progress** pays the recent income rate (the contracts'
+  average) x time away (at most 8 h, nothing under a minute) x 50 %, plus
+  2 points per Night Shift level and 25 for Night Owl, at most all of it.
+  Boot applies it (it knows the clock); a welcome-back panel shows it and
+  the run waits under it. Night Shift opens at 100 m: all 45 shop lines
+  are offered.
+- **Pauses:** the Shift's heave and cards, the welcome-back panel and the
+  credits pause the run; under those full-screen panels nothing else takes
+  the pointer.
+- **The Heart's look:** large lobes of dark red rock, only some seams
+  glowing (a first try with every seam lit read as cobblestone), a pink
+  light inside that swells with each beat; the view's heartbeat follows
+  the Heart's own beat. The Abyss's veins run only where a slow noise lets
+  them (dense veins read as noise).
+
+## 2026-12-01 - Milestone 7's open questions keep their defaults
+
+The owner said "Start with Milestone 8" without answering S1-S5. So: the
+final pacing stays with milestone 11 (S1); the perk cards open by
+themselves (S2); contracts pay a share of recent income (S3); the museum
+lights a niche per set (S4). Sound and performance stay open (S5).
+
 ## 2026-12-01 - Milestone 7 built: decisions made along the way
 
 The owner said "Start with Milestone 7". These choices were not in the

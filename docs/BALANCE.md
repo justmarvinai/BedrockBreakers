@@ -34,6 +34,13 @@ the Core, then the Core biome and the first Shift decision.
 24 x 700 tiles of 16 px, 1 row = 1 m, 100 rows per biome, 3-row slabs.
 About 22 rows are visible, so a biome is about 4.5 screens deep.
 
+As built (milestone 8): 24 x 1300. Rows 700-711 are the Heart's chamber
+(a three-row ceiling, six rows of cave, a three-row floor); the Abyss runs
+from 712 to 1299. In the Abyss, tile HP grows by x1.5 per 100 m on top of
+the usual x10 (`ABYSS_HP_STEP`) and ore value by x12 per 100 m
+(`ABYSS_VALUE_STEP`, `depthValue`): every 100 m is about 25 % harder to pay
+for than the last. No finds, seams or slabs down there.
+
 ## Growth curves (draft)
 
 - **Tile HP:** `3 x material x 10^(row / 100) x hardness`: x10 per biome,
@@ -393,17 +400,67 @@ second after 2.7, then one about every minute; 25 levels in the run.
 Achievements: 47-48 of 60 in a run. Events: about one every 5 minutes.
 Final pacing stays with milestone 11 (R1).
 
-## Prestige (draft)
+## Prestige (built in milestone 8)
 
-- Shards per Shift: `10 + 4 x slabs broken + floor(sqrt(lifetime cash / 1e12))`.
-- Tree node costs: 1-3 near the root, 5-12 mid, 25+ for keystones.
+- The Shift opens at 600 m (`SHIFT_FROM_M`).
+- Shards per Shift: `floor((10 + 4 x slabs broken this run +
+  floor(sqrt(cash earned this run / 1e12)) + 25 if the Heart broke this
+  run) x Heart of the World (1.1) x Shard Seeker (1.1))` (`shardsFor`).
+  The draft said lifetime cash; it is the run's, so a long stay in one run
+  pays in the square root only. At 600 m: 34; past The Bedrock: 38-41.
+- Tree node costs (`game/tree.ts`): 1-6 near the root, 5-14 along the
+  branches, 30 for each keystone; 346 in all. Values are the nodes' own
+  (+20 % to +50 % for the plain ones, x2 for the big ones near the end of
+  a line).
+- Shift cards (`SHIFT_CARDS`): gains of +25 % to +50 % against costs of
+  +10 % to +50 % HP, -20 % lift, -40 % light and the like; they stack.
 - A first Shift (about 30 shards) should make the next run about 3x faster.
 
-## Offline (draft)
+### The Heart (built in milestone 8)
+
+| Number | Value |
+| --- | --- |
+| Pool | 200 x The Bedrock's (`HEART_POOL_MULT`) |
+| Beat | every 1.6 s (`HEART_BEAT_SECONDS`) |
+| Heal per beat | 0.4 % of the pool (15 % a minute); 3 % (about 110 % a minute) once nothing has hit it for 5 s |
+| Falling rock, dynamite | x3, x2, like a slab |
+| Payout | 2000 tiles' worth of Core ore at the market's price, 12 Plate Cores, a legendary chest, +25 shards |
+
+The heal is what makes it a gate: the damage per minute has to beat 15 %
+of the pool, so time alone does not break it.
+
+### Measured (milestone 8)
+
+Pacing bots (machines on, cheapest takeable tree node first, the first
+card offered, two seeds, the pick on the Heart once its chamber is open):
+
+| Run | To the Core (seed 7 / 99) | Shards at the Shift |
+| --- | --- | --- |
+| 1 | 27.3 / 15.9 min | 41 / 41 |
+| 2 | 8.7 / 6.5 min | 42 / 42 |
+| 3 | 3.7 / 3.3 min | 42 / 42 |
+| 4 | 2.0 / 1.8 min | 44 / 72 (the Heart) |
+| 5 | 1.2 / 1.5 min | 81 (the Heart) / 48 |
+
+- The second run is 2.4-3.1x faster than the first (the plan: about 3x).
+  A first try with Copper Start at 4 shards and $1,000 of seed money made
+  it 5x; they now cost 6 shards and give $500 (Iron Start 14).
+- The Heart: on the first runs the bot's damage never got ahead of the
+  beat (its pool stayed full). With a pool of 100 Bedrocks it fell after
+  3-4 Shifts in 4-5 minutes of fighting; with 200 (built) after 3-4 Shifts
+  as well, in 10-13 minutes. The bot uses the pick only; dropping the
+  chamber's ceiling on it (x3) is faster. The plan says 4-6 Shifts: final
+  tuning in milestone 11 (USER_QUESTIONS T1, T2).
+- Later runs snowball (a minute or two to the Core by the fifth run);
+  also milestone 11.
+
+## Offline (built in milestone 8)
 
 `cash = incomeRate x min(time away, 8 h) x efficiency`, efficiency 50 %
-(raised by Night Shift and the tree). `incomeRate` is a 5-minute moving
-average of sales. Depth does not advance offline.
+plus 2 points a Night Shift level plus 25 for Night Owl, at most 100 %;
+nothing under a minute away (`OFFLINE_MIN_SECONDS`). `incomeRate` is the
+moving average the contracts already use (about three minutes, contract
+pay left out). Depth does not advance offline.
 
 ## Tuning method (balance milestone)
 

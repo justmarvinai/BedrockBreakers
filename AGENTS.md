@@ -31,10 +31,11 @@ environment checks outside the repository are fine; changes to `src/`,
 ## State of the code
 
 Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
-machines), 5 (biomes I and slabs), 6 (biomes II) and 7 (meta) are built.
-Milestone 7 is waiting for the owner's play-test; the twist gate after
-milestone 3 was treated as passed (see DECISIONS.md). Nothing of milestone
-8 may be built before the owner says so.
+machines), 5 (biomes I and slabs), 6 (biomes II), 7 (meta) and 8 (the
+Tectonic Shift) are built. Milestone 8 is waiting for the owner's
+play-test; the twist gate after milestone 3 was treated as passed (see
+DECISIONS.md). Nothing of milestone 9 may be built before the owner says
+so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -104,10 +105,25 @@ milestone 3 was treated as passed (see DECISIONS.md). Nothing of milestone
   (`game/events.ts`) are state the view draws (`view/meta.ts`). Meta rolls
   use `metaRng`, never the dig's `rng`. The museum on the surface is part
   of the backdrop (`view/backdrop.ts`).
-- Not yet: prestige (the Tectonic Shift, Core Shards), offline progress,
-  the Heart (under The Bedrock there is only a banner).
-- Developer keys exist only with `?debug` (`J` digs down to the next slab).
-  `?seed=N` and `?fresh` runs are not saved; the smoke test relies on that.
+- Prestige in one paragraph (milestone 8): a `Legacy` (`game/prestige.ts`)
+  outlives the runs: shards, the tree (`game/tree.ts`), the cards, the
+  museum and achievements (`Sim.collection` / `Sim.achievements` are
+  getters onto it), whether the Heart is broken, records of all runs. A
+  Shift (`game/shift.ts`) is a new `Sim(seed, undefined, legacy)` after
+  `beginRun`; the session swaps it in (`Session.adopt`). Tree nodes and
+  cards are numbers in `Sim.recompute`; what changes how the world is made
+  is in `WorldRules`, which the world and the save keep. The world is 1300
+  rows: under The Bedrock the Heart's chamber (`game/heart.ts`: a pooled,
+  anchored boss that heals on its beat; `Slabs.floor` locks the ground
+  under it), then the Abyss from 712 m. Offline progress
+  (`game/offline.ts`) is applied by boot, which knows the clock. The
+  session pauses the run for the Shift's heave and cards, the welcome-back
+  panel and the credits.
+- Not yet: the full sound set and music, the performance pass (milestone
+  9); the title screen, slots and settings (milestone 10).
+- Developer keys exist only with `?debug` (`J` digs down to the next slab,
+  stops at the Heart's chamber, then goes 100 m at a time). `?seed=N` and
+  `?fresh` runs are not saved; the smoke test relies on that.
 - Open boxes are listed in `ROADMAP.md`.
 
 ## Non-negotiable rules (v2)
@@ -379,3 +395,23 @@ for performance numbers.
 - A level-up during a smoke-test step opens cards over the play area and
   swallows its clicks: the smoke test holds level-ups off
   (`perks.levelAt = Infinity`) outside its own step.
+- A six-digit hex constant anywhere outside `src/art/` (a seed mix like
+  `0x51f15e`) trips the color-literal test. Use eight digits.
+- `Sim.recompute()` resets the derived stats: a test that sets `sim.power`
+  by hand loses it at the next recompute (an achievement, a purchase). Use
+  `cheatPower` for a pick of a given strength.
+- Generated open space (the Heart's chamber) is not dug space: `deepestDug`
+  follows digging only, and the save covers one row below the dig front.
+  A scan for open cells must not count the chamber as dug
+  (`World.decodeGrid`).
+- A Heart broken in this run is not in the world's rules: the save marks
+  it and `restore` turns `rules.heart` off, or the rows below the saved
+  grid grow it back.
+- A narrow shaft (Narrow Shaft card) puts casing (`Tile.Wall`) into the
+  outer columns of the grid. Anything that walks a row to the wall (the
+  moles' galleries, the slab break) has to stop at it or keep it.
+- The session pauses the run (the Shift, the welcome-back panel, the
+  credits): something that must happen every tick even then belongs in
+  `Session.pausedTick` as well.
+- An endless blow (`Infinity`, meant for keystones) is never the Heart's:
+  `Heart.hit` ignores it, and keystone searches skip pooled tiles.

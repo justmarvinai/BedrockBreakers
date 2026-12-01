@@ -16,7 +16,91 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 7 - Meta (built, waiting for your play-test)
+## Milestone 8 - Tectonic Shift (built, waiting for your play-test)
+
+Judge two things above all: *does a Tectonic Shift feel like a reward you
+want to earn again (the shards, the tree, the card), and does the next run
+feel different, not just faster,* and *is the Heart a fight worth coming
+back for?*
+
+### Getting there
+
+A first run takes a while to reach the Core. To see this milestone
+without that, open `/?debug&fresh` and press `J` seven times (each press
+digs down to the next slab and breaks it): you stand on The Bedrock at
+697 m, and the Shift is open. `J` once more breaks The Bedrock and stops
+at the Heart's chamber. `]` doubles the pick, `=` the cash. A `?fresh` run
+is not saved.
+
+### Try this first (about fifteen minutes)
+
+1. **The Core (600 m).** A banner and a note: a Tectonic Shift is possible.
+   A **Tectonics** tab appears (pink crystal). It shows your Core Shards,
+   what a Shift would give now, part by part, the Shift cards you hold and
+   records of all your runs.
+2. **Shift.** Click Shift: a panel says what stays and what goes. Confirm:
+   the ground heaves, then three **Shift cards** are dealt over the dark
+   screen, each a gain (green) and a cost (red). Take one: a white-out,
+   and a new run begins in a new world. **Back** returns to the run as it
+   was.
+3. **The Tectonic Tree** opens by itself on the new run: a constellation of
+   45 nodes. Lit nodes can be taken (a click); the number under a node is
+   its price. Hover for what it does. Copper Start, Powder Start, Rig Start
+   and the like hand their item over at once.
+4. **Play the second run.** It should go much faster. Try to notice the
+   card: Narrow Shaft's casing, Lantern Dark's shorter lights, Restless
+   Ground's Tremors.
+5. **The Heart.** Under The Bedrock, dig through three rows into the
+   chamber: a banner, a boss bar, a heart of glowing rock that beats. It
+   heals on every beat, more when you stop: on a first run you cannot
+   outpace it. Drop the chamber's ceiling on it (falling rock x3), blast it
+   (x2), bring the rig.
+6. **Close the game for a few minutes** (more than one) and open it again:
+   a welcome-back panel says what the mine earned meanwhile.
+
+### Things to try
+
+| Try | What should happen |
+| --- | --- |
+| Escape on the cards | Back to the run, nothing lost; Shift again: the same three cards |
+| Close the game while the cards are up | Nothing shifted; the same three cards come again |
+| Buy a tree node during a run | It counts at once (the Tectonics tab keeps its glow while a node can be bought) |
+| Take a card twice | It counts twice ("Taken 2x" on the card) |
+| Narrow Shaft | The outer columns are casing; moles finish their galleries at it |
+| Break the Heart (in `?debug`, many `]`) | The brightest moment of the game, the credits (a click goes on), then the Abyss below |
+| The Abyss | Cold blue rock with veins of light, "The Abyss" in the HUD, a band on the depth gauge |
+| `/fx` | A section with the Heart, the Shift, the credits and the welcome back |
+
+### What to judge
+
+- **Shards:** about 34-41 at the first Shift; is the tree's first purchase
+  exciting? Is the Shift worth it at 600 m, or do you want to push deeper
+  first (each slab and the square root of your cash add a few)?
+- **The cards:** do they change how a run plays (T3)?
+- **Pacing after a Shift:** the bots get much faster (T1).
+- **The Heart:** a wall on the first run; how many Shifts before it falls
+  (T1)?
+- **The Abyss:** does a deep, dark, ever-harder place appeal, or do you
+  want it truly endless (T2)?
+
+### Known gaps (not bugs)
+
+- Final pacing is milestone 11.
+- The Abyss ends at 1300 m (no one should get there).
+- I could not hear any of the new sounds.
+- No title screen or save slots yet (milestone 10): "New game" in the
+  Display tab erases the legacy too.
+
+### Feedback that helps most
+
+- When you made your first Shift, which card you took and why.
+- Which nodes you bought first.
+- How long the second run took to the Core compared with the first.
+- How the Heart fight felt, and after how many Shifts it fell.
+
+---
+
+## Milestone 7 - Meta (built; you moved on to milestone 8)
 
 Judge two things above all: *do the level-ups and perk cards feel like a
 reward you look forward to, or an interruption,* and *do the museum,

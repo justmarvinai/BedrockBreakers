@@ -1,7 +1,8 @@
-# Questions for you (v9)
+# Questions for you (v10)
 
-**Status: milestone 7 (meta) is built and waiting for your play-test.**
-What to try is in `docs/PLAYTEST.md`. Nothing of milestone 8 is started.
+**Status: milestone 8 (Tectonic Shift) is built and waiting for your
+play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 9
+is started.
 
 Working agreement:
 
@@ -60,9 +61,81 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 7)
+## Waiting for you now (after milestone 8)
 
 Nothing here blocks. Unanswered questions keep their defaults.
+
+### T1. After a Shift the runs get fast, and keep getting faster
+
+With the bots (two seeds, cheapest tree nodes first, the first card
+offered): the first run reaches the Core in 16-27 minutes, the second in
+6.5-8.7 (2.4-3.1x faster, as the plan asks: "about 3x"), the third in
+3-4, and later runs in a minute or two. Each Shift adds about 41 shards.
+I made Copper Start dearer and Seed Money smaller after a first
+measurement had the second run 5x faster.
+
+- **Default:** leave it for the balance milestone (11), with the rest of
+  the pacing (R1, S1).
+- Alternative: slow the snowball now (fewer shards per Shift, or dearer
+  nodes along the branches).
+
+### T2. The Heart heals on its beat
+
+It beats every 1.6 s and heals 0.4 % of its pool each beat (3 % once
+nothing has hit it for 5 s), so you must out-damage the beat; time alone
+does not break it. Its pool is 200 x The Bedrock's. Measured with the bots
+(pick only): on the first runs it never took a scratch that lasted; it
+fell after 3-4 Shifts, in a 10-13 minute fight (with 100 x: also after 3-4
+Shifts, in 4 minutes). The plan says 4-6 Shifts. Dropping the chamber's
+ceiling on it (x3) or dynamite (x2) is faster than the pick.
+
+- **Default (built):** as described.
+- Alternative: no healing, a much larger pool (a long grind that always
+  ends), or a smaller one (credits sooner).
+
+### T3. The Shift happens when you take a card
+
+"Shift" asks to be confirmed; then the ground heaves, three cards are
+dealt, and taking one makes the Shift. "Back" (or Escape) returns to the
+run unchanged; closing the game during the choice changes nothing and
+deals the same three cards again.
+
+- **Default (built):** as described.
+- Alternative: the Shift is final once confirmed (no way back from the
+  cards).
+
+### T4. The Abyss is deep, not endless
+
+Under the Heart there are 588 m of Abyss, each 100 m harder to pay for
+than the last (HP x15 per 100 m against value x12). Nobody should reach
+the bottom; if someone does, it is solid casing.
+
+- **Default (built):** as described.
+- Alternative: a world that keeps growing below as you dig (a bigger
+  change to how the world is stored; better done with the balance
+  milestone).
+
+### T5. Still open from earlier milestones
+
+- **Sound:** new in milestone 8: the Heart's chamber opening, its hits
+  and its break, the Shift's rumble and chord, cards, tree nodes, the
+  welcome back and the credits' chords. I cannot hear any of it.
+- **Performance:** F3 in the Heart's chamber (its light casts shadows
+  and pulses) and during the Heart's break.
+
+### Settled by your go-ahead for milestone 8
+
+| Was | Outcome |
+| --- | --- |
+| S1. Pacing | Default kept: final tuning in milestone 11 (now also T1). |
+| S2. Perk cards open by themselves | Default kept. They now wait while another panel (the tree, the Shift) is open. |
+| S3. Contracts pay a share of income | Default kept. Offline progress uses the same income rate. |
+| S4. Museum niches | Default kept. The museum outlasts every Shift. |
+| S5. Sound and performance | Still open (T5). |
+
+---
+
+## Questions after milestone 7, kept for reference
 
 ### S1. The meta layer makes the game faster still
 
@@ -114,7 +187,7 @@ next to the headframe at this scale.
 - **Performance:** F3 during a golden vein (a light per golden tile) and
   with the perk cards open.
 
-### Settled by your go-ahead for milestone 7
+### Settled by your go-ahead for milestone 7 (kept for reference)
 
 | Was | Outcome |
 | --- | --- |

@@ -21,11 +21,11 @@ built in milestone 7, plus the player's own Quake).
 
 Every line that is offered has one milestone level that adds a visible
 extra, so long lines keep paying out surprises. **All 45 lines are built
-(milestone 4); 44 are offered** (Geode Cracker and Fossil Brush since
+(milestone 4) and offered** (Geode Cracker and Fossil Brush since
 milestone 5, Heat Shield since milestone 6, Field Notes and Contract Board
-since milestone 7). Night Shift waits for offline progress (milestone 8)
-and is not shown. The shop sorts them into nine groups; a group's icon
-stays dark until one of its lines opens.
+since milestone 7, Night Shift with offline progress in milestone 8). The
+shop sorts them into nine groups; a group's icon stays dark until one of
+its lines opens.
 
 | Group | Line (`id`) | Each level | Base cost | Levels | Opens | Milestone extra |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ stays dark until one of its lines opens.
 | | Fossil Brush (`fossilBrush`) | collectible find chance | 9000 | 30 | 200 m | 25: **Clean Cut** (`cleanCut`): fossils come out whole by fall, blast and machine as often as by pick |
 | | Heat Shield (`heatShield`) | heat per swing x0.95 | 1.0M | 30 | 400 m | 25: **Cool Head** (`coolHead`): an overheated pick cools twice as fast |
 | Ledger | Field Notes (`fieldNotes`) | XP gained, +10 % a level | 500 | 20 | 50 m | |
-| | Night Shift (`nightShift`) | offline efficiency | 2000 | 25 | waits for offline | |
+| | Night Shift (`nightShift`) | offline share of income, 50 % + 2 points a level | 2000 | 25 | 100 m | |
 | | Contract Board (`contractBoard`) | contract rewards, +5 % a level | 1000 | 20 | 25 m | |
 
 How the shop is used: a bar of group icons (a gold mark: something new; a
@@ -169,12 +169,71 @@ branch ends in a keystone that changes a rule.
 | Fortune | 12 | +ore value, +XP, +Plate Cores, better perk rarity, +offline | **Mother Lode:** each biome hides one giant vein |
 | Machines | 12 | +drill, +mole, +lift, start with Drill Rig and Mole Burrow | **Clockwork:** machines keep 25 % of their levels through a Shift |
 
+As built (milestone 8): 45 nodes, 346 shards in all (ids in
+`game/tree.ts`, words under `tree.<id>`). Costs in brackets; a node grows
+from the one before it in its line unless a parent is named.
+
+- **Gravity (spine):** Fault Line +20 % Collapse Power (1), Long Memory
+  chains stay open 1 s longer (2), Aftershocks cave-ins pay +25 % (3),
+  Second Sight every run starts with Stress Sense 3 (3), Long Quake quakes
+  last 50 % longer (5), Deep Fault +40 % Collapse Power (6), Seismic Ear
+  the seismograph fills 30 % faster (8), Brittle Bones +10 % chance that
+  falling rock shatters (10), **Plate Tectonics** a cave-in of 40 tiles or
+  more has a 25 % chance to bring up a Plate Core (30).
+- **Force** (from Long Memory): Heavier Head +25 % pick power (2), Keen
+  Edge +5 % crit chance (3), Sharp Eye +50 % crit damage (4, from Keen
+  Edge), Copper Start (6), Powder Monkey +50 % dynamite damage (5), Powder
+  Start (5, from Powder Monkey), Iron Grip +50 % pick power (6), Quick
+  Wrists +15 % swing speed (8, from Iron Grip), Wide Swing +0.3 tiles of
+  reach (6), Iron Start (14), Titan's Grip x2 pick power (12),
+  **Breaker** every 100th pick hit is a free Seismic Hammer (30).
+- **Fortune** (from Second Sight): Prospector +25 % ore value (2), Quick
+  Study +25 % XP (2), Lucky Strike +5 % Prospector's Luck (3, from Quick
+  Study), Core Sense every slab drops one more Plate Core (4), Seed Money
+  every run starts with $500 (3), Night Owl +25 % of the income while
+  away (4, from Seed Money), Golden Touch +50 % ore value (6), Collector's
+  Eye museum pieces turn up 50 % more often (6, from Golden Touch), Rare
+  Finds perk cards roll their rarity twice (5), Shard Seeker +10 % Core
+  Shards (8), Midas x2 ore value (12), **Mother Lode** every biome hides
+  one giant vein of its rare ore, from the next world on (30).
+- **Machines** (from Deep Fault): Oiled Gears +50 % drill damage (2),
+  Strong Cables +25 % lift speed (3, from Oiled Gears), Rig Start (3),
+  Burrow Start (4), Big Cage +50 % cage capacity (5, from Burrow Start),
+  Sharp Claws +50 % mole damage (4), Overdrive Tuning Overdrive lasts 50 %
+  longer (5), Fast Fuses dynamite charges come 50 % faster (6, from
+  Overdrive Tuning), Extra Hands +1 mole (8), Twin Bits x2 drill damage
+  (10), Express Winch x1.5 lift speed (12), **Clockwork** machines
+  (drills, crew, explosives) keep 25 % of their levels through a Shift
+  (30).
+
 ### Shift cards (choose 1 of 3 at each Tectonic Shift, permanent, stacking)
 
 Brittle World, Heavy World, Rich Seams, Narrow Shaft (22 wide, +value),
 Restless Ground (random tremors), Deep Roots (more pillars, bigger falls),
 Glass Core, Lantern Dark, Long Slabs, Fossil Flood, Twin Veins, Quiet Earth.
 Each trades a benefit for a complication so later runs play differently.
+
+As built (milestone 8), ids in `game/balance.ts` (`SHIFT_CARDS`), words
+under `card.<id>`:
+
+| Card | Gives | Costs |
+| --- | --- | --- |
+| Brittle World (`brittleWorld`) | cave-ins pay +50 % | rock HP +15 % |
+| Heavy World (`heavyWorld`) | +50 % Collapse Power | the lift is 20 % slower |
+| Rich Seams (`richSeams`) | ore is worth +40 % | rock HP +25 % |
+| Narrow Shaft (`narrowShaft`) | ore is worth +30 % | the shaft is 22 tiles wide (casing in the outer columns) |
+| Restless Ground (`restlessGround`) | a Tremor every 120 s, quakes 50 % sooner | rock HP +10 % |
+| Deep Roots (`deepRoots`) | cave-ins pay +40 % | rubble HP +50 % |
+| Glass Core (`glassCore`) | +50 % crit damage | slabs have +25 % HP |
+| Lantern Dark (`lanternDark`) | ore +25 %, finds +50 % | every light reaches 40 % less far |
+| Long Slabs (`longSlabs`) | slabs pay x2 and +1 Plate Core | slabs have +50 % HP |
+| Fossil Flood (`fossilFlood`) | finds come twice as often | leaner ore veins |
+| Twin Veins (`twinVeins`) | richer ore veins | ore is worth 20 % less |
+| Quiet Earth (`quietEarth`) | +50 % pick power | cave-ins pay 40 % less |
+
+Deep Roots became "bounty for tougher rubble" and Restless Ground
+"Tremors on a clock" (DECISIONS.md, 2026-12-01). A card taken twice counts
+twice (factors multiply).
 
 ## 5. Museum (permanent)
 
@@ -214,8 +273,9 @@ Root, First Light). The Museum is a dock tab (it appears with the first
 piece): every piece in a case, silhouettes for the missing ones, where they
 come from, and each set's bonus. On the surface, left of the headframe,
 stands the museum: its door lights up with the first piece, and one niche
-of its frieze per whole set. Heart of the World's bonus (Core Shards)
-starts to count with the Tectonic Shift (milestone 8).
+of its frieze per whole set. Heart of the World's bonus (+10 % Core
+Shards) counts since the Tectonic Shift (milestone 8). The museum outlasts
+every Shift.
 
 ## 6. Bosses (slabs)
 
@@ -227,11 +287,12 @@ starts to count with the Tectonic Shift (milestone 8).
 | Crystal Caves | Mirror Plate (`mirror`, built) | Only takes damage where it is lit; the lantern at the pointer does not count |
 | Magma | Basalt Cap (`basalt`, built) | Vents heat into the pick that strikes it (x2); every tenth of its pool lost, lava seeps up next to the hit |
 | Ruins | Sealed Floor (`sealed`, built) | Four rune locks in its top row must break before it takes damage |
-| Core | The Bedrock (`bedrock`, built) | The rule of each slab above in turn, one per fifth of its pool: grows back, armored, only where lit, venting, and at the last sealed with four new rune locks; under it, the Heart (milestone 8) |
+| Core | The Bedrock (`bedrock`, built) | The rule of each slab above in turn, one per fifth of its pool: grows back, armored, only where lit, venting, and at the last sealed with four new rune locks; under it, the Heart |
+| Under the Core | **The Heart** (`Tile.Heart`, built in milestone 8) | Not a slab: 22 tiles in a chamber of their own, one pool of 200 Bedrocks. Heals 0.4 % of its pool on every beat (1.6 s), 3 % once left alone for 5 s; falling rock x3, dynamite x2. Never falls. Breaking it: credits, the Abyss, +25 shards |
 
 Every slab is three rows of plate with one pool, a boss bar and the break
 described in RENDERING.md, and drops Plate Cores (3, 3, 4, 4, 5, 5, 6) and
-a chest.
+a chest. The Heart drops twelve and a legendary chest.
 
 ## 7. Finds and events
 

@@ -5,8 +5,63 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 8 (Tectonic Shift), after the owner's
-play-test of milestone 7.
+Nothing yet. Next: milestone 9 (juice and audio), after the owner's
+play-test of milestone 8.
+
+## [0.9.0] - 2026-12-01 - Milestone 8: Tectonic Shift
+
+Prestige, the Heart, the Abyss and offline progress.
+
+### Added
+
+- **The Tectonic Shift:** once a run reaches the Core (600 m), a
+  **Tectonics** tab shows the Core Shards a Shift would give, part by part
+  (a base, four per slab broken, the square root of the run's cash in
+  trillions, the Heart). Confirmed, the ground heaves and three **Shift
+  cards** are dealt; taking one ends the run and starts a new one in a new
+  world. Back returns to the run as it was. Shards, the tree, the cards,
+  the museum, trophies and lifetime records stay; everything else goes.
+- **The Tectonic Tree:** 45 nodes in a constellation over the play area,
+  a spine (Gravity) and three branches (Force, Fortune, Machines), 340
+  shards in all. Each line ends in a keystone: **Plate Tectonics** (big
+  cave-ins bring up Plate Cores), **Breaker** (every 100th pick hit is a
+  free Seismic Hammer), **Mother Lode** (one giant vein of rare ore per
+  biome), **Clockwork** (machines keep a quarter of their levels through a
+  Shift). "Start with" nodes hand a pick, dynamite, the rig, a mole, Stress
+  Sense or seed money to every run, and at once when bought. The tree opens
+  by itself after a Shift.
+- **Twelve Shift cards**, each a gain and a cost, for every world after:
+  Brittle World, Heavy World, Rich Seams, Narrow Shaft (a 22-tile shaft),
+  Restless Ground (a Tremor every two minutes), Deep Roots, Glass Core,
+  Lantern Dark, Long Slabs, Fossil Flood, Twin Veins, Quiet Earth. They
+  stack.
+- **The Heart** under The Bedrock: a heart of rock in a chamber of its own,
+  one pool two hundred times The Bedrock's, falling rock x3 and dynamite x2. It
+  heals on every beat, much more when left alone; its light swells with
+  each beat. It never falls. A boss bar with the beat on it.
+- **Breaking the Heart:** the brightest moment of the game, a payout,
+  Plate Cores, a legendary chest, 25 more shards at the next Shift, the
+  **credits** (skippable), and **the Abyss** below: cold blue rock with
+  veins of light, harder by half again every 100 m on top of the usual,
+  richer by x12, with its own color script and a band on the depth gauge.
+  Worlds made afterwards have no Heart.
+- **Offline progress:** a welcome-back panel says how long you were away
+  and what the mine earned: half the recent income rate (Night Shift and
+  Night Owl raise it to all of it), for at most 8 hours.
+- **Night Shift** is offered from 100 m: all 45 shop lines are in now.
+- The Tectonics tab also lists the cards taken and records of all runs
+  (deepest, cash of all runs, fastest run to the Core).
+- Effects and sounds for the Heart (hits, its chamber opening, the break,
+  the beat), the Shift (the heave, the white-out, the card), tree nodes,
+  slab fragments, Breaker and the welcome back; an effects lab section.
+- Debug: `J` stops at the Heart's chamber, then goes 100 m at a time.
+
+### Changed
+
+- The world is 1300 rows: the Heart's chamber from 700 m, the Abyss from
+  712 m. Saves of 700 rows load into it.
+- The support solver knows anchors (the Heart's tiles hold by themselves);
+  a pooled tile (slab or Heart) never takes damage of its own.
 
 ## [0.8.0] - 2026-12-01 - Milestone 7: Meta
 
