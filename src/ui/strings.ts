@@ -5,7 +5,7 @@
  * `{0}`, `{1}` are filled in by `t()`.
  */
 import { WORLD_COLS } from '../config';
-import { FRAGMENT_TILES, LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, SHIFT_CARDS, lanternRadius, type CardEffect } from '../game/balance';
+import { FRAGMENT_TILES, LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, SHIFT_CARDS, TROPHY_STEP, lanternRadius, type CardEffect } from '../game/balance';
 import { formatCash, formatNumber } from '../game/format';
 import { assemblyMult, droneShare, dronesAt, forgeMult, refineryMult, smeltRate, type FloorId } from '../game/factory';
 import type { CardId } from '../game/prestige';
@@ -907,13 +907,13 @@ const EN = {
   'ach.secret.text': 'Keep playing to find out.',
   'ach.progress': '{0} of {1}',
   'ach.trophy': 'Trophy: {0}',
-  'trophy.pick': '+1% pick damage',
-  'trophy.sale': '+1% sale price',
-  'trophy.collapse': '+1% Collapse Power',
-  'trophy.slab': '+1% damage to slabs',
-  'trophy.machines': '+1% machine damage',
-  'trophy.ore': '+1% ore value',
-  'trophy.luck': '+1% chance of double ore',
+  'trophy.pick': '+{0} pick damage',
+  'trophy.sale': '+{0} sale price',
+  'trophy.collapse': '+{0} Collapse Power',
+  'trophy.slab': '+{0} damage to slabs',
+  'trophy.machines': '+{0} machine damage',
+  'trophy.ore': '+{0} ore value',
+  'trophy.luck': '+{0} chance of double ore',
   'ach.group.depth': 'Depth',
   'ach.group.wealth': 'Wealth',
   'ach.group.caveIns': 'Cave-ins',
@@ -1728,8 +1728,9 @@ export function achievementGroupName(group: string): string {
 }
 
 /** What one trophy of a stat adds. */
+/** What a trophy adds to its stat (the number comes from the data: TROPHY_STEP). */
 export function trophyText(stat: string): string {
-  return lookup(`trophy.${stat}`);
+  return lookup(`trophy.${stat}`, percent(TROPHY_STEP));
 }
 
 export function setBonus(id: string): string {

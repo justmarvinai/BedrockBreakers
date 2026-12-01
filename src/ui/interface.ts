@@ -321,6 +321,8 @@ export class Interface {
   private toastNow: Toast | null = null;
   /** Height the ability bar takes at the bottom of the play area (0 while there is none). */
   barRoom = 0;
+  /** Where the guided start's plate begins (the play area's bottom when there is none). */
+  private plateTop = 0;
   /** The boss bar is up (banners make room for it). */
   bossShown = false;
   /** Where every clickable thing was drawn this tick, by id (used by the smoke test). */
@@ -869,6 +871,8 @@ export class Interface {
     // the arrow to a cage below the view sits at the bottom too (see Session.drawLiftArrow)
     const cageBelow = lift.y - s.camera.y - 26 >= s.display.h;
     const bottom = play.h - this.barRoom - (cageBelow ? 26 : 0);
+    // (the guided start's plate is measured here, while building: the trophy toast stays above it)
+    this.plateTop = prompt ? bottom - (wrapText(prompt, Math.min(310, play.w - 70)).length * 11 + 12) - 10 : play.h;
 
     // one hint at a time, for whatever the player has not found out yet
     let hint = '';
@@ -1257,9 +1261,9 @@ export class Interface {
     const h = sub ? 38 : 28;
     const slide = 1 - Math.min(1, now.age / 0.22);
     const fade = Math.min(1, (TROPHY_SECONDS - now.age) / 0.4);
-    // bottom right, above the hint line
+    // bottom right, above the hint line and above the guided start's plate
     const x = play.x + play.w - w - 6 + Math.round(slide * slide * (w + 12));
-    const y = play.h - this.barRoom - h - 36;
+    const y = Math.min(play.h - this.barRoom - h - 36, this.plateTop - h - 6);
     const shine = Math.max(0, 1 - now.age / 0.5);
     this.push((c) => {
       c.rect(x + 2, y + 2, w, h, COLORS.ink, 0.4 * fade);

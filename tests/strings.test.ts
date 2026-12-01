@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { AtlasBuilder } from '../src/art/atlas';
 import { buildFonts, measure, resolveChar } from '../src/art/font';
 import { DOCK_MIN_W } from '../src/config';
+import { TROPHY_STEP } from '../src/game/balance';
 import { BIOMES } from '../src/game/biomes';
 import { ORES } from '../src/game/ores';
 import { UPGRADES } from '../src/game/shop';
 import { CARD_IDS } from '../src/game/prestige';
 import { TREE } from '../src/game/tree';
-import { ALL_STRINGS, biomeName, cardCost, cardGain, cardName, nodeName, nodeText, oreName, t, unlockText, upgradeBlurb, upgradeEffect, upgradeName } from '../src/ui/strings';
+import { ALL_STRINGS, biomeName, cardCost, cardGain, cardName, nodeName, nodeText, oreName, t, trophyText, unlockText, upgradeBlurb, upgradeEffect, upgradeName } from '../src/ui/strings';
 
 describe('string table', () => {
   it('fills in arguments', () => {
@@ -40,6 +41,7 @@ describe('string table', () => {
       expect(cardName(id), id).not.toContain('card.');
       for (const text of [cardGain(id), cardCost(id)]) expect(text, id).not.toMatch(/card\.|\{|undefined|NaN|\+-/);
     }
+    expect(trophyText('pick')).toBe(`+${Math.round(TROPHY_STEP * 100)}% pick damage`);
     expect(nodeText('heavierHead')).toBe('+15% pick power');
     expect(nodeText('titansGrip')).toBe('x1.4 pick power');
     expect(nodeText('seedMoney')).toBe('Every run starts with $500');
