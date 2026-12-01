@@ -392,11 +392,21 @@ haze, the heartbeat).
 
 ## Milestone 7 - Meta
 
-- [ ] XP, levels, perk choice screen (36 perks, rarities)
-- [ ] Museum tab and the surface museum building; 9 sets, 40 pieces
-- [ ] Contracts (3 slots), achievements (60) with trophies and toasts
-- [ ] Random events: Golden Vein, Tremor, Lost Cart, Gem Rain
-- [ ] Journal: statistics and records
+- [x] XP, levels, perk choice screen (36 perks, rarities). As built: XP
+      from every broken tile, at most one level-up a minute, three cards
+      that deal in over the play area; "Later" keeps the choice behind a
+      PERK button.
+- [x] Museum tab and the surface museum building; 9 sets, 40 pieces. As
+      built: the building stands in the surface backdrop and lights a niche
+      per whole set (USER_QUESTIONS S4).
+- [x] Contracts (3 slots), achievements (60) with trophies and toasts. As
+      built: contracts pay a share of recent income; the Fourth Contract
+      blueprint adds a slot.
+- [x] Random events: Golden Vein, Tremor, Lost Cart, Gem Rain
+- [x] Journal: statistics and records (pages: contracts, trophies,
+      records, finds)
+- [x] A balance pass for the meta layer with the bots (BALANCE.md; final
+      pacing stays with milestone 11, S1)
 
 ## Milestone 8 - Tectonic Shift
 

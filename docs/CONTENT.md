@@ -11,19 +11,20 @@ How each of these looks and sounds when it happens is the effect catalog in
 [RENDERING.md](RENDERING.md), section 6. Every entry below ships together
 with its effect.
 
-Totals planned: 45 shop lines (built), 24 blueprints (seven pick tiers
-built in milestone 5; five became shop content in milestone 4 and have
-proposed replacements below), 36 perks, 45 tree nodes,
-12 Shift cards, 9 museum sets (40 pieces), 60 achievements, 7 bosses,
-5 random events.
+Totals planned: 45 shop lines (built), 24 blueprints (built by milestone
+7; five ideas became shop content in milestone 4 and were replaced), 36
+perks (built), 45 tree nodes, 12 Shift cards, 9 museum sets with 40 pieces
+(built), 60 achievements (built), 7 bosses (built), 5 random events (four
+built in milestone 7, plus the player's own Quake).
 
 ## 1. Shop (cash, repeatable levels, cost = base x 1.15^level)
 
 Every line that is offered has one milestone level that adds a visible
 extra, so long lines keep paying out surprises. **All 45 lines are built
-(milestone 4); 42 are offered** (Geode Cracker and Fossil Brush since
-milestone 5, Heat Shield since milestone 6). The other three wait for the
-system they act on and are not shown. The shop sorts them into nine groups; a group's icon
+(milestone 4); 44 are offered** (Geode Cracker and Fossil Brush since
+milestone 5, Heat Shield since milestone 6, Field Notes and Contract Board
+since milestone 7). Night Shift waits for offline progress (milestone 8)
+and is not shown. The shop sorts them into nine groups; a group's icon
 stays dark until one of its lines opens.
 
 | Group | Line (`id`) | Each level | Base cost | Levels | Opens | Milestone extra |
@@ -64,9 +65,9 @@ stays dark until one of its lines opens.
 | | Geode Cracker (`geodeCracker`) | gems per geode | 1500 | - | 100 m | 25: **Lucky Crack** (`luckyCrack`): a geode rolls its rarity twice and keeps the better |
 | | Fossil Brush (`fossilBrush`) | collectible find chance | 9000 | 30 | 200 m | 25: **Clean Cut** (`cleanCut`): fossils come out whole by fall, blast and machine as often as by pick |
 | | Heat Shield (`heatShield`) | heat per swing x0.95 | 1.0M | 30 | 400 m | 25: **Cool Head** (`coolHead`): an overheated pick cools twice as fast |
-| Ledger | Field Notes (`fieldNotes`) | XP gained | 500 | - | waits for levels | |
+| Ledger | Field Notes (`fieldNotes`) | XP gained, +10 % a level | 500 | 20 | 50 m | |
 | | Night Shift (`nightShift`) | offline efficiency | 2000 | 25 | waits for offline | |
-| | Contract Board (`contractBoard`) | contract rewards | 1000 | - | waits for contracts | |
+| | Contract Board (`contractBoard`) | contract rewards, +5 % a level | 1000 | 20 | 25 m | |
 
 How the shop is used: a bar of group icons (a gold mark: something new; a
 green dot: something affordable), the open group's lines, and a bulk choice
@@ -119,7 +120,7 @@ All built (milestones 5 and 6). Shown in four groups, like the shop.
 | | Sweeper Moles (`sweeperMoles`, 2) | Each mole pulls a rubble tile near it apart every few seconds |
 | | Auto-Buyer (`autoBuyer`, 3) | Buys the cheapest level it can in the shop groups switched on (AUTO beside a group's name) |
 | | ~~Bulk Buy~~ | Replaced: part of the shop (milestone 4) |
-| Later | Fourth Contract | One more contract slot (with contracts, milestone 7) |
+| | Fourth Contract (`fourthContract`, 2) | One more contract slot (milestone 7) |
 
 ## 3. Perks (level-up: choose 1 of 3, last for the run)
 
@@ -139,6 +140,22 @@ Rarity decides frame color and strength. Draft pool, 9 per family:
 - **Fortune:** Fat Veins, Appraiser, Geode Sense, Pocket Change (coins from
   plain tiles), Collector (museum finds give cash), Lucky Seven, Hoarder
   (bigger trips sell better), Windfall, Jackpot (rare triple-value sale).
+
+As built (milestone 7): every level deals three different perks the game
+can use now (no drill perks before the rig, no gravity perks before the
+first cave-in), each in a rarity that adds 1, 2, 3 or 5 points; a perk taken
+again adds its points. What a point does is in BALANCE.md. Renamed while
+building: **Build-Up** (was Momentum: up to +damage after 5 s of holding),
+**Curator** (was Collector: new pieces pay, duplicates sell for more),
+**Bonanza** (was Jackpot, which is already a gravity extra). Changed from
+the draft: Second Wind is a sure crit every 12 - points swings (at least
+every 3rd); Finisher breaks tiles under 5 % + points of their HP (at most
+35 %); Mole Whistle makes moles faster at everything; Chain Reaction is a
+chance a throw keeps its charge; Dust Devil makes ore a cave-in frees worth
+more and fly to the lift; Roof Fall pays more for the first big cave-in of
+each minute; Night Crew speeds the drill and moles while the pick rests;
+Keystone Eye widens Stress Sense. Ids are stable (`perk.<id>` in the string
+table).
 
 ## 4. Tectonic Tree (Core Shards, permanent)
 
@@ -183,6 +200,22 @@ Tablet, River Tablet, King's Tablet) from rune stones, and **Royal
 Regalia** (`royalRegalia`: Crown, Jade Scepter, Signet Ring, Chalice, Gold
 Mask) from relic chests, each the first missing piece first. Fire Glass and
 Heart of the World wait for the museum.
+
+As built (milestone 7): all nine sets, 40 pieces, with their bonuses (the
+Miner's Kit counts piece by piece: +1 Winch level each). The new pieces:
+**Topsoil Oddities** (`topsoilOddities`, from Topsoil caches: Old Coin,
+Pocket Watch, Tin Soldier, Lost Key), **Miner's Kit** (`minersKit`, from
+geodes: Carbide Lamp, Hard Hat, Canary Cage, Old Pick), **Crystal Garden**
+(`crystalGarden`, from crystal clusters: Twin Quartz, Moonstone, Prism,
+Star Cluster), **Fire Glass** (`fireGlass`, from lava pockets: Obsidian
+Mirror, Ember Glass, Magma Pearl, Ash Rose) and **Heart of the World**
+(`heartOfTheWorld`, from star diamond ore: Heart Shard, Pulse Stone, World
+Root, First Light). The Museum is a dock tab (it appears with the first
+piece): every piece in a case, silhouettes for the missing ones, where they
+come from, and each set's bonus. On the surface, left of the headframe,
+stands the museum: its door lights up with the first piece, and one niche
+of its frieze per whole set. Heart of the World's bonus (Core Shards)
+starts to count with the Tectonic Shift (milestone 8).
 
 ## 6. Bosses (slabs)
 
@@ -239,3 +272,31 @@ a chest.
 - **Achievements (60):** depth (10), wealth (8), cave-ins (10), bosses (7),
   machines (8), museum (7), secrets (10). Each grants a trophy with +1 % to a
   related stat; they are mirrored to Steam achievements later.
+
+As built (milestone 7):
+
+- **Contracts** open at 25 m. Five kinds, made for where the mine is:
+  deliver 30 of the biome's common ore or 12 of its rare one to the lift;
+  reach a depth 10-20 m below the dig front (never below the slab); bring
+  down 20 + 5 x biome tiles at once (more by chance); break 80 + 20 x biome
+  tiles without the pick; open 2 finds (4 in the Crystal Caves; none in
+  Topsoil and the Core). Each pays cash (a share of recent income), and
+  sometimes a Plate Core or a buff for a minute: **Frenzy** (pick damage
+  x2), **Gold Rush** (ore value x2), **Quick Lift** (lift speed x2),
+  **Heavy Fall** (Collapse Power x2). One contract can be swapped every 45
+  s. The **Contract Board** line raises rewards; the **Fourth Contract**
+  blueprint (2 cores) adds a slot. The HUD lists them under the cage; the
+  Journal's first page has the details and the swap.
+- **Achievements:** all 60 (ids in `game/achievements.ts`, names in the
+  string table), with the trophy of each group: depth pick damage, wealth
+  sale price, cave-ins Collapse Power, bosses slab damage, machines machine
+  damage, museum ore value, secrets luck. A toast for each (one for a crowd,
+  as when an old save catches up); the Journal's Trophies page shows every
+  one, its progress, and a "?" for secrets not yet found.
+- **Random events** (from 10 m, about one every 3-5.5 minutes): the
+  **Golden Vein** (8 tiles near the dig front turn to gold for 20 s; each
+  broken in time pays 10 tiles' worth of the biome's rare ore), **Gem
+  Rain** (10 s of gems falling across the shaft), the **Lost Cart** (rolls
+  along a floor near the dig front; click it for a rare chest) and the
+  **Tremor** (every damaged tile within 14 rows of the dig front breaks).
+  The Firefly Swarm is not built.

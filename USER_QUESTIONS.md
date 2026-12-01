@@ -1,8 +1,7 @@
-# Questions for you (v8)
+# Questions for you (v9)
 
-**Status: milestone 6 (biomes II) is built and waiting for your
-play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 7
-is started.
+**Status: milestone 7 (meta) is built and waiting for your play-test.**
+What to try is in `docs/PLAYTEST.md`. Nothing of milestone 8 is started.
 
 Working agreement:
 
@@ -61,9 +60,73 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 6)
+## Waiting for you now (after milestone 7)
 
 Nothing here blocks. Unanswered questions keep their defaults.
+
+### S1. The meta layer makes the game faster still
+
+Perks, trophies, contracts, events and the museum all add power on top of
+an economy tuned without them. The same bots as in milestone 6 now reach
+the Core (600 m) in 13-28 minutes instead of 29-62. I cut what ran away
+(contracts paid far too much, two shop lines had no cap, perks were twice
+as strong) and spaced level-ups to one a minute at most.
+
+- **Default:** leave the final tuning for milestone 11, as R1.
+- Alternative: weaken the meta layer now (trophies +0.5 %, smaller perks).
+
+### S2. The perk cards open by themselves
+
+A level-up shows its burst, and 0.6 s later the play area dims and three
+cards come up (the dock still works). "Later" or Escape puts the choice
+behind a PERK button; choices queue. At most one level-up a minute.
+
+- **Default (built):** as described.
+- Alternative: never open by themselves, only from the PERK button.
+
+### S3. Contracts pay a share of what you earn
+
+A contract pays about 8 seconds of your recent income (a little more for
+the harder kinds), sometimes a Plate Core (5 %) or a minute's buff (15 %:
+double pick damage, ore value, lift speed or Collapse Power). A slot
+refills 2.5 minutes after its contract is done; one swap every 45 s.
+
+- **Default (built):** as described.
+- Alternative: fewer, bigger contracts (one slot every 5 minutes, 30 s of
+  income each).
+
+### S4. The museum lights a niche per set
+
+The museum stands on the surface left of the headframe: its door glows
+once there is a piece, and one of nine niches on its frieze lights for
+every whole set. The plan said "a wing per set"; nine wings do not fit
+next to the headframe at this scale.
+
+- **Default (built):** niches.
+- Alternative: a smaller hall that grows wings (it would have to stand
+  further from the shaft, where it is rarely in view).
+
+### S5. Still open from earlier milestones
+
+- **Sound:** new in milestone 7: the level-up, perk cards, museum pieces,
+  set complete, contracts, buffs, achievements, and each random event.
+  I cannot hear any of it.
+- **Performance:** F3 during a golden vein (a light per golden tile) and
+  with the perk cards open.
+
+### Settled by your go-ahead for milestone 7
+
+| Was | Outcome |
+| --- | --- |
+| R1. Pacing | Default kept: final tuning in milestone 11 (now also S1). |
+| R2. Plate Cores | Default kept: picks first, a handful of the rest; contracts add a few (5 % each). |
+| R3. Heat stops the pick | Default kept. Fire Glass (-20 % heat) now helps. |
+| R4. Arches break apart | Default kept. |
+| R5. Sound and performance | Still open (S5). |
+
+---
+
+## Questions after milestone 6, kept for reference
 
 ### R1. Pacing: faster than the 2-hour target, but the right shape
 

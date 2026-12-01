@@ -50,8 +50,9 @@ About 22 rows are visible, so a biome is about 4.5 screens deep.
   rather than a different curve.
 - **Blueprints:** fixed Plate Core prices; picks 3, 3, 5, 6, 7, 8, 9, the
   other sixteen 1-4. A run earns about 45-50 cores.
-- **XP:** level N needs `20 x 1.35^N` XP; a tile gives XP equal to its
-  material multiplier x biome index + 1. Target: a level every 2-4 minutes.
+- **XP:** level N needs `400 x 1.135^N` XP; a tile gives XP equal to its
+  material multiplier x (biome index + 1), whatever broke it. At most one
+  level-up a minute. Target: a level every 1-4 minutes (see milestone 7).
 
 ## Cave-ins (built in milestone 3; first numbers)
 
@@ -336,6 +337,61 @@ old pick prices the new Plate Cores bought every pick a tier early: 700 m
 in 29-47 minutes, and the deep biomes went faster than the shallow ones.
 The Magma is where the pick-heavy bot (seed 7) slows down most: heat.
 Bots never rest; a human is slower. Final tuning: milestone 11 (R1).
+
+## The meta layer (built in milestone 7)
+
+### Levels and perks
+
+| Number | Value | Meaning |
+| --- | --- | --- |
+| XP per tile | material x (biome + 1) | dirt 1, rock 2.5, ore 3.75, rubble a third; Field Notes x(1 + 0.1 a level), 20 levels at most |
+| Level N to N + 1 | `400 x 1.135^N` XP | a run yields about 350,000 XP |
+| Level spacing | at most one a minute | XP that floods in (machines in a new biome, a slab) gives its levels one by one |
+| A slab | `120 x 2.5 x (biome + 1)` XP | |
+| Perk points | 1, 2, 3, 5 | common, rare, epic, legendary (the chest odds) |
+| Perk steps | Heavy Hands +4 %, Deep Bite and Stone Reader +6 %, Build-Up +5 %, Twin Picks 5 %, Fat Veins and Appraiser +3 %, ... | per point; all in `PERK_STEP`. Halved after the first measurement: perks doubled the bots' pace |
+| Offers waiting | 9 | levels beyond that give no offer |
+
+### Museum
+
+| Number | Value |
+| --- | --- |
+| Pieces from finds | caches in Topsoil 50 %, geodes 40 %, crystal clusters 10 %, lava pockets 30 %, star diamond 15 % (fossils, rune stones and relics always) |
+| A piece already owned | sells for 12 tiles' worth (runes and relics as before) |
+| Set bonuses | Topsoil Oddities +10 % pick; Miner's Kit +1 Winch level a piece; Sea Floor +25 % Fossil Beds ore; Thunder Lizard +1 mole; Crystal Garden +20 % lantern; Fire Glass -20 % heat; Royal Regalia +15 % ore; Lost Tablets +25 % Collapse Power; Heart of the World +10 % Core Shards (milestone 8) |
+
+### Contracts, trophies, events
+
+| Number | Value | Meaning |
+| --- | --- | --- |
+| Contracts | from 25 m, 3 slots (4 with the Fourth Contract) | a slot refills 150 s after its contract is done; one swap every 45 s |
+| Reward | 8 s of recent income (x1-1.5 by kind), at least 10 tiles' worth | recent income: an average over about 3 minutes, contract pay left out. A fixed 50 tiles was 70 % of all income in the first minutes |
+| Contract Board | +5 % a level, 20 levels | uncapped, a bot had it (and Field Notes) at x8 |
+| Extras | a Plate Core 5 %, a buff 15 % | buffs: x2 pick damage, ore value, lift speed or Collapse Power for 60 s |
+| Trophies | +1 % a trophy to the stat of its group | depth: pick; wealth: sale; cave-ins: Collapse Power; bosses: slab damage; machines: machine damage; museum: ore; secrets: luck |
+| Events | from 10 m; the first after 4 min, then every 3-5.5 min | Golden Vein 35, Gem Rain 30, Lost Cart 20, Tremor 15 (weights) |
+| Golden Vein | 8 tiles for 20 s, 10 tiles' worth each | Gem Rain: 10 s, a gem every 5 ticks worth half a tile (rare x3); Lost Cart: 34 px/s over 5+ open cells, a rare chest; Tremor: every damaged tile within 14 rows |
+
+### Measured (milestone 7)
+
+The bots of milestone 6, with machines, taking the first card of every
+offer. Minutes to each depth:
+
+| Seed | Perks | 100 m | 200 m | 300 m | 400 m | 500 m | 600 m | 700 m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 | none | 7.4 | 14.9 | 20.4 | 22.2 | 27.6 | 32.6 | 39.4 |
+| 7 | taken | 6.8 | 15.0 | 17.7 | 19.3 | 24.5 | 27.6 | 31.3 |
+| 99 | none | 2.7 | 5.5 | 7.8 | 9.3 | 12.8 | 17.4 | 23.6 |
+| 99 | taken | 2.7 | 5.5 | 7.4 | 8.8 | 11.1 | 13.3 | 16.1 |
+
+Milestone 6 with the same bots: 62 and 29 minutes to 600 m. The meta
+layer roughly doubles a bot's pace; switching one system off at a time
+(seed 7, no perks) put contracts first (x1.5 when they still paid 50 tiles
+and the board was uncapped), then trophies (x1.3) and events (x1.1); the
+museum changed little. Seed 7 gets its first level after 1.2 minutes, the
+second after 2.7, then one about every minute; 25 levels in the run.
+Achievements: 47-48 of 60 in a run. Events: about one every 5 minutes.
+Final pacing stays with milestone 11 (R1).
 
 ## Prestige (draft)
 

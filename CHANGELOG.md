@@ -5,8 +5,56 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 7 (meta), after the owner's play-test of
-milestone 6.
+Nothing yet. Next: milestone 8 (Tectonic Shift), after the owner's
+play-test of milestone 7.
+
+## [0.8.0] - 2026-12-01 - Milestone 7: Meta
+
+Levels and perks, the museum, contracts, achievements and random events.
+
+### Added
+
+- **Miner levels and perks:** every broken tile gives XP (harder and deeper
+  rock more). A level-up bursts at the pointer, then three perk cards deal
+  in over the play area: 36 perks in four families (Striker, Engineer,
+  Gravity, Fortune), each card in a rarity that adds 1, 2, 3 or 5 points;
+  a perk taken again grows. "Later" keeps the choice behind a PERK button.
+  At most one level-up a minute. The level and its bar sit under the depth.
+- **The museum:** nine sets, forty pieces, each with its own icon and a
+  line of text, and a bonus for every whole set. New sets: Topsoil
+  Oddities (caches), Miner's Kit (geodes), Crystal Garden (crystal
+  clusters), Fire Glass (lava pockets), Heart of the World (star diamond).
+  A Museum tab shows every case; on the surface a museum stands beside the
+  headframe, its door lit once there is a piece and a niche lit per set.
+- **Contracts** from 25 m: three slots (four with the new **Fourth
+  Contract** blueprint) of goals made for where the mine is: deliver ore,
+  reach a depth, bring down a big cave-in, break tiles without the pick,
+  open finds. They pay a share of recent income, now and then a Plate Core
+  or a minute's buff (Frenzy, Gold Rush, Quick Lift, Heavy Fall). Listed
+  under the cage; the Journal swaps them.
+- **Sixty achievements** in seven groups, each with a trophy that adds 1 %
+  to a stat, a toast when earned, and a Trophies page with progress and
+  hidden secrets.
+- **Random events** every few minutes: the **Golden Vein** (gold seams
+  that pay ten times over if broken within 20 s), **Gem Rain**, the **Lost
+  Cart** (click it for a chest) and the **Tremor** (damaged rock gives
+  way).
+- **The Journal** has four pages: contracts, trophies, records (now with
+  the level, time played, best sale and best cave-in payout) and finds.
+- **Field Notes** and **Contract Board** are offered (44 of 45 lines).
+- Effects and sounds for all of it; the effects lab has a section for each.
+
+### Changed
+
+- The interface draws the perk cards, toasts and tooltips over the
+  floating numbers and banners. Over the ability bar and the cards the
+  pointer is an arrow.
+
+### Fixed
+
+- Finisher no longer passes an endless blow into the tile behind or
+  beside it: a slab next to a finished tile used to lose its whole pool.
+- A blast never treats slab plate as a keystone.
 
 ## [0.7.0] - 2026-12-01 - Milestone 6: Biomes II
 

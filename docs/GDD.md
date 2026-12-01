@@ -85,7 +85,10 @@ are the core loop:
 - **Shaft:** the world. HUD floats over it.
 - **Dock:** Shop, Workshop, Crew, Museum, Tectonics, Journal (stats,
   achievements, contracts). Settings behind a gear icon. Built so far
-  (milestone 4): Shop, Crew, Journal and the gear.
+  (milestone 7): Shop, Workshop, Crew, Journal (contracts, trophies,
+  records, finds), Museum and the gear. The HUD shows the miner's level
+  under the depth and the contracts, buffs and the golden vein's clock under
+  the cage.
 - Wider windows give the rail and dock more room; the shaft stays 24 tiles.
 
 ## 3. World
@@ -236,6 +239,18 @@ the first big cave-ins of each deep biome. The Workshop has 23 blueprints
 in four groups (picks, machines, abilities, comfort); a run earns enough
 for the picks and a handful of the rest. Abilities: the Flare (key 3),
 Pillar Charges (key 4) and the Seismic Hammer (key 5).
+
+As built (milestone 7): every broken tile gives XP, deeper and harder rock
+more; a level-up comes at most once a minute and dims the play area for a
+choice of three perk cards (or "Later": a PERK button waits in the HUD,
+and choices queue). The museum fills from finds (caches, geodes, crystals,
+lava pockets, star diamond, fossils, rune stones, relics); a whole set
+turns its bonus on, and the museum on the surface lights a niche for it.
+Contracts (three slots from 25 m) pay a share of recent income, sometimes
+a Plate Core or a minute's buff. Sixty achievements each add a trophy of
++1 % to a stat. Random events come every few minutes: Golden Vein, Gem
+Rain, Lost Cart, Tremor. Levels, perks and contracts belong to the run;
+the museum and the trophies will outlast a Tectonic Shift (milestone 8).
 
 ### Machines and helpers
 

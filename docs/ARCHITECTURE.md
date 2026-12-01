@@ -72,6 +72,11 @@ src/
     workshop.ts           blueprints paid in Plate Cores: picks, machines,
                           abilities, comfort
     heat.ts               the pick's heat in the Magma: build-up, overheat, drain
+    perks.ts              the miner's level and XP, 36 perks in four families, offers
+    museum.ts             which sets are whole, and the bonuses they give
+    contracts.ts          three or four slots of goals, rewards, buffs, swaps
+    achievements.ts       sixty goals over numbers the game keeps; trophies per stat
+    events.ts             random events: the scheduler, the golden vein, the cart's floor
     lava.ts               molten lava over open cells: pour, run, rest, set into slag
     gems.ts               loose ore: a pool of bouncing, settling, flying bodies
     lift.ts               the cage (and the Second Cage's twin): docked, rising,
@@ -90,16 +95,18 @@ src/
     debris.ts             rock on the move, drawn from the pixels the terrain already has
     deep.ts               lava (sprites, light, haze), embers, flares, ruin torches,
                           rune light, the Core's heartbeat, Ore Scanner / Seam Finder
+    meta.ts               the golden vein (seams, glints, light) and the lost cart
     terrain.ts            chunk textures, background baking, partial re-bakes
-    backdrop.ts           sky and parallax
+    backdrop.ts           sky, parallax hills, the museum on the surface
     camera.ts             follow + free look, interpolated
     fx.ts                 the effect director (catalog entries live here)
   ui/
     layout.ts             rail / shaft / dock for any view size
     canvas.ts             sprites, nine-slices, rectangles, text
-    interface.ts          rail, HUD, boss bar, ability bar, dock (shop groups,
-                          workshop, crew, journal with records and collection,
-                          display), toasts, tooltips (immediate mode)
+    interface.ts          rail, HUD (level, contracts, buffs), boss bar, ability bar,
+                          perk cards, dock (shop groups, workshop, crew, journal with
+                          contracts / trophies / records / finds, museum, display),
+                          toasts, tooltips (immediate mode, two layers)
     floaters.ts           "+$" numbers, banners (queued), the magnitude call-out
     strings.ts            the string table: every word the player reads
     tutorial.ts           the first cave-in in four prompts
@@ -117,7 +124,6 @@ Planned additions, by milestone (create them when the milestone starts):
 | Milestone | New modules |
 | --- | --- |
 | 6 | `game/heat.ts`, `art/materials/*` per biome if `materials.ts` grows too long |
-| 7 | `game/perks.ts`, `game/museum.ts`, `game/achievements.ts`, `game/contracts.ts`, `game/events.ts` |
 | 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` |
 | 10 | `ui/menus/*`, `platform/host.ts` |
 | 11 | `scripts/sim.ts` |
@@ -294,6 +300,31 @@ never touch the world's tiles directly.
   by `SimInput.autoBuy`. The sight aids (Ore Scanner, Seam Finder, Stress
   Lens) are view-only and ask `sim.blueprints`.
 
+## The meta layer (milestone 7)
+
+- **Levels:** `Sim.broke` gives XP for every broken tile (`Perks.addXp`);
+  the level-up itself happens at the end of `Sim.step`, at most one per
+  `LEVEL_MIN_SECONDS` (`Perks.levelUp`), and deals an offer of three cards.
+  Offers queue (up to nine); `SimInput.perk` takes a card of the oldest.
+  The session opens the cards a moment after the `levelUp` event; the
+  interface draws them on its top layer, over the floating numbers.
+- **One random stream for the meta layer:** perks, contracts, museum
+  pieces and events draw from `metaRng`, a second generator seeded from
+  the world, so adding them did not change any roll of the dig.
+- **Everything is a multiplier in `Sim.recompute`:** perk points, set
+  bonuses (`museumBonus`), trophies (`trophyCounts`, +1 % a trophy) and
+  buffs become the same numbers the shop's lines do. Achievements are
+  checked every half second against numbers the game already keeps; the
+  ids are stable for Steam.
+- **Contracts** pay a share of recent income: `Sim.incomeRate` is an
+  average of the cash coming in, contract payouts left out, and the
+  board's `ContractHost.reward` reads it. Progress comes from the places
+  the game already reports (deliveries, cave-ins, breaks by cause, finds,
+  depth).
+- **Events** are state in `RandomEvents`: the golden cells, the cart (its
+  floor found by `findRun`), the running event and its clock. A press on
+  the cart is checked before the pick swings (`Sim.hitCart`).
+
 ## Display and resolution
 
 ```
@@ -376,6 +407,10 @@ quit, with a rolling backup. Three slots plus export / import as text.
 Persisted per run: seed, dug bitset, rubble cells, slab pools, cash, shop
 levels, blueprints, perks, XP, contracts. Persisted forever: museum,
 trophies, shards, tree, Shift cards, statistics, settings.
+
+As built (milestone 7), the same slot also keeps the level, XP, perks and
+offers waiting, achievements, the contracts with their refill timers, and
+the recent income; buffs and random events end with the session.
 
 As built (milestone 4), one slot: format 2 with the ground run-length
 encoded, plus dynamite charges, the free throw, trips sold, the moles'

@@ -16,7 +16,85 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 6 - Biomes II (built, waiting for your play-test)
+## Milestone 7 - Meta (built, waiting for your play-test)
+
+Judge two things above all: *do the level-ups and perk cards feel like a
+reward you look forward to, or an interruption,* and *do the museum,
+contracts, trophies and events give you something to chase between the
+slabs?*
+
+### Try this first (about twenty minutes, a fresh game)
+
+1. **Dig.** Every tile gives XP; "Lv 0" and a gold bar sit under the depth.
+   The first level comes after a few minutes: a burst at the pointer, then
+   the play area dims and three **perk cards** deal in. Read them, take one
+   (a click), or press **Later**: a glowing **PERK** button waits in the
+   HUD. Levels come at most once a minute.
+2. **25 m: contracts.** Three goals appear under the cage ("12/30 Coal",
+   "40/45 m", "0/25 at once"...). Finish one: the till rings and coins fly
+   out of the list. The **Journal**'s first page shows what each pays and
+   lets you swap one every 45 s. Some pay a minute's buff (Frenzy, Gold
+   Rush...) that counts down under the contracts.
+3. **Achievements** pop up at the bottom right as you go (Breaking Ground
+   at 25 m, Gravity Works at the first cave-in...). The Journal's
+   **Trophies** page shows all sixty, with progress; secrets show a "?".
+4. **Museum.** Open a cache in the Topsoil: half of them hold a piece of
+   the Topsoil Oddities. A **Museum** tab appears: every piece in a case,
+   silhouettes for the missing, where each set comes from and what it
+   gives. A whole set: a fanfare and its bonus. Scroll up to the surface:
+   the museum stands left of the headframe, its door lit, a niche per set.
+5. **Random events** (from 10 m, about every 4-5 minutes): a **Golden
+   Vein** (glowing gold seams near the dig front: break them before the
+   clock under the cage runs out), **Gem Rain**, a **Lost Cart** rolling
+   along a floor (click it before it is gone) and a **Tremor**.
+
+To see more at once, open `/?debug&fresh`: `J` digs down to the next slab,
+`]` doubles the pick, `=` doubles the cash, `C` gives a Plate Core.
+
+### Things to try
+
+| Try | What should happen |
+| --- | --- |
+| Hold the mouse while the cards come up | Nothing is taken by accident: the cards ignore clicks in their first half second |
+| Take a perk you already have | The card says "Upgrade"; the tooltip shows what you have now |
+| Escape on the cards | They close; the PERK button waits (PERK x2 when more are queued) |
+| Finish all three contracts | Each slot says "Done!", then waits 2.5 minutes for a new one |
+| Workshop: Fourth Contract | A fourth slot |
+| Journal: Records and Finds | Level, time played, best sale, best payout; carts caught, golden tiles |
+| Break a slab with a big XP chunk | Its levels come one a minute, not all at once |
+| `/fx` | A section with every effect and sound of this milestone |
+
+### What to judge
+
+- **Perk cards:** should they open by themselves (S2)? Are the perks
+  worth reading, or too small to notice?
+- **Contracts:** worth chasing, or noise in the corner of the screen (S3)?
+- **Museum:** does the tab make you want the missing pieces? The surface
+  building (S4)?
+- **Achievements:** the toasts: welcome, or too many early on?
+- **Events:** does the golden vein make you drop what you are doing? Did
+  you see a lost cart?
+- **Pacing:** with everything on, the game is faster than before (S1).
+
+### Known gaps (not bugs)
+
+- Final pacing is milestone 11: the bots reach the Core in 13-28 minutes
+  now (S1).
+- Heart of the World's bonus counts Core Shards, which arrive with the
+  Tectonic Shift (milestone 8); so do offline progress and Night Shift.
+- The Firefly Swarm event is not built (four of five events).
+- I could not hear any of the new sounds.
+
+### Feedback that helps most
+
+- When your first level-up came, and how often after that.
+- Which perks you took, and which you never wanted.
+- How many contracts you finished, and whether you swapped any.
+- F3: frame time during a golden vein and with the cards open.
+
+---
+
+## Milestone 6 - Biomes II (built; you moved on to milestone 7)
 
 Judge two things above all: *do the Magma, the Ruins and the Core each ask
 for something new (rest the pick, pull a keystone, outrun the rock growing

@@ -3,6 +3,50 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 7 built: decisions made along the way
+
+The owner said "Start with Milestone 7". These choices were not in the
+plan, or changed it, and should not be undone by accident.
+
+- **XP comes from every broken tile** (material x (biome + 1)), whatever
+  broke it, and **a level-up comes at most once a minute.** Machines in a
+  new biome flood the game with XP; without the spacing a bot got 17 perk
+  choices in two and a half minutes. Level N needs `400 x 1.135^N`.
+- **The perk cards open by themselves** 0.6 s after a level-up, over the
+  play area only (the dock still works), and take no click in their first
+  half second, so a click meant for the rock does not take a card. "Later"
+  (or Escape) keeps the choice behind a PERK button; offers queue, nine at
+  most.
+- **Perks, contracts, museum pieces and events draw from their own random
+  stream** (`metaRng`), so the dig's rolls are what they were before.
+- **Contracts pay a share of recent income** (8 s of an average over about
+  three minutes, contract pay left out), not a fixed number of tiles: 50
+  tiles was 70 % of all income in the first minutes and nothing later. A
+  slot refills 150 s after its contract is done. **Field Notes and the
+  Contract Board stop at 20 levels:** uncapped, the bots bought both to x8.
+- **Perk steps were halved** after the first measurement (perks alone
+  doubled the bots' pace). With everything of this milestone on, bots are
+  still about twice as fast as in milestone 6; final pacing stays with
+  milestone 11 (R1, S1).
+- **The museum is a dock tab and a building in the surface backdrop**
+  (left of the headframe), not a world sprite: a building on the ground
+  would float once the cells under it are dug. Its door glows once there is
+  a piece; a niche on its frieze lights for every whole set (instead of a
+  wing per set, S4). The Journal's collection page moved into the Museum.
+- **The Journal has four pages** (contracts, trophies, records, finds)
+  behind icon buttons like the shop's groups: four labels do not fit.
+- **Achievement toasts** slide in at the bottom right of the play area,
+  above the hint line; more than three at once make one toast.
+- **Events start from 10 m**; the lost cart is clicked, and the click is
+  checked before the pick swings. A cart that finds no floor, or a vein
+  that finds no rock, simply does not happen that time.
+- **The interface has two layers:** the perk cards, the achievement toast
+  and the tooltip are drawn over the floating numbers and banners.
+- **No endless blows:** Finisher used to set a hit's damage to infinity;
+  Crackle and the Iron Pick pass a share of a hit on, and a slab beside a
+  finished tile lost its whole pool. A finishing blow is now the HP that is
+  left.
+
 ## 2026-12-01 - Milestone 6's open questions keep their defaults
 
 The owner said "Start with Milestone 7" without answering R1-R5. So: the

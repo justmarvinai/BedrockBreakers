@@ -31,10 +31,10 @@ environment checks outside the repository are fine; changes to `src/`,
 ## State of the code
 
 Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
-machines), 5 (biomes I and slabs) and 6 (biomes II) are built. Milestone 6
-is waiting for the owner's play-test; the twist gate after milestone 3 was
-treated as passed (see DECISIONS.md). Nothing of milestone 7 may be built
-before the owner says so.
+machines), 5 (biomes I and slabs), 6 (biomes II) and 7 (meta) are built.
+Milestone 7 is waiting for the owner's play-test; the twist gate after
+milestone 3 was treated as passed (see DECISIONS.md). Nothing of milestone
+8 may be built before the owner says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -94,8 +94,18 @@ before the owner says so.
   Bedrock's changes with its phase); ask it, not `SLAB_DEFS[b].rule`.
   Core regrowth runs once a second (`Sim.regrow`) and never touches the
   lift's columns, the drill or anything standing in a cell.
-- Not yet: levels, the museum and set bonuses, contracts, prestige, the
-  Heart (under The Bedrock there is only a banner).
+- Meta in one paragraph (milestone 7): every broken tile gives XP
+  (`Perks.addXp`); `Sim.step` levels up at most once a minute
+  (`Perks.levelUp`) and deals three perk cards, taken through
+  `SimInput.perk`; the interface draws them on its top layer. Perk points,
+  set bonuses (`game/museum.ts`), trophies (`game/achievements.ts`) and
+  contract buffs all become numbers in `Sim.recompute`. Contracts
+  (`game/contracts.ts`) pay a share of `Sim.incomeRate`; random events
+  (`game/events.ts`) are state the view draws (`view/meta.ts`). Meta rolls
+  use `metaRng`, never the dig's `rng`. The museum on the surface is part
+  of the backdrop (`view/backdrop.ts`).
+- Not yet: prestige (the Tectonic Shift, Core Shards), offline progress,
+  the Heart (under The Bedrock there is only a banner).
 - Developer keys exist only with `?debug` (`J` digs down to the next slab).
   `?seed=N` and `?fresh` runs are not saved; the smoke test relies on that.
 - Open boxes are listed in `ROADMAP.md`.
@@ -348,3 +358,24 @@ for performance numbers.
   Re-measure with the bots after touching cores or blueprint prices.
 - Heat haze and shock rings are invisible in a still frame: check them in
   the render-target view (F4, "distortion").
+- Never pass an endless blow on. Finisher set a hit's damage to infinity;
+  Crackle and the Iron Pick share a hit with the tiles around it, and a
+  slab beside a finished tile lost its whole pool at once. A finishing blow
+  is the HP that is left.
+- A cheap multiplier line with no cap is bought up as income soars (the
+  bots had Field Notes and the Contract Board at x8). Cap it.
+- A reward that comes often must not be a fixed number of tiles' worth: it
+  is minutes of income at first and nothing later. Pay it in recent income
+  (`Sim.incomeRate`).
+- XP floods in when machines reach a new biome. Without `LEVEL_MIN_SECONDS`
+  a player gets a pile of perk choices at once.
+- Bots vary a lot by seed, and one run with a system switched off can come
+  out faster than the full game. Measure a balance change on two seeds and
+  against a baseline run of the same bot on the previous milestone's code
+  (a scratch git worktree).
+- Interface on the play area that must cover the floating numbers and
+  banners (the perk cards, toasts) goes on the interface's top layer
+  (`onTop`); the tooltip is drawn last of all.
+- A level-up during a smoke-test step opens cards over the play area and
+  swallows its clicks: the smoke test holds level-ups off
+  (`perks.levelAt = Infinity`) outside its own step.
