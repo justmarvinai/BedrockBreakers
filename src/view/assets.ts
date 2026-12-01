@@ -1,6 +1,7 @@
 import { AtlasBuilder, type AtlasRect } from '../art/atlas';
 import { buildDeepSprites } from '../art/deep';
 import { buildFonts } from '../art/font';
+import { buildMetaSprites } from '../art/meta';
 import { buildSprites } from '../art/sprites';
 import { buildUiKit } from '../art/uikit';
 import { ORES } from '../game/ores';
@@ -25,6 +26,7 @@ export class Assets {
     const builder = new AtlasBuilder();
     buildSprites(builder, ORES);
     buildDeepSprites(builder);
+    buildMetaSprites(builder);
     buildFonts(builder);
     buildUiKit(builder);
     const atlas = builder.build(1024);

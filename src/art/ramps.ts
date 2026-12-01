@@ -93,6 +93,9 @@ export const COLORS = {
 /** Colors of the four rarities: common, rare, epic, legendary (beams, labels, frames). */
 export const RARITY_COLORS: readonly Color[] = [0xdfe2ee, 0x5aaaff, 0xc472ff, 0xffb23e];
 
+/** Colors of the four perk families, on their cards: Striker, Engineer, Gravity, Fortune. */
+export const FAMILY_COLORS: Readonly<Record<string, Color>> = { striker: 0xff8a5a, engineer: 0x6fe3ff, gravity: 0xd8a868, fortune: 0x8be36b };
+
 /** A color as linear-ish 0..1 floats, for lights and particles. */
 export function rgb01(c: Color): [number, number, number] {
   return [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];

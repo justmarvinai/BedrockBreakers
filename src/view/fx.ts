@@ -681,6 +681,82 @@ export class Fx {
     this.puff(x, y, mat, 0.5);
   }
 
+  // ---------------------------------------------------- milestone 7
+
+  /** A level-up: a ring of gold sparks bursting out, a column of light, embers rising, a warm flash and a ring. */
+  levelUp(x: number, y: number): void {
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * 6.283;
+      const v = rand(120, 190);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.5, 0.9), 80, 1, 1, 0.86, 0.4, rand(2.4, 3.4), 2, 0.6);
+    }
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(30, 70);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 20, rand(0.6, 1), 40, 2, 1, 0.97, 0.85, rand(1.8, 2.6), 1.4, 0.3);
+    }
+    for (let i = 0; i < 16; i++) {
+      this.particles.spawn(x + rand(-10, 10), y + rand(-4, 4), rand(-10, 10), rand(-120, -60), rand(0.8, 1.4), -30, 1, 1, 0.95, 0.7, rand(1.4, 2.4), 1, 0.4);
+    }
+    this.beams.push({ x, y, r: 1, g: 0.85, b: 0.4, age: 0, life: 1.1, height: 100 });
+    this.light(x, y, 130, 1, 0.85, 0.45, 2.4, 0.6);
+    this.rings.push({ x, y, age: 0, life: 0.5, reach: 90, strength: 3.5 });
+  }
+
+  /** A museum piece comes out: a warm column of light and sparkles rising slowly. */
+  piece(x: number, y: number): void {
+    for (let i = 0; i < 20; i++) {
+      this.particles.spawn(x + rand(-6, 6), y + rand(-6, 6), rand(-14, 14), rand(-60, -20), rand(0.8, 1.5), -20, 1, 1, 0.9, 0.55, rand(1.4, 2.4), 0.8, 0.5);
+    }
+    this.light(x, y, 72, 1, 0.88, 0.55, 1.4, 1.2);
+    this.beams.push({ x, y, r: 1, g: 0.86, b: 0.5, age: 0, life: 1.2, height: 70 });
+  }
+
+  /** A museum set is whole: a fountain of gold and white, a tall beam, a flash and a ring. */
+  setComplete(x: number, y: number): void {
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(60, 260);
+      const white = i % 3 === 0;
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 120, rand(0.8, 1.6), 200, 1, 1, white ? 1 : 0.84, white ? 1 : 0.4, rand(2.2, 3.6), 1.6, 0.7);
+    }
+    this.beams.push({ x, y, r: 1, g: 0.86, b: 0.45, age: 0, life: 2, height: 140 });
+    this.light(x, y, 160, 1, 0.86, 0.5, 2.2, 1.2);
+    this.rings.push({ x, y, age: 0, life: 0.6, reach: 140, strength: 3 });
+    this.flash = Math.max(this.flash, 0.15 * this.flashScale);
+  }
+
+  /** A golden tile glints (now and then, for each one in view). */
+  goldGlint(x: number, y: number): void {
+    this.particles.spawn(x, y, rand(-4, 4), rand(-14, -4), rand(0.3, 0.6), 0, 1, 1, 0.9, 0.5, rand(1.6, 2.6), 1, 0.5);
+  }
+
+  /** A golden tile breaks in time: gold bursts out with coins and a flash. */
+  goldenHit(x: number, y: number, value: number): void {
+    this.lucky(x, y);
+    this.coins(x, y - 4, value);
+    this.light(x, y, 90, 1, 0.82, 0.35, 2, 0.4);
+    this.trauma = Math.min(1, this.trauma + 0.12);
+  }
+
+  /** The lost cart is caught: splinters of wood and iron, sparks, dust. */
+  cartHit(x: number, y: number): void {
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(80, 200);
+      this.chips.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 80, rand(0.4, 0.8), 1, i % 2 === 0 ? RAMPS.wood[3] : RAMPS.steel[3]);
+    }
+    this.sparks(x, y, 10, 160, 30);
+    this.puff(x, y, Mat.Rock, 0.8);
+    this.trauma = Math.min(1, this.trauma + 0.2);
+  }
+
+  /** A tremor: the view shakes hard and dust comes down all over it. */
+  tremorShake(x0: number, x1: number, y0: number, y1: number): void {
+    this.trauma = Math.min(1, this.trauma + 0.7);
+    for (let i = 0; i < 8; i++) this.puff(rand(x0, x1), rand(y0, y1), Mat.Rock, 0.9);
+  }
+
   /** One simulation tick. */
   update(world: Solidity): void {
     this.seconds += TICK_DT;

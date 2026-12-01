@@ -1,12 +1,25 @@
-import { COLORS, RAMPS, type Color } from '../art/ramps';
+import { COLORS, FAMILY_COLORS, RAMPS, RARITY_COLORS, type Color } from '../art/ramps';
 import { measure } from '../art/font';
 import { BIOME_COUNT, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
-import { FLARE_COOLDOWN, HAMMER_COOLDOWN, OVERDRIVE_COOLDOWN, PILLAR_COOLDOWN, SLAB_REGROW_AFTER } from '../game/balance';
+import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementDef, achievementProgress, type AchievementGroup } from '../game/achievements';
+import {
+  CONTRACTS_FROM_M,
+  FLARE_COOLDOWN,
+  HAMMER_COOLDOWN,
+  OVERDRIVE_COOLDOWN,
+  PERK_POINTS,
+  PILLAR_COOLDOWN,
+  SLAB_REGROW_AFTER,
+} from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
-import { COLLECTION_SETS } from '../game/finds';
+import { COLLECTION_SETS, PIECE_IDS } from '../game/finds';
+import type { Contract, ContractKind } from '../game/contracts';
+import { completeSets, piecesOwned } from '../game/museum';
+import { oreDef } from '../game/ores';
+import { perkDef } from '../game/perks';
 import { MoleAct, type Mole } from '../game/moles';
 import { GROUPS, UPGRADES, bulkCost, nextMilestone, offered, type UpgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
@@ -17,6 +30,9 @@ import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { wrapText, type UICanvas } from './canvas';
 import type { Rect } from './layout';
 import {
+  achievementGroupName,
+  achievementName,
+  achievementText,
   biomeName,
   blueprintName,
   blueprintShort,
@@ -27,10 +43,20 @@ import {
   pieceText,
   groupName,
   moleName,
+  buffName,
+  buffText,
+  contractGoal,
+  oreName,
+  perkEffect,
+  perkFamilyName,
+  perkName,
+  rarityName,
+  setBonus,
   setName,
   slabName,
   slabRule,
   t,
+  trophyText,
   unlockText,
   upgradeBlurb,
   upgradeEffect,
@@ -40,7 +66,8 @@ import {
 
 type Cmd = (c: UICanvas) => void;
 type ButtonStyle = 'normal' | 'on' | 'off' | 'go';
-type Tab = 'shop' | 'workshop' | 'crew' | 'journal' | 'display';
+type Tab = 'shop' | 'workshop' | 'crew' | 'journal' | 'museum' | 'display';
+type JournalPage = 'contracts' | 'trophies' | 'records' | 'finds';
 
 const QUALITY_LABEL: Record<QualityName, StringId> = {
   low: 'display.quality.low',
@@ -77,6 +104,35 @@ const COOLDOWN_ABILITIES: readonly { id: AbilityId; key: number; icon: string; s
 ];
 /** The slab whose rule each of The Bedrock's phases borrows. */
 const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
+/** A perk card, and the moment after the cards are dealt in which a click does not take one. */
+const CARD_W = 104;
+const CARD_H = 132;
+const PERK_GUARD = 0.5;
+const TROPHY_SECONDS = 3.6;
+/** More achievements than this at once (an old save catching up) make one toast. */
+const TROPHY_BATCH = 3;
+/** The Journal's pages: the icon on each page's button. */
+const JOURNAL_PAGES: readonly { id: JournalPage; icon: string; label: StringId }[] = [
+  { id: 'contracts', icon: 'scroll', label: 'journal.page.contracts' },
+  { id: 'trophies', icon: 'trophy', label: 'journal.page.trophies' },
+  { id: 'records', icon: 'journal', label: 'journal.page.records' },
+  { id: 'finds', icon: 'chest', label: 'journal.page.finds' },
+];
+/** The icon of each group of achievements. */
+const GROUP_ICONS: Record<AchievementGroup, string> = {
+  depth: 'depth',
+  wealth: 'coin',
+  caveIns: 'collapse',
+  bosses: 'slab',
+  machines: 'drill',
+  museum: 'museum',
+  secrets: 'star',
+};
+/** The icon of each kind of contract. */
+const CONTRACT_ICONS: Record<ContractKind, string> = { deliver: 'lift', depth: 'depth', caveIn: 'collapse', handsOff: 'drill', finds: 'chest' };
+const BUFF_ICONS: Record<string, string> = { frenzy: 'crit', goldRush: 'ore', quickLift: 'lift', heavyFall: 'collapse' };
+/** A contract that was just paid stays on the tracker this long, saying so. */
+const DONE_SECONDS = 2.2;
 
 interface Toast {
   text: string;
@@ -93,7 +149,23 @@ interface Toast {
 export class Interface {
   tab: Tab = 'shop';
   /** Which page of the Journal is open. */
-  journalPage: 'records' | 'finds' = 'records';
+  journalPage: JournalPage = 'contracts';
+  /** The perk choice is open over the play area. */
+  perksOpen = false;
+  /** Seconds since the cards were dealt: they slide in, and take no click for a moment. */
+  private perkAge = 0;
+  /** The card just taken flashes where it was. */
+  private perkFlash: { x: number; y: number; age: number } | null = null;
+  /** Something covers the play area (the perk choice): nothing under it takes the pointer. */
+  private modal = false;
+  /** Achievements waiting for their toast, and the toast on show. */
+  private readonly trophyQueue: string[] = [];
+  private trophyNow: { ids: string[]; age: number } | null = null;
+  /** Contracts just paid: what they paid, shown in their slot on the tracker for a moment. */
+  private readonly paid = new Map<number, { text: string; age: number }>();
+  /** The Museum tab appeared and has not been opened yet (it gets a mark). */
+  private museumNew = false;
+  private museumShown = false;
   /** The Workshop tab appeared and has not been opened yet (it gets a mark). */
   private workshopNew = false;
   private workshopShown = false;
@@ -108,6 +180,9 @@ export class Interface {
   /** The pointer is over a part of the interface that lies on the play area: it must not dig there. */
   blocksPointer = false;
   private cmds: Cmd[] = [];
+  /** Drawn over the floating numbers and banners: the perk choice and the achievement toast. */
+  private topCmds: Cmd[] = [];
+  private onTop = false;
   private pressedId = '';
   private heldTicks = 0;
   private tip = '';
@@ -131,7 +206,7 @@ export class Interface {
   // ------------------------------------------------------------ widgets
 
   private push(cmd: Cmd): void {
-    this.cmds.push(cmd);
+    (this.onTop ? this.topCmds : this.cmds).push(cmd);
   }
 
   private button(id: string, x: number, y: number, w: number, h: number, label: string, style: ButtonStyle = 'normal', tip = ''): boolean {
@@ -222,6 +297,23 @@ export class Interface {
     this.toastNow = { text, icon, age: 0 };
   }
 
+  /** Opens the perk choice (a level-up, or the PERK button). */
+  openPerks(): void {
+    if (this.perksOpen) return;
+    this.perksOpen = true;
+    this.perkAge = 0;
+  }
+
+  /** An achievement was earned: its toast waits its turn. */
+  achievement(id: string): void {
+    this.trophyQueue.push(id);
+  }
+
+  /** A contract was paid: its slot on the tracker says so for a moment. */
+  contractPaid(slot: number, text: string): void {
+    this.paid.set(slot, { text, age: 0 });
+  }
+
   // ------------------------------------------------------------ the shop's bookkeeping
 
   private isNew(id: UpgradeId): boolean {
@@ -248,6 +340,7 @@ export class Interface {
     this.session = session;
     this.input = session.input;
     this.cmds = [];
+    this.topCmds = [];
     this.tip = '';
     this.blocksPointer = false;
     this.rects.clear();
@@ -260,9 +353,24 @@ export class Interface {
       if (this.toastNow.age >= TOAST_SECONDS) this.toastNow = null;
     }
     if (this.resetArmed > 0) this.resetArmed--;
+    for (const [slot, p] of this.paid) {
+      p.age += TICK_DT;
+      if (p.age >= DONE_SECONDS) this.paid.delete(slot);
+    }
+    if (this.perksOpen && session.sim.perks.offers.length === 0) this.perksOpen = false;
+    if (this.perksOpen) this.perkAge += TICK_DT;
+    if (this.perkFlash) {
+      this.perkFlash.age += TICK_DT;
+      if (this.perkFlash.age > 0.3) this.perkFlash = null;
+    }
+    this.modal = this.perksOpen;
     this.rail();
     this.abilities();
     this.hud();
+    this.onTop = true;
+    if (this.perksOpen) this.perkChoice();
+    this.trophyToast();
+    this.onTop = false;
     this.dock();
     if (!this.input.down && !this.input.released) this.pressedId = '';
   }
@@ -357,7 +465,7 @@ export class Interface {
     have.forEach((kind, i) => {
       const x = x0 + i * (size + gap);
       this.rects.set(`ability:${kind}`, { x, y, w: size, h: size });
-      const hot = this.input.over(x, y, size, size);
+      const hot = !this.modal && this.input.over(x, y, size, size);
       if (hot) this.blocksPointer = true;
       if (kind === 'dynamite') this.dynamiteButton(x, y, size, hot);
       else if (kind === 'overdrive') this.overdriveButton(x, y, size, hot);
@@ -493,6 +601,47 @@ export class Interface {
     const cores = sim.cores;
     const showCores = sim.stats.cores > 0 || cores > 0;
 
+    // the miner's level under the depth, and a button while a perk choice waits
+    const pk = sim.perks;
+    const level = pk.level;
+    const need = pk.need;
+    const xpFill = Math.min(1, pk.xp / need);
+    const lx = play.x + 8;
+    const levelText = t('level.label', level);
+    if (!this.modal && this.input.over(lx, 40, 60, 16)) this.tip = t('level.tip', level, formatNumber(Math.floor(pk.xp)), formatNumber(need));
+    let leftY = 58;
+    const pending = pk.offers.length;
+    if (pending > 0 && !this.perksOpen) {
+      const label = pending > 1 ? t('perk.ready.more', pending) : t('perk.ready');
+      const bw = measure(label) + 14;
+      const by = leftY;
+      const glow = 0.5 + 0.5 * Math.sin(s.ticks * 0.12);
+      this.push((c) => c.rect(lx - 2, by - 2, bw + 4, 17, COLORS.gold, 0.15 + glow * 0.3));
+      if (this.input.over(lx, by, bw, 13)) this.blocksPointer = true;
+      if (this.button('perk:open', lx, by, bw, 13, label, 'on', t('perk.ready.tip'))) this.openPerks();
+      leftY += 19;
+    }
+    const chainY = leftY;
+
+    // contracts, buffs and the golden vein's clock on the right, under the cage
+    const rows: { icon: string; text: string; fill: number; color: Color; flash: boolean }[] = [];
+    const flick = (s.ticks >> 2) % 2 === 0;
+    sim.contracts.slots.forEach((ct, i) => {
+      const done = this.paid.get(i);
+      if (done) rows.push({ icon: 'coin', text: done.text, fill: -1, color: COLORS.gold, flash: done.age < 0.6 && flick });
+      else if (ct) rows.push({ icon: CONTRACT_ICONS[ct.kind], text: this.contractShort(ct), fill: Math.min(1, ct.progress / ct.target), color: COLORS.cream, flash: false });
+    });
+    for (const [id, left] of sim.contracts.buffs) {
+      rows.push({ icon: BUFF_ICONS[id] ?? 'star', text: t('buff.left', buffName(id), Math.ceil(left * TICK_DT)), fill: -1, color: COLORS.gold, flash: false });
+    }
+    const ev = sim.randomEvents;
+    if (ev.active === 'goldenVein') {
+      const secs = Math.ceil(ev.ticks * TICK_DT);
+      rows.push({ icon: 'goldvein', text: t('event.golden.left', secs), fill: -1, color: COLORS.gold, flash: secs <= 5 && flick });
+    }
+    let trackY = cheat !== 1 ? 58 : 46;
+    if (boss) trackY = Math.max(trackY, 32 + BOSS_ROOM + 6);
+
     this.push((c) => {
       c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
       c.text(t('hud.depth', depth), play.x + 8, 30, { outline: true });
@@ -537,12 +686,26 @@ export class Interface {
       if (quake) {
         c.text(quake, cx, 32, { font: 'bold', outline: true, align: 'center', color: (s.ticks >> 3) % 2 === 0 ? COLORS.bad : COLORS.gold });
       }
+      // the level: a number and, under it, the road to the next (narrow, clear of the toasts in the middle)
+      c.text(levelText, lx, 41, { font: 'bold', outline: true, color: COLORS.gold });
+      c.rect(lx, 51, 56, 4, COLORS.ink, 0.8);
+      c.rect(lx + 1, 52, Math.max(xpFill > 0 ? 1 : 0, Math.round(54 * xpFill)), 2, COLORS.gold);
       if (chain) {
-        // under the depth, out of the way of the banners in the middle
-        c.text(chain, play.x + 8, 43, { font: 'bold', outline: true, color: COLORS.gold });
-        c.rect(play.x + 8, 54, 62, 3, COLORS.ink, 0.8);
-        c.rect(play.x + 9, 55, Math.round(60 * chainLeft), 1, COLORS.gold);
+        // under the level, out of the way of the banners in the middle
+        c.text(chain, lx, chainY, { font: 'bold', outline: true, color: COLORS.gold });
+        c.rect(lx, chainY + 11, 62, 3, COLORS.ink, 0.8);
+        c.rect(lx + 1, chainY + 12, Math.round(60 * chainLeft), 1, COLORS.gold);
       }
+      rows.forEach((r, i) => {
+        const y = trackY + i * 17;
+        const tw = c.textWidth(r.text);
+        c.text(r.text, right, y, { outline: true, align: 'right', color: r.flash ? COLORS.white : r.color });
+        c.sprite(`icon_${r.icon}`, right - tw - 19, y - 5);
+        if (r.fill >= 0) {
+          c.rect(right - tw, y + 9, tw, 3, COLORS.ink, 0.8);
+          c.rect(right - tw + 1, y + 10, Math.round((tw - 2) * r.fill), 1, r.fill >= 1 ? COLORS.good : COLORS.amber);
+        }
+      });
       let hintY = bottom - 22;
       if (prompt) {
         // the tutorial speaks from a plate, so it is not mistaken for a passing hint
@@ -618,6 +781,168 @@ export class Interface {
     c.text(rule, cx, by + 20, { align: 'center', color: boss.locks > 0 ? (blink ? RAMPS.rune[5] : RAMPS.rune[4]) : COLORS.dim });
   }
 
+  /** A contract in a few words, for the tracker: "12/30 Coal". */
+  private contractShort(ct: Contract): string {
+    const p = formatNumber(Math.floor(ct.progress));
+    const g = formatNumber(ct.target);
+    switch (ct.kind) {
+      case 'deliver':
+        return t('contract.hud.deliver', p, g, oreName(oreDef(ct.ore).key));
+      case 'depth':
+        return t('contract.hud.depth', p, g);
+      case 'caveIn':
+        return t('contract.hud.caveIn', p, g);
+      case 'handsOff':
+        return t('contract.hud.handsOff', p, g);
+      case 'finds':
+        return t('contract.hud.finds', p, g);
+    }
+  }
+
+  /**
+   * The perk choice: the play area dims and the oldest offer's cards are
+   * dealt. A card is taken with a click, but not in the first moment, so a
+   * click meant for the rock does not take one. "Later" keeps the choice
+   * for the PERK button.
+   */
+  private perkChoice(): void {
+    const s = this.session;
+    const pk = s.sim.perks;
+    const offer = pk.offers[0];
+    if (!offer) return;
+    const { play } = s.layout;
+    const input = this.input;
+    const cx = play.x + Math.floor(play.w / 2);
+    const age = this.perkAge;
+    const gap = 8;
+    const total = offer.length * CARD_W + (offer.length - 1) * gap;
+    const x0 = cx - Math.floor(total / 2);
+    const y0 = Math.max(84, Math.floor((play.h - CARD_H) / 2) - 4);
+    const level = pk.level - pk.offers.length + 1;
+    const more = pk.offers.length - 1;
+    const fade = Math.min(1, age / 0.15);
+    const ready = age >= PERK_GUARD;
+    if (input.over(play.x, play.y, play.w, play.h)) this.blocksPointer = true;
+    this.push((c) => {
+      c.rect(play.x, 0, play.w, play.h, COLORS.ink, 0.62 * fade);
+      c.text(t('level.up', level), cx, y0 - 44, { font: 'display', outline: true, align: 'center', color: COLORS.gold, alpha: fade });
+      c.text(t('perk.title'), cx, y0 - 20, { font: 'bold', outline: true, align: 'center', color: COLORS.cream, alpha: fade });
+    });
+    offer.forEach((card, i) => {
+      const def = perkDef(card.id);
+      const id = `perk:${i}`;
+      // dealt one after another: each slides up into place
+      const k = Math.max(0, Math.min(1, (age - 0.06 - i * 0.07) / 0.2));
+      const ease = 1 - (1 - k) * (1 - k);
+      const x = x0 + i * (CARD_W + gap);
+      const hot = ready && input.over(x, y0, CARD_W, CARD_H);
+      const y = y0 + Math.round((1 - ease) * 18) - (hot ? 2 : 0);
+      this.rects.set(id, { x, y: y0, w: CARD_W, h: CARD_H });
+      if (hot && input.pressed) this.pressedId = id;
+      let taken = false;
+      if (input.released && this.pressedId === id) {
+        taken = hot;
+        this.pressedId = '';
+      }
+      const pts = pk.pts(card.id);
+      if (hot && pts > 0) this.tip = t('perk.now', perkEffect(card.id, pts));
+      const rc = RARITY_COLORS[card.rarity] ?? RARITY_COLORS[0];
+      const fc = FAMILY_COLORS[def.family] ?? COLORS.dim;
+      const family = perkFamilyName(def.family).toUpperCase();
+      const name = wrapText(perkName(card.id), CARD_W - 12, 'bold');
+      const text = wrapText(perkEffect(card.id, pts + PERK_POINTS[card.rarity]), CARD_W - 12);
+      const rarity = rarityName(card.rarity);
+      const mid = x + Math.floor(CARD_W / 2);
+      const pulse = card.rarity === 3 ? 0.55 + 0.45 * Math.sin(age * 6) : 1;
+      this.push((c) => {
+        if (k <= 0) return;
+        const a = ease;
+        c.rect(x + 3, y + 3, CARD_W, CARD_H, COLORS.ink, 0.5 * a);
+        c.nine('ui_panel', x, y, CARD_W, CARD_H, 6, COLORS.white, a);
+        // the frame in the rarity's color
+        c.rect(x + 3, y + 3, CARD_W - 6, 1, rc, a * pulse);
+        c.rect(x + 3, y + CARD_H - 4, CARD_W - 6, 1, rc, a * pulse);
+        c.rect(x + 3, y + 3, 1, CARD_H - 6, rc, a * pulse);
+        c.rect(x + CARD_W - 4, y + 3, 1, CARD_H - 6, rc, a * pulse);
+        if (hot) c.rect(x + 4, y + 4, CARD_W - 8, CARD_H - 8, COLORS.white, 0.07);
+        c.text(family, mid, y + 9, { align: 'center', color: fc, alpha: a });
+        // the icon in a slot, with a glow of the rarity's color behind it
+        const ix = mid - 12;
+        const iy = y + 22;
+        c.rect(ix - 5, iy - 5, 34, 34, rc, 0.07 * a);
+        c.rect(ix - 2, iy - 2, 28, 28, rc, 0.12 * a);
+        c.nine('ui_slot', ix, iy, 24, 24, 4, COLORS.white, a);
+        c.sprite(`icon_${def.icon}`, ix + 4, iy + 4, COLORS.white, a);
+        name.forEach((line, j) => c.text(line, mid, y + 54 + j * 10, { font: 'bold', align: 'center', color: COLORS.cream, alpha: a }));
+        const ry = y + 55 + name.length * 10;
+        c.text(rarity, mid, ry, { align: 'center', color: rc, alpha: a });
+        text.forEach((line, j) => c.text(line, mid, ry + 15 + j * 10, { align: 'center', color: COLORS.dim, alpha: a }));
+        if (pts > 0) c.text(t('perk.upgrade'), mid, y + CARD_H - 15, { font: 'bold', align: 'center', color: COLORS.good, alpha: a });
+        // a shine runs over the epic and legendary cards
+        if (card.rarity >= 2) {
+          const sx = Math.floor(((age * 70 + i * 37) % (CARD_W + 70)) - 35);
+          for (let r = 4; r < CARD_H - 4; r++) {
+            const px = x + sx + 30 - Math.floor(r / 2);
+            if (px >= x + 4 && px <= x + CARD_W - 7) c.rect(px, y + r, 2, 1, COLORS.white, 0.1 * a);
+          }
+        }
+      });
+      if (taken) {
+        s.perkQueue = i;
+        this.perkFlash = { x, y: y0, age: 0 };
+        this.perkAge = 0;
+      }
+    });
+    const flash = this.perkFlash;
+    if (flash) {
+      const fa = Math.max(0, 1 - flash.age / 0.3);
+      this.push((c) => c.rect(flash.x, flash.y - 2, CARD_W, CARD_H, COLORS.white, 0.6 * fa));
+    }
+    const by = y0 + CARD_H + 10;
+    if (this.button('perk:later', cx - 32, by, 64, 13, t('perk.later'))) this.perksOpen = false;
+    if (more > 0) this.push((c) => c.text(t('perk.more', more), cx, by + 18, { align: 'center', outline: true, color: COLORS.dim }));
+    if (input.keyPressed('Escape')) this.perksOpen = false;
+  }
+
+  /** The achievement toast, bottom right of the play area: one at a time; a crowd (an old save) makes one. */
+  private trophyToast(): void {
+    if (!this.trophyNow && this.trophyQueue.length > 0) {
+      const ids = this.trophyQueue.length > TROPHY_BATCH ? this.trophyQueue.splice(0) : this.trophyQueue.splice(0, 1);
+      this.trophyNow = { ids, age: 0 };
+    }
+    const now = this.trophyNow;
+    if (!now) return;
+    now.age += TICK_DT;
+    if (now.age >= TROPHY_SECONDS) {
+      this.trophyNow = null;
+      return;
+    }
+    const { play } = this.session.layout;
+    const def = achievementDef(now.ids[0]);
+    const many = now.ids.length > 1 || !def;
+    const head = t('ach.toast');
+    const title = many || !def ? t('ach.many', now.ids.length) : achievementName(def.id);
+    const sub = many || !def ? '' : trophyText(def.stat);
+    const w = Math.max(measure(head), measure(title, 'bold'), measure(sub)) + 36;
+    const h = sub ? 38 : 28;
+    const slide = 1 - Math.min(1, now.age / 0.22);
+    const fade = Math.min(1, (TROPHY_SECONDS - now.age) / 0.4);
+    // bottom right, above the hint line
+    const x = play.x + play.w - w - 6 + Math.round(slide * slide * (w + 12));
+    const y = play.h - this.barRoom - h - 36;
+    const shine = Math.max(0, 1 - now.age / 0.5);
+    this.push((c) => {
+      c.rect(x + 2, y + 2, w, h, COLORS.ink, 0.4 * fade);
+      c.nine('ui_tip', x, y, w, h, 4, COLORS.white, fade);
+      c.rect(x + 1, y + 1, w - 2, 1, COLORS.gold, 0.8 * fade);
+      if (shine > 0) c.rect(x + 2, y + 2, w - 4, h - 4, COLORS.gold, 0.25 * shine);
+      c.sprite('icon_trophy', x + 6, y + Math.floor((h - 16) / 2), COLORS.white, fade, shine);
+      c.text(head, x + 28, y + 5, { color: COLORS.gold, alpha: fade });
+      c.text(title, x + 28, y + 15, { font: 'bold', color: COLORS.cream, alpha: fade });
+      if (sub) c.text(sub, x + 28, y + 26, { color: COLORS.dim, alpha: fade });
+    });
+  }
+
   /** Is there ore lying around that nothing is going to collect by itself soon? */
   private strayGem(): boolean {
     const g = this.session.sim.gems;
@@ -640,13 +965,22 @@ export class Interface {
       this.workshopNew = sim.blueprints.size === 0;
     }
     if (!workshop && this.tab === 'workshop') this.tab = 'shop';
+    // the Museum, once there is a piece to show
+    const museum = sim.collection.size > 0;
+    if (museum && !this.museumShown) {
+      this.museumShown = true;
+      this.museumNew = piecesOwned(sim.collection) <= 1;
+    }
+    if (!museum && this.tab === 'museum') this.tab = 'shop';
     const tabs: { id: Tab; label: string; icon: string }[] = [
       { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
       ...(workshop ? [{ id: 'workshop' as Tab, label: t('tab.workshop'), icon: 'icon_anvil' }] : []),
       { id: 'crew', label: t('tab.crew'), icon: 'icon_mole' },
       { id: 'journal', label: t('tab.journal'), icon: 'icon_journal' },
+      ...(museum ? [{ id: 'museum' as Tab, label: t('tab.museum'), icon: 'icon_museum' }] : []),
     ];
     if (this.tab === 'workshop') this.workshopNew = false;
+    if (this.tab === 'museum') this.museumNew = false;
     const gearW = 22;
     const room = w - 16 - gearW - 2 * (tabs.length - 1);
     // every tab shows its name when they all fit; otherwise only the open one does, the others their icon
@@ -675,7 +1009,7 @@ export class Interface {
       const width = labels ? Math.floor(room / tabs.length) : on ? openW : iconW;
       const showLabel = labels || on;
       const left = tx;
-      const mark = (tb.id === 'shop' && fresh) || (tb.id === 'workshop' && this.workshopNew);
+      const mark = (tb.id === 'shop' && fresh) || (tb.id === 'workshop' && this.workshopNew) || (tb.id === 'museum' && this.museumNew);
       tab(
         tb.id,
         left,
@@ -703,6 +1037,7 @@ export class Interface {
     else if (this.tab === 'workshop') this.workshopTab(x, 32, w);
     else if (this.tab === 'crew') this.crewTab(x, 32, w);
     else if (this.tab === 'journal') this.journalTab(x, 32, w);
+    else if (this.tab === 'museum') this.museumTab(x, 32, w);
     else this.displayTab(x, 32, w);
   }
 
@@ -1039,21 +1374,172 @@ export class Interface {
     }
   }
 
-  /** Records and statistics. (The full journal with achievements comes with the meta milestone.) */
+  /** The Journal: contracts, trophies, records and finds, a page each. */
   private journalTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const left = x + 10;
+    // the pages: an icon each, like the shop's groups
+    const gap = 2;
+    const bw = 24;
+    const total = JOURNAL_PAGES.length * bw + (JOURNAL_PAGES.length - 1) * gap;
+    const gx = x + Math.floor((w - total) / 2);
+    const open = s.depth >= CONTRACTS_FROM_M || s.sim.contracts.slots.some((c) => c !== null);
+    const ready = open && s.sim.contracts.slots.some((c) => c !== null && c.progress >= c.target * 0.75);
+    const blink = (s.ticks >> 4) % 2 === 0;
+    JOURNAL_PAGES.forEach((pg, i) => {
+      const bx = gx + i * (bw + gap);
+      const on = this.journalPage === pg.id;
+      const hot = this.input.over(bx, y, bw, 20);
+      this.rects.set(`journal:${pg.id}`, { x: bx, y, w: bw, h: 20 });
+      if (hot) this.tip = t(pg.label);
+      if (hot && this.input.pressed && !on) {
+        this.journalPage = pg.id;
+        s.audio.click();
+      }
+      const mark = pg.id === 'contracts' && ready && !on;
+      this.push((c) => {
+        c.nine(on ? 'ui_tab_on' : 'ui_tab', bx, y, bw, 20, 4);
+        c.sprite(`icon_${pg.icon}`, bx + Math.floor((bw - 16) / 2), y + 2, on || hot ? COLORS.white : COLORS.muted);
+        if (mark) c.rect(bx + bw - 5, y + 15, 3, 3, blink ? COLORS.good : COLORS.gold);
+      });
+    });
+    const headY = y + 24;
+    const page = JOURNAL_PAGES.find((p) => p.id === this.journalPage) ?? JOURNAL_PAGES[0];
+    this.push((c) => c.text(t(page.label), left, headY + 3, { font: 'bold', color: COLORS.gold }));
+    const top = headY + 18;
+    if (this.journalPage === 'contracts') this.journalContracts(left, top, w, headY);
+    else if (this.journalPage === 'trophies') this.journalTrophies(left, top, w, headY);
+    else if (this.journalPage === 'records') this.journalRecords(left, top, w);
+    else this.journalFinds(left, top, w);
+  }
+
+  /** The Journal's contracts: each slot as a card with its goal, its progress, what it pays, and a swap. */
+  private journalContracts(left: number, top: number, w: number, headY: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const board = sim.contracts;
+    const inner = w - 20;
+    const right = left + inner;
+    if (s.depth < CONTRACTS_FROM_M && board.slots.every((c) => c === null)) {
+      const lines = wrapText(t('contract.locked', CONTRACTS_FROM_M), inner);
+      this.push((c) => lines.forEach((line, i) => c.text(line, left, top + i * 11, { color: COLORS.faint })));
+      return;
+    }
+    const done = t('contract.count', board.done);
+    this.push((c) => c.text(done, right, headY + 3, { align: 'right', color: COLORS.dim }));
+    let row = top;
+    const swapLeft = Math.ceil(board.swapCooldown * TICK_DT);
+    board.slots.forEach((ct, i) => {
+      const cy = row;
+      if (!ct) {
+        const wait = t('contract.waiting', Math.max(1, Math.ceil(board.wait[i] * TICK_DT)));
+        this.push((c) => {
+          c.nine('ui_inset', left, cy, inner, 22, 4);
+          c.text(wait, left + 8, cy + 8, { color: COLORS.faint });
+        });
+        row += 26;
+        return;
+      }
+      const goal = wrapText(contractGoal(ct.kind, ct.target, ct.kind === 'deliver' ? oreName(oreDef(ct.ore).key) : ''), inner - 74, 'bold');
+      const fill = Math.min(1, ct.progress / ct.target);
+      const progress = t('contract.progress', formatNumber(Math.floor(ct.progress)), formatNumber(ct.target));
+      const pay = t('contract.reward', formatCash(ct.cash + 1e-6));
+      const extras: [string, Color][] = [];
+      if (ct.cores > 0) extras.push([t('contract.core'), RAMPS.plateCore[4]]);
+      if (ct.buff) extras.push([buffName(ct.buff), COLORS.gold]);
+      const h = 10 + goal.length * 10 + 26;
+      const icon = CONTRACT_ICONS[ct.kind];
+      if (this.input.over(left, cy, inner, h) && ct.buff) this.tip = t('contract.buff', buffName(ct.buff), buffText(ct.buff));
+      this.push((c) => {
+        c.nine('ui_inset', left, cy, inner, h, 4);
+        c.sprite(`icon_${icon}`, left + 4, cy + 4);
+        goal.forEach((line, j) => c.text(line, left + 24, cy + 6 + j * 10, { font: 'bold', color: COLORS.cream }));
+        const py = cy + 8 + goal.length * 10;
+        c.rect(left + 24, py + 2, inner - 80, 4, COLORS.ink);
+        c.rect(left + 25, py + 3, Math.round((inner - 82) * fill), 2, fill >= 1 ? COLORS.good : COLORS.amber);
+        c.text(progress, right - 6, py, { align: 'right', color: COLORS.dim });
+        let rx = left + 24;
+        c.text(pay, rx, py + 11, { color: COLORS.gold });
+        rx += c.textWidth(pay) + 6;
+        for (const [text, color] of extras) {
+          c.text(text, rx, py + 11, { color });
+          rx += c.textWidth(text) + 6;
+        }
+      });
+      const label = swapLeft > 0 ? t('ability.wait', swapLeft) : t('contract.swap');
+      if (this.button(`contract:swap:${i}`, right - 42, cy + 4, 38, 13, label, swapLeft > 0 ? 'off' : 'normal', t('contract.swap.tip'))) s.swapQueue = i;
+      row += h + 4;
+    });
+    // buffs running
+    let by = row + 4;
+    for (const [id, ticks] of board.buffs) {
+      const lines = wrapText(t('buff.on', buffName(id), buffText(id), Math.ceil(ticks * TICK_DT)), inner - 22);
+      const ly = by;
+      this.push((c) => {
+        c.sprite(`icon_${BUFF_ICONS[id] ?? 'star'}`, left, ly);
+        lines.forEach((line, j) => c.text(line, left + 20, ly + 5 + j * 10, { color: COLORS.gold }));
+      });
+      by += Math.max(18, lines.length * 10 + 8);
+    }
+  }
+
+  /** The Journal's trophies: every achievement as a slot, by group; secret ones hide until earned. */
+  private journalTrophies(left: number, top: number, w: number, headY: number): void {
+    const sim = this.session.sim;
+    const have = sim.achievements;
+    const right = left + w - 20;
+    const count = t('ach.count', have.size, ACHIEVEMENTS.length);
+    this.push((c) => c.text(count, right, headY + 3, { align: 'right', color: COLORS.dim }));
+    let row = top;
+    for (const g of ACHIEVEMENT_GROUPS) {
+      const list = ACHIEVEMENTS.filter((a) => a.group === g);
+      const earned = list.filter((a) => have.has(a.id)).length;
+      const gy = row;
+      const name = achievementGroupName(g);
+      this.push((c) => {
+        c.text(name, left, gy, { font: 'bold', color: earned === list.length ? COLORS.gold : COLORS.cream });
+        c.text(`${earned}/${list.length}`, right, gy, { align: 'right', color: COLORS.dim });
+      });
+      const icon = `icon_${GROUP_ICONS[g]}`;
+      list.forEach((a, i) => {
+        const px = left + i * 18;
+        const py = gy + 11;
+        const got = have.has(a.id);
+        const p = achievementProgress(a, sim);
+        if (this.input.over(px, py, 18, 18)) {
+          const fmt = (v: number): string => (g === 'wealth' ? formatCash(v + 1e-6) : formatNumber(Math.floor(v)));
+          if (got) this.tip = `${achievementName(a.id)}: ${achievementText(a.id)} ${t('ach.trophy', trophyText(a.stat))}`;
+          else if (a.secret) this.tip = `${t('ach.secret')}: ${t('ach.secret.text')}`;
+          else this.tip = `${achievementName(a.id)}: ${achievementText(a.id)} ${t('ach.progress', fmt(Math.min(a.goal, a.value(sim))), fmt(a.goal))}`;
+        }
+        this.push((c) => {
+          c.nine(got ? 'ui_tab_on' : 'ui_slot', px, py, 18, 18, 4);
+          if (got) c.sprite(icon, px + 1, py + 1);
+          else if (a.secret) c.text('?', px + 9, py + 5, { font: 'bold', align: 'center', color: COLORS.faint });
+          else {
+            c.sprite(icon, px + 1, py + 1, RAMPS.ui[3], 0.9);
+            if (p > 0) c.rect(px + 2, py + 15, Math.max(1, Math.round(14 * p)), 1, COLORS.amber);
+          }
+        });
+      });
+      row += 32;
+    }
+  }
+
+  /** The Journal's records: cave-ins, the mine, the work. */
+  private journalRecords(left: number, top: number, w: number): void {
     const s = this.session;
     const sim = s.sim;
     const st = sim.stats;
-    const left = x + 10;
-    const right = x + w - 10;
-    let row = y + 2;
+    const right = left + w - 20;
+    let row = top;
     const title = (text: string): void => {
       const ty = row;
       this.push((c) => {
         c.text(text, left, ty, { font: 'bold', color: COLORS.gold });
         c.rect(left, ty + 10, w - 20, 1, RAMPS.ui[5]);
       });
-      row += 16;
+      row += 14;
     };
     const line = (label: string, value: string, strong = false): void => {
       const ly = row;
@@ -1061,20 +1547,8 @@ export class Interface {
         c.text(label, left, ly, { color: COLORS.dim });
         c.text(value, right, ly, { align: 'right', color: strong ? COLORS.cream : COLORS.dim, font: strong ? 'bold' : 'body' });
       });
-      row += 12;
+      row += 11;
     };
-
-    const pick = this.choice(
-      'journal', left, row, w - 20,
-      [t('journal.page.records'), t('journal.page.finds')],
-      this.journalPage === 'records' ? 0 : 1,
-    );
-    if (pick >= 0) this.journalPage = pick === 0 ? 'records' : 'finds';
-    row += 19;
-    if (this.journalPage === 'finds') {
-      this.journalFinds(left, row, w);
-      return;
-    }
 
     title(t('journal.records'));
     if (st.caveIns === 0) {
@@ -1086,30 +1560,34 @@ export class Interface {
       line(t('journal.biggest'), t('journal.magnitude', st.biggestMagnitude.toFixed(1)), true);
       line(t('journal.most'), t('journal.tiles', formatNumber(st.biggestTiles)), true);
       line(t('journal.chain'), t('journal.links', st.bestChain), true);
+      line(t('journal.bestBounty'), formatCash(st.bestBounty + 1e-6));
       line(t('journal.fallen'), t('journal.tiles', formatNumber(st.tilesFallen)));
       line(t('journal.shattered'), t('journal.tiles', formatNumber(st.shattered)));
       line(t('journal.quakes'), formatNumber(st.quakes));
     }
-    row += 8;
+    row += 6;
     title(t('journal.mine'));
     line(t('journal.depth'), t('hud.meters', s.depth), true);
+    line(t('journal.level'), formatNumber(sim.perks.level), true);
     line(t('journal.dug'), formatNumber(sim.world.tilesBroken));
     line(t('journal.earned'), formatCash(sim.earned + 1e-6));
-    row += 8;
+    line(t('journal.bestSale'), formatCash(st.bestSale + 1e-6));
+    const minutes = Math.floor((st.ticks * TICK_DT) / 60);
+    line(t('journal.time'), t('journal.time.value', Math.floor(minutes / 60), minutes % 60));
+    row += 6;
     title(t('journal.work'));
     line(t('journal.crits'), formatNumber(st.crits));
     line(t('journal.lucky'), formatNumber(st.lucky));
     line(t('journal.blasts'), formatNumber(st.blasts));
     line(t('journal.galleries'), formatNumber(st.galleries));
+    line(t('journal.contracts'), formatNumber(st.contracts));
+    line(t('journal.events'), formatNumber(st.events));
   }
 
-  /** The Journal's second page: slabs, finds and the fossil collection. */
+  /** The Journal's finds: slabs, Plate Cores and everything that came out of the rock. */
   private journalFinds(left: number, top: number, w: number): void {
-    const s = this.session;
-    const sim = s.sim;
-    const st = sim.stats;
+    const st = this.session.sim.stats;
     const right = left + w - 20;
-    let row = top;
     const lines: [string, string][] = [
       [t('journal.slabs'), formatNumber(st.slabs)],
       [t('journal.cores'), formatNumber(st.cores)],
@@ -1120,38 +1598,58 @@ export class Interface {
       [t('journal.runes'), formatNumber(st.runes)],
       [t('journal.relics'), formatNumber(st.relics)],
       [t('journal.arches'), formatNumber(st.arches)],
+      [t('journal.carts'), formatNumber(st.carts)],
+      [t('journal.golden'), formatNumber(st.goldenHits)],
     ];
-    const ty = row;
     this.push((c) => {
-      c.text(t('journal.finds'), left, ty, { font: 'bold', color: COLORS.gold });
-      c.rect(left, ty + 10, w - 20, 1, RAMPS.ui[5]);
       lines.forEach(([label, value], i) => {
-        c.text(label, left, ty + 16 + i * 12, { color: COLORS.dim });
-        c.text(value, right, ty + 16 + i * 12, { align: 'right', color: COLORS.cream, font: i === 0 ? 'bold' : 'body' });
+        c.text(label, left, top + i * 12, { color: COLORS.dim });
+        c.text(value, right, top + i * 12, { align: 'right', color: COLORS.cream, font: i < 2 ? 'bold' : 'body' });
       });
     });
-    row += 16 + lines.length * 12 + 8;
-    const cy = row;
+  }
+
+  /** The Museum: nine sets, every piece in a case, and what each whole set gives. */
+  private museumTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const left = x + 10;
+    const right = x + w - 10;
+    const owned = piecesOwned(sim.collection);
+    const whole = completeSets(sim.collection).length;
+    const head = t('museum.count', owned, PIECE_IDS.length, whole, COLLECTION_SETS.length);
     this.push((c) => {
-      c.text(t('journal.collection'), left, cy, { font: 'bold', color: COLORS.gold });
-      c.rect(left, cy + 10, w - 20, 1, RAMPS.ui[5]);
+      c.sprite('icon_museum', left - 2, y);
+      c.text(head, left + 17, y + 5, { color: COLORS.cream });
     });
-    row += 16;
+    if (this.input.over(left - 2, y, w - 16, 16)) this.tip = t('museum.intro');
+    let row = y + 21;
     for (const set of COLLECTION_SETS) {
       const have = set.pieces.filter((id) => (sim.collection.get(id) ?? 0) > 0).length;
-      const sy = row;
-      this.push((c) => c.text(t('journal.set', setName(set.id), have, set.pieces.length), left, sy, { color: have === set.pieces.length ? COLORS.gold : COLORS.dim }));
+      const done = have === set.pieces.length;
+      const ry = row;
+      const name = setName(set.id);
+      const bonus = setBonus(set.id);
+      if (this.input.over(left, ry, w - 20, 10)) this.tip = done ? t('museum.on', bonus) : t('museum.bonus', bonus);
+      const slotsW = set.pieces.length * 20;
+      const note = wrapText(bonus, w - 24 - slotsW);
+      this.push((c) => {
+        c.text(name, left, ry, { font: 'bold', color: done ? COLORS.gold : have > 0 ? COLORS.cream : COLORS.faint });
+        c.text(`${have}/${set.pieces.length}`, right, ry, { align: 'right', color: done ? COLORS.gold : COLORS.dim });
+        note.slice(0, 2).forEach((line, j) => c.text(line, left + slotsW + 4, ry + 12 + j * 9, { color: done ? COLORS.good : COLORS.faint }));
+      });
+      const from = t(`museum.from.${set.find}` as StringId, biomeName(BIOMES[set.biome].id));
       set.pieces.forEach((id, i) => {
         const px = left + i * 20;
-        const py = sy + 11;
+        const py = ry + 11;
         const found = (sim.collection.get(id) ?? 0) > 0;
-        if (this.input.over(px, py, 18, 18)) this.tip = found ? `${pieceName(id)}: ${pieceText(id)}` : t('piece.unknown');
+        if (this.input.over(px, py, 18, 18)) this.tip = found ? `${pieceName(id)}: ${pieceText(id)}` : t('museum.missing', from);
         this.push((c) => {
-          c.nine('ui_slot', px, py, 18, 18, 4);
+          c.nine(done ? 'ui_tab_on' : 'ui_slot', px, py, 18, 18, 4);
           c.sprite(`icon_piece_${id}`, px + 1, py + 1, found ? COLORS.white : RAMPS.ui[2], found ? 1 : 0.9);
         });
       });
-      row += 35;
+      row += 32;
     }
   }
 
@@ -1258,8 +1756,14 @@ export class Interface {
     return this.tip !== '';
   }
 
-  draw(c: UICanvas, pointerX: number, pointerY: number, viewW: number, viewH: number): void {
+  /** The interface under the floating numbers and banners. */
+  draw(c: UICanvas): void {
     for (const cmd of this.cmds) cmd(c);
+  }
+
+  /** What lies over them: the perk choice, the achievement toast, and the tooltip on top of all. */
+  drawTop(c: UICanvas, pointerX: number, pointerY: number, viewW: number, viewH: number): void {
+    for (const cmd of this.topCmds) cmd(c);
     if (this.tip) {
       const lines = c.wrap(this.tip, 150);
       const w = Math.max(...lines.map((l) => c.textWidth(l))) + 12;

@@ -1,3 +1,4 @@
+import { MUSEUM_DOOR, MUSEUM_NICHES, museumNiche } from '../art/meta';
 import { RAMPS, blue, green, red } from '../art/ramps';
 import { MARGIN } from '../config';
 import type { Frame } from '../render/frame';
@@ -25,10 +26,18 @@ const CLOUDS = [
   { sprite: 'cloud_1', x: 150, y: -70, speed: 5.2, parallax: 0.5 },
 ];
 
+/** The museum on the surface: where it stands (screen x), whether it has anything to show, which sets are whole (a bit each). */
+export interface MuseumLook {
+  x: number;
+  open: boolean;
+  sets: number;
+}
+
 /**
- * The surface scene behind the terrain: sky, sun, clouds and three layers of
- * hills that slide at different speeds as the camera moves (parallax). All
- * of it is self-colored (not lit) and drawn first in the world pass.
+ * The surface scene behind the terrain: sky, sun, clouds, three layers of
+ * hills that slide at different speeds as the camera moves (parallax), and
+ * the museum standing on the ground beside the headframe. All of it is
+ * self-colored (not lit) and drawn first in the world pass.
  */
 export class Backdrop {
   constructor(private readonly assets: Assets) {}
@@ -38,7 +47,7 @@ export class Backdrop {
    * @param surfaceCamY the camera y while standing at the surface (parallax pivot)
    * @param sunX screen x for the sun (kept inside the play area, clear of the panels)
    */
-  draw(frame: Frame, camY: number, surfaceCamY: number, seconds: number, sunX: number): void {
+  draw(frame: Frame, camY: number, surfaceCamY: number, seconds: number, sunX: number, museum: MuseumLook): void {
     const horizon = -camY; // screen y of world y = 0
     if (horizon < -40) return; // far underground: nothing of the sky is visible
     const a = this.assets;
@@ -75,6 +84,21 @@ export class Backdrop {
       const r = a.rect(l.sprite);
       const y = surfaceHorizon + l.bottom - r.h - moved * l.parallax;
       for (let x = -MARGIN - 64; x < frame.w + MARGIN; x += r.w) quad(l.sprite, x, y);
+    }
+
+    // the museum stands on the ground (it moves with the world; its steps sink into the grass)
+    const m = a.rect('museum');
+    const my = horizon - m.h + 3;
+    quad('museum', museum.x, my);
+    const lamp = (x: number, y: number, w: number, h: number, c: number, glow: number): void => {
+      b.quad(tx(museum.x + x), ty(my + y), w, h, white.x + 1, white.y + 1, white.x + 2, white.y + 2, red(c) / 255, green(c) / 255, blue(c) / 255, 1, 0, glow, 0, 1);
+    };
+    // a warm light behind the door once there is something to show, and a lit niche for every whole set
+    if (museum.open) lamp(MUSEUM_DOOR.x, MUSEUM_DOOR.y, MUSEUM_DOOR.w, MUSEUM_DOOR.h, RAMPS.brass[4], 0.7);
+    for (let i = 0; i < MUSEUM_NICHES; i++) {
+      if (!(museum.sets & (1 << i))) continue;
+      const n = museumNiche(i);
+      lamp(n.x, n.y, 3, 2, RAMPS.brass[4], 1.3);
     }
   }
 }

@@ -13,11 +13,13 @@ import type { Input } from '../engine/input';
 import type { LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
 import {
+  BUFF_SECONDS,
   CAVE_IN_MIN_TILES,
   CRYSTAL_LIGHT,
   DYNAMITE_FUSE,
   FLAG_EVERY_M,
   FLARE_LIGHT_RADIUS,
+  GOLDEN_SECONDS,
   PILLAR_REACH,
   SLAB_LIT_SHARE,
   SLAB_REGROW_AFTER,
@@ -26,7 +28,9 @@ import {
   magnitude,
 } from '../game/balance';
 import { BIOMES, Biome, biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
-import { setOf } from '../game/finds';
+import { COLLECTION_SETS, setOf } from '../game/finds';
+import type { Contract } from '../game/contracts';
+import { setComplete } from '../game/museum';
 import type { DigTarget } from '../game/digging';
 import { formatCash, formatNumber } from '../game/format';
 import { GemState } from '../game/gems';
@@ -52,11 +56,16 @@ import {
   biomeText,
   blueprintName,
   blueprintText,
+  buffName,
+  buffText,
   extraName,
   extraText,
+  perkEffect,
+  perkName,
   phaseName,
   pieceName,
   rarityName,
+  setBonus,
   setName,
   slabName,
   slabRule,
@@ -73,6 +82,7 @@ import { EntityView } from '../view/entities';
 import { dustColor, Fx } from '../view/fx';
 import { DeepView } from '../view/deep';
 import { MachineView } from '../view/machines';
+import { MetaView } from '../view/meta';
 import { TerrainView } from '../view/terrain';
 
 const AUTOSAVE_TICKS = 10 * TICK_HZ;
@@ -90,6 +100,10 @@ const AIMED: readonly Aimed[] = ['dynamite', 'flare', 'pillar'];
 const AIM_KEYS: Record<Aimed, number> = { dynamite: 1, flare: 3, pillar: 4 };
 /** The slab whose rule each of The Bedrock's phases borrows. */
 const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
+/** World x of the museum on the surface, left of the headframe. */
+const MUSEUM_X = 44;
+/** Ticks between a level-up's burst and the perk cards. */
+const PERK_DELAY = 36;
 
 export interface Settings {
   quality: QualityName | 'auto';
@@ -123,6 +137,7 @@ export class Session {
   private readonly entities: EntityView;
   private readonly machines: MachineView;
   private readonly deep: DeepView;
+  private readonly meta: MetaView;
   private debris: DebrisView;
   readonly tutorial = new Tutorial();
   layout: Layout;
@@ -147,6 +162,12 @@ export class Session {
   private readonly slabCrackOf = (b: number): number => this.slabLevels[b];
   /** A blueprint the Workshop tab asked to build this tick. */
   blueprintQueue: BlueprintId | null = null;
+  /** The perk card taken this tick, and the contract to swap. */
+  perkQueue: number | null = null;
+  swapQueue: number | null = null;
+  /** Ticks until the perk cards come up after a level-up (0: none waiting). */
+  private perkDelay = 0;
+  private lastClack = 0;
   private lastSlabNumber = 0;
   private lastSlabSound = 0;
   private lastBlockNote = 0;
@@ -211,6 +232,7 @@ export class Session {
     this.entities = new EntityView(this.assets);
     this.machines = new MachineView(this.assets);
     this.deep = new DeepView(this.assets);
+    this.meta = new MetaView(this.assets);
     this.debris = new DebrisView(this.assets, sim.world.cols, sim.world.rows);
     this.fx = new Fx(this.frame);
     this.layout = computeLayout(display.w, display.h);
@@ -399,6 +421,9 @@ export class Session {
     this.hammerQueued = false;
     this.blueprintQueue = null;
     this.autoBuyQueue = null;
+    this.perkQueue = null;
+    this.swapQueue = null;
+    if (this.perkDelay > 0 && --this.perkDelay === 0) this.ui.openPerks();
     this.ui.build(this);
     // the ability bar lies on the play area: the pointer over it is not over the ground
     const inPlay = input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
@@ -424,6 +449,8 @@ export class Session {
       pillarAt: aimed.pillar,
       hammer: this.hammerQueued,
       autoBuy: this.autoBuyQueue,
+      perk: this.perkQueue,
+      swapContract: this.swapQueue,
     });
     this.react();
     if (this.deep.update(sim, this.fx, this.camera.y, this.display.h)) {
@@ -443,6 +470,13 @@ export class Session {
     this.fx.pickTint = sim.pickTier > 0 ? rgb01(PICK_STYLES[sim.pickTier].head[2]) : null;
     this.slabCracks();
     this.fx.update(this.world);
+    this.meta.update(sim, this.fx, this.camera.y, this.display.h);
+    // the lost cart rattles while it rolls in view
+    const cart = sim.randomEvents.cart;
+    if (cart && this.inView(cart.y) && this.ticks - this.lastClack > 16) {
+      this.lastClack = this.ticks;
+      this.audio.cartClack();
+    }
     this.machines.update();
     this.ambient();
     this.machineFx();
@@ -593,6 +627,7 @@ export class Session {
     let slabHeavy = false;
     let blocked: 'armor' | 'unlit' | 'sealed' | null = null;
     let steam = 0;
+    let trophies = 0;
     this.byHand.length = 0;
     for (const e of sim.events) {
       switch (e.type) {
@@ -933,8 +968,64 @@ export class Session {
             if (this.inView(e.y)) audio.chute();
           }
           break;
+        // ---- milestone 7
+        case 'levelUp':
+          this.levelUp(e.level);
+          break;
+        case 'perk':
+          audio.perk(e.rarity);
+          this.floaters.showBanner(perkName(e.id), perkEffect(e.id, e.points), RARITY_COLORS[e.rarity] ?? COLORS.gold, 2.2);
+          break;
+        case 'piece':
+          this.piece(e);
+          break;
+        case 'setComplete':
+          this.setDone(e.set);
+          break;
+        case 'contractNew':
+          // not for the slots filled in the first moment of a loaded game
+          if (this.ticks > 30) audio.contractNew();
+          break;
+        case 'contractDone':
+          this.contractDone(e.slot, e.contract);
+          break;
+        case 'buff':
+          audio.buff(e.on);
+          if (e.on) this.floaters.showBanner(buffName(e.id).toUpperCase(), t('buff.banner', buffText(e.id), Math.round(BUFF_SECONDS)), COLORS.gold, 2.4);
+          break;
+        case 'achievement':
+          this.ui.achievement(e.id);
+          trophies++;
+          break;
+        case 'event':
+          this.randomEvent(e);
+          break;
+        case 'goldenHit':
+          fx.goldenHit(e.x, e.y, e.value);
+          audio.goldenHit();
+          this.floaters.add(t('event.golden.hit', formatCash(e.value + 1e-6)), e.x, e.y - 16, COLORS.gold, true, true);
+          this.loop?.hitStop(0.04);
+          break;
+        case 'cart':
+          if (e.hit) {
+            fx.cartHit(e.x, e.y);
+            audio.cartHit();
+            this.floaters.add(t('event.cartHit'), e.x, e.y - 30, COLORS.gold, true, true);
+            this.loop?.hitStop(0.05);
+          } else {
+            audio.cartGone();
+            if (this.inView(e.y)) this.floaters.add(t('event.cartGone'), e.x, e.y - 18, COLORS.dim, true);
+          }
+          break;
+        case 'bonanza': {
+          const { play } = this.layout;
+          this.floaters.add(t('perk.bonanza.hit'), play.x + Math.floor(play.w / 2), 82, COLORS.gold, false, true);
+          audio.lucky();
+          break;
+        }
       }
     }
+    if (trophies > 0) audio.achievement();
     if (steam > 0 && this.ticks - this.lastSteam > 10) {
       this.lastSteam = this.ticks;
       audio.steam(Math.min(1, 0.3 + steam * 0.15));
@@ -1068,6 +1159,78 @@ export class Session {
     const text = ids.length === 1 ? t('unlock.toast', name) : t('unlock.toast.more', name, ids.length - 1);
     this.ui.toast(text, upgradeDef(first).icon);
     this.audio.chime();
+  }
+
+  /** Where a moment that belongs to the player happens: at the pointer if it is over the shaft, else at the cage. */
+  private spot(): { x: number; y: number } {
+    const h = this.hover;
+    if (h) return { x: h.col * TILE + 8, y: h.row * TILE + 8 };
+    return { x: this.sim.lift.centerX, y: this.sim.lift.y - 24 };
+  }
+
+  /** A level-up: a burst where the player is working, and the perk cards a moment later. */
+  private levelUp(level: number): void {
+    const p = this.spot();
+    this.fx.levelUp(p.x, p.y);
+    this.audio.levelUp();
+    this.floaters.add(t('level.up', level), p.x, p.y - 22, COLORS.gold, true, true);
+    if (!this.ui.perksOpen) this.perkDelay = PERK_DELAY;
+  }
+
+  /** A museum piece out of a cache, a geode, a crystal, a lava pocket or star diamond. */
+  private piece(e: Extract<SimEvent, { type: 'piece' }>): void {
+    if (e.duplicate) {
+      if (e.cash > 0) this.floaters.add(t('find.duplicate', pieceName(e.piece), formatCash(e.cash + 1e-6)), e.x, e.y - 26, COLORS.gold, true);
+      return;
+    }
+    this.fx.piece(e.x, e.y);
+    this.audio.piece();
+    const set = setOf(e.piece);
+    const have = set.pieces.filter((id) => (this.sim.collection.get(id) ?? 0) > 0).length;
+    this.floaters.showBanner(t('find.piece', pieceName(e.piece)), t('find.fossil.set', setName(set.id), have, set.pieces.length), COLORS.gold);
+  }
+
+  /** A museum set is whole: its bonus is on. */
+  private setDone(id: string): void {
+    const p = this.spot();
+    this.fx.setComplete(p.x, p.y);
+    this.audio.setComplete();
+    this.floaters.showBanner(t('museum.setDone'), `${setName(id)}: ${setBonus(id)}`, COLORS.gold, 3.6);
+    this.loop?.hitStop(0.08);
+  }
+
+  /** A contract paid: the till, coins out of the tracker, and its slot says what it paid. */
+  private contractDone(slot: number, c: Contract): void {
+    this.audio.contractDone();
+    if (c.cores > 0) this.audio.cores();
+    this.ui.contractPaid(slot, t('contract.hud.done', formatCash(c.cash + 1e-6)));
+    const { play } = this.layout;
+    this.fx.coins(play.x + play.w - 40 + this.camX, this.camera.y + 64 + slot * 17, c.cash);
+    this.cashPulse = 1;
+  }
+
+  /** A random event begins (or one that lasts ends). */
+  private randomEvent(e: Extract<SimEvent, { type: 'event' }>): void {
+    if (!e.on) return;
+    this.audio.event(e.kind);
+    const { play } = this.layout;
+    switch (e.kind) {
+      case 'goldenVein':
+        this.floaters.showBanner(t('event.goldenVein'), t('event.goldenVein.sub', GOLDEN_SECONDS), COLORS.gold, 3.2);
+        this.fx.piece(e.x, e.y);
+        break;
+      case 'gemRain':
+        this.floaters.showBanner(t('event.gemRain'), t('event.gemRain.sub'), COLORS.cyan, 2.8);
+        break;
+      case 'lostCart':
+        this.floaters.showBanner(t('event.lostCart'), t('event.lostCart.sub'), COLORS.gold, 2.8);
+        break;
+      case 'tremor':
+        this.floaters.showBanner(t('event.tremor'), t('event.tremor.sub'), COLORS.bad, 2.6);
+        this.fx.tremorShake(play.x + this.camX, play.x + play.w + this.camX, this.camera.y, this.camera.y + this.display.h);
+        this.audio.rumble(1);
+        break;
+    }
   }
 
   /**
@@ -1311,7 +1474,12 @@ export class Session {
     // ---- world
     frame.time = this.seconds;
     frame.beginWorld(camX, camY, fx.shakeX, fx.shakeY);
-    this.backdrop.draw(frame, camY, surfaceCamY, this.seconds, this.layout.play.x + this.layout.play.w * 0.8);
+    let sets = 0;
+    COLLECTION_SETS.forEach((set, i) => {
+      if (setComplete(sim.collection, set)) sets |= 1 << i;
+    });
+    const museum = { x: this.layout.shaftX + MUSEUM_X, open: sim.collection.size > 0, sets };
+    this.backdrop.draw(frame, camY, surfaceCamY, this.seconds, this.layout.play.x + this.layout.play.w * 0.8, museum);
     this.terrain.draw(frame);
     this.debris.draw(frame, sim, this.terrain, alpha);
     frame.useTextures(assets.color, assets.aux, assets.w, assets.h);
@@ -1334,6 +1502,7 @@ export class Session {
     this.entities.light(frame, sim, alpha, liftY, lights);
     this.crystalLights(camY, lights);
     this.deep.lights(frame, sim, camY, display.h, lights);
+    this.meta.lights(frame, sim, lights);
     this.machines.light(frame, sim, alpha, lights);
     // the work lamp on the headframe
     lights.push({ x: SHAFT_W / 2 - 17, y: -44, radius: 64, r: 1, g: 0.8, b: 0.5, intensity: 0.5, height: 24, shadow: false });
@@ -1378,13 +1547,16 @@ export class Session {
     frame.beginUI();
     this.canvas.begin();
     this.drawFlags(camY);
-    this.ui.draw(this.canvas, input.x, input.y, display.w, display.h);
+    this.ui.draw(this.canvas);
     this.drawLiftArrow(liftY - camY);
     this.drawGuides(camX, camY, inPlay);
     this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2), this.ui.bossShown ? BOSS_ROOM : 0);
+    this.ui.drawTop(this.canvas, input.x, input.y, display.w, display.h);
     if (this.showOverlay) this.drawOverlay();
     if (input.inside) {
-      if (inPlay && this.aim === 'dynamite') this.drawStick(input.x, input.y);
+      // over the interface that lies on the play area (the ability bar, the perk cards), the plain arrow
+      if (inPlay && this.ui.blocksPointer) this.canvas.sprite('cursor_arrow', input.x, input.y);
+      else if (inPlay && this.aim === 'dynamite') this.drawStick(input.x, input.y);
       else if (inPlay && this.aim === 'flare') this.canvas.sprite('flare', input.x - 1, input.y - 7 + Math.round(Math.sin(this.seconds * 8)));
       else if (inPlay && this.aim === 'pillar') this.canvas.sprite('icon_pillar', input.x - 8, input.y - 8);
       else if (inPlay) this.drawPick(input.x, input.y);
@@ -1455,6 +1627,7 @@ export class Session {
     this.machines.draw(frame, this.sim, alpha, this.entities.ropeTop);
     this.entities.drawLift(frame, this.sim, liftY, alpha);
     this.deep.drawWorld(frame, this.sim, alpha);
+    this.meta.drawWorld(frame, this.sim, alpha);
 
     const r0 = Math.max(0, Math.floor(oy / TILE));
     const r1 = Math.min(world.rows - 1, Math.floor((oy + frame.th) / TILE));

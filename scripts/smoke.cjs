@@ -125,6 +125,10 @@ async function main() {
     assert.equal(s.depth, 0);
     assert.equal(s.quality, 'low');
     assert.equal(s.glError, '', 'no WebGL error after the first frames');
+    // level-ups wait for their own step: their perk cards cover the play area and would take the clicks below
+    await page.evaluate(() => {
+      window.__bb.game.sim.perks.levelAt = Infinity;
+    });
 
     // the picture is not blank: sky at the top, ground below
     const shot = await page.screenshot({ clip: { x: 300, y: 20, width: 4, height: 4 } });
@@ -416,6 +420,66 @@ async function main() {
     await page.evaluate(() => {
       window.__bb.game.sim.cheatPower = 64;
     });
+
+    // ---- milestone 7: a level-up deals perk cards over the play area and a real click
+    // takes one; the Museum tab comes with the first piece; the Journal's pages; a lost
+    // cart rolling over the shaft's floor is caught with a click
+    step = 'meta';
+    await page.evaluate(() => {
+      const pk = window.__bb.game.sim.perks;
+      pk.levelAt = -Infinity;
+      pk.addXp(pk.need - pk.xp + 1);
+    });
+    await page.waitForFunction(() => window.__bb.game.ui.perksOpen, null, { timeout: 5000 });
+    await page.waitForTimeout(800); // the cards take no click in their first moment
+    const taken = () => page.evaluate(() => [...window.__bb.game.sim.perks.points.values()].reduce((a, b) => a + b, 0));
+    const pointsBefore = await taken();
+    await press('perk:1');
+    await page.waitForFunction(() => window.__bb.game.sim.perks.offers.length === 0, null, { timeout: 5000 });
+    assert.ok((await taken()) > pointsBefore, 'a click on a card takes its perk');
+    await page.waitForFunction(() => !window.__bb.game.ui.perksOpen, null, { timeout: 5000 });
+    // (the lava pocket above may have held a piece: start the museum empty)
+    await page.evaluate(() => {
+      const sim = window.__bb.game.sim;
+      sim.perks.levelAt = Infinity;
+      sim.collection.clear();
+    });
+    await page.waitForTimeout(150);
+    assert.ok(!(await has('tab:museum')), 'no Museum tab before the first piece');
+    await page.evaluate(() => window.__bb.game.sim.collection.set('oldCoin', 1));
+    await page.waitForTimeout(200);
+    await press('tab:museum');
+    assert.equal((await state()).tab, 'museum', 'the Museum tab opens');
+    await press('tab:journal');
+    await press('journal:trophies');
+    assert.equal(await page.evaluate(() => window.__bb.game.ui.journalPage), 'trophies', 'the Journal turns to its trophies');
+    await press('journal:contracts');
+    assert.equal(await page.evaluate(() => window.__bb.game.ui.journalPage), 'contracts', 'and to its contracts');
+    await press('tab:shop');
+    // a short side tunnel off the shaft gives the cart a floor in view (a debug edit)
+    const floor = await page.evaluate(() => {
+      const g = window.__bb.game;
+      const w = g.world;
+      const r = Math.floor(g.camera.y / 16) + 8;
+      for (let c = 13; c <= 17; c++) if (w.isSolid(c, r)) w.damage(c, r, Infinity);
+      for (let c = 13; c <= 17; c++) if (!w.isOpen(c, r) || !w.isSolid(c, r + 1)) return null;
+      const x = 14 * 16 + 6;
+      g.sim.randomEvents.cart = { x, prevX: x, y: (r + 1) * 16, dir: 1, endX: 18 * 16 - 6 };
+      return [14, r];
+    });
+    assert.ok(floor, 'there is a floor in view for the cart');
+    const [cartX, cartY] = await page.evaluate(() => {
+      const g = window.__bb.game;
+      const cart = g.sim.randomEvents.cart;
+      return [cart.x + 4 - g.camX, cart.y - 7 - g.camera.y];
+    });
+    await moveTo(cartX, cartY);
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__bb.game.sim.stats.carts === 1, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.__bb.game.sim.randomEvents.cart), null, 'the caught cart is gone');
+    assert.equal((await state()).glError, '', 'the meta layer renders without WebGL errors');
 
     // ---- interface
     step = 'interface';

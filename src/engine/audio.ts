@@ -559,6 +559,116 @@ export class Audio {
     for (let i = 0; i < 3; i++) setTimeout(() => this.burst(1800 + Math.random() * 800, 3, 0.001, 0.04, 0.12), i * 40);
   }
 
+  // ---- milestone 7
+
+  /** A level-up: a bright rising run and a held chord. */
+  levelUp(): void {
+    [392, 523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.16, 0.1, 'square'), i * 55));
+    setTimeout(() => {
+      this.tone(784, 784, 0.8, 0.08, 'triangle');
+      this.tone(1047, 1047, 0.8, 0.08, 'triangle');
+      this.tone(1568, 1568, 0.9, 0.04, 'sine');
+    }, 300);
+  }
+
+  /** A perk is taken: a card snaps down; the rarer, the more notes after it. */
+  perk(rarity: number): void {
+    this.burst(2400, 2, 0.001, 0.05, 0.3);
+    this.tone(660, 990, 0.12, 0.08, 'triangle');
+    [1047, 1319, 1568, 2093].slice(0, 1 + rarity).forEach((f, i) => setTimeout(() => this.tone(f, f, 0.3, 0.07, 'sine'), 80 + i * 60));
+  }
+
+  /** A museum piece: a small bell and a sparkle. */
+  piece(): void {
+    [988, 1319, 1976].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.5, 0.08, 'triangle'), i * 80));
+    setTimeout(() => this.burst(5000, 2, 0.01, 0.3, 0.08, 'highpass'), 200);
+  }
+
+  /** A museum set is whole: a fanfare that lands on a long chord. */
+  setComplete(): void {
+    [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.2, 0.11, 'square'), i * 85));
+    setTimeout(() => {
+      for (const f of [523, 659, 784, 1047]) this.tone(f, f, 1.4, 0.06, 'triangle');
+      this.burst(6000, 1.5, 0.05, 0.8, 0.06, 'highpass');
+    }, 620);
+  }
+
+  /** A new contract is posted: a quiet tick of paper. */
+  contractNew(): void {
+    this.burst(3200, 2, 0.002, 0.03, 0.12);
+    this.tone(1175, 1175, 0.15, 0.04, 'sine');
+  }
+
+  /** A contract pays: a stamp, then the till. */
+  contractDone(): void {
+    this.burst(400, 1, 0.001, 0.08, 0.5, 'lowpass');
+    setTimeout(() => {
+      this.tone(1319, 1319, 0.12, 0.09, 'square');
+      this.tone(1760, 1760, 0.35, 0.08, 'triangle');
+    }, 90);
+    setTimeout(() => this.sale(), 160);
+  }
+
+  /** A buff starts (a rising sweep), or runs out (a falling one). */
+  buff(on: boolean): void {
+    if (on) {
+      this.tone(330, 1320, 0.45, 0.09, 'sawtooth');
+      setTimeout(() => this.tone(1320, 1320, 0.5, 0.06, 'triangle'), 380);
+    } else this.tone(660, 220, 0.35, 0.05, 'triangle');
+  }
+
+  /** An achievement: two bright bells. */
+  achievement(): void {
+    this.tone(1568, 1568, 0.5, 0.09, 'triangle');
+    setTimeout(() => this.tone(2093, 2093, 0.7, 0.08, 'triangle'), 110);
+  }
+
+  /** A random event begins: each has its own call. */
+  event(kind: string): void {
+    switch (kind) {
+      case 'goldenVein':
+        [1319, 1568, 1976, 2637, 3136].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.6, 0.05, 'sine'), i * 60));
+        this.burst(5000, 1.5, 0.1, 0.8, 0.06, 'highpass');
+        break;
+      case 'gemRain':
+        for (let i = 0; i < 9; i++) setTimeout(() => this.tone(1800 + Math.random() * 1600, 2400, 0.2, 0.04, 'sine'), i * 70);
+        break;
+      case 'lostCart':
+        this.tone(440, 380, 0.25, 0.06, 'square');
+        setTimeout(() => this.tone(523, 440, 0.3, 0.06, 'square'), 180);
+        break;
+      case 'tremor':
+        this.burst(70, 0.6, 0.2, 1.4, 0.9, 'lowpass');
+        this.tone(48, 30, 1.2, 0.5);
+        break;
+    }
+  }
+
+  /** A golden tile breaks in time: a chime and coins. */
+  goldenHit(): void {
+    this.tone(1976, 1976, 0.4, 0.09, 'triangle');
+    setTimeout(() => this.tone(2637, 2637, 0.5, 0.07, 'triangle'), 60);
+    for (let i = 0; i < 4; i++) setTimeout(() => this.burst(4000 + Math.random() * 2000, 4, 0.001, 0.05, 0.12), 80 + i * 45);
+  }
+
+  /** The lost cart rattles over the floor. */
+  cartClack(): void {
+    this.burst(1100 + Math.random() * 300, 4, 0.001, 0.03, 0.18);
+    setTimeout(() => this.burst(900 + Math.random() * 200, 4, 0.001, 0.03, 0.14), 70);
+  }
+
+  /** The lost cart is caught: wood and iron burst. */
+  cartHit(): void {
+    this.burst(900, 1, 0.001, 0.2, 0.7, 'lowpass');
+    this.burst(2600, 2, 0.001, 0.08, 0.3);
+    this.tone(180, 70, 0.3, 0.4);
+  }
+
+  /** The lost cart got away: its rattle fades down the tunnel. */
+  cartGone(): void {
+    for (let i = 0; i < 4; i++) setTimeout(() => this.burst(1000, 4, 0.001, 0.03, 0.12 - i * 0.025), i * 90);
+  }
+
   /** A large explosion (effects lab now, dynamite later). */
   boom(): void {
     this.burst(220, 0.5, 0.005, 0.7, 1, 'lowpass');

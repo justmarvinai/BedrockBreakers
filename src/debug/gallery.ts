@@ -16,6 +16,7 @@ import { Mat, material, rubble, sample, type MatId } from '../art/materials';
 import { RAMPS, blue, green, red, type Color } from '../art/ramps';
 import { BIT_FRAMES, CAGE_TIERS, GEM_VARIANTS, PICK_ANGLES, buildSprites } from '../art/sprites';
 import { ICON_NAMES, buildUiKit } from '../art/uikit';
+import { CART_FRAMES, GOLDEN_VARIANTS, buildMetaSprites } from '../art/meta';
 import { ORES } from '../game/ores';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -332,6 +333,7 @@ export function mountGallery(root: HTMLElement): void {
   const builder = new AtlasBuilder();
   buildSprites(builder, ORES);
   buildDeepSprites(builder);
+  buildMetaSprites(builder);
   buildFonts(builder);
   buildUiKit(builder);
   const atlas = builder.build(1024);
@@ -501,6 +503,13 @@ export function mountGallery(root: HTMLElement): void {
   for (let f = 0; f < LAVA_FRAMES; f++) deep.append(view(sub(atlas, `lava_${f}`), 'color', 5, `lava ${f}`, true));
   deep.append(view(sub(atlas, 'lava_top_0'), 'emissive', 5, 'lava glow', true), view(sub(atlas, 'flare'), 'color', 6, 'flare', true));
   root.append(deep);
+  // milestone 7: the lost cart, the golden vein's overlays, the museum on the surface
+  const meta = el('div', 'row');
+  for (let f = 0; f < CART_FRAMES; f++) meta.append(view(sub(atlas, `cart_${f}`), 'color', 5, `cart ${f}`, true));
+  meta.append(view(sub(atlas, 'cart_0'), 'lit', 5, 'cart, lit', true), view(sub(atlas, 'cart_0'), 'emissive', 5, 'cart glow', true));
+  for (let v = 0; v < GOLDEN_VARIANTS; v++) meta.append(view(sub(atlas, `golden_${v}`), 'color', 5, `golden vein ${v}`, true));
+  meta.append(view(sub(atlas, 'museum'), 'color', 4, 'museum', true));
+  root.append(meta);
 
   // cave-in pieces: wall covers, stand-in blocks, speed streaks, markers
   const pieces = el('div', 'row');

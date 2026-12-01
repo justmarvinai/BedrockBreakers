@@ -4,7 +4,7 @@
  * for them live here, so the game can be reworded or translated in one file.
  * `{0}`, `{1}` are filled in by `t()`.
  */
-import { LIFT_IDLE_SECONDS, lanternRadius } from '../game/balance';
+import { LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, lanternRadius } from '../game/balance';
 import { formatNumber } from '../game/format';
 import { upgradeDef, type ExtraId, type Unlock, type UpgradeGroup, type UpgradeId } from '../game/shop';
 
@@ -448,11 +448,9 @@ const EN = {
   'journal.fossils': 'Fossils found',
   'journal.crystals': 'Crystal clusters broken',
   'journal.cores': 'Plate Cores earned',
-  'journal.collection': 'Collection',
   'journal.runes': 'Rune stones read',
   'journal.relics': 'Relic chests opened',
   'journal.arches': 'Arches brought down',
-  'journal.set': '{0}: {1} of {2}',
 
   // ---- Workshop
   'workshop.cores': 'Plate Cores: {0}',
@@ -538,8 +536,7 @@ const EN = {
   'blueprint.runePick.short': 'Every 20th hit blasts',
   'blueprint.corePick.short': 'Your falls hit twice as hard',
   'journal.page.records': 'Records',
-  'journal.page.finds': 'Collection',
-  'piece.unknown': 'Not found yet.',
+  'journal.page.finds': 'Finds',
 
   // ---- slabs
   'slab.hardpan': 'Hardpan',
@@ -687,6 +684,371 @@ const EN = {
   'display.info.view': 'View {0}x{1} at {2}x',
   'display.info.quality': 'Quality in use: {0}',
   'display.info.frame': 'Frame {0} ms ({1} fps)',
+
+  // ---- levels and perks (milestone 7)
+  'level.label': 'Lv {0}',
+  'level.up': 'LEVEL {0}',
+  'level.tip': 'Miner level {0}: {1} of {2} XP to the next. Every broken tile gives XP.',
+  'perk.title': 'Choose a perk',
+  'perk.upgrade': 'Upgrade',
+  'perk.now': 'Now: {0}',
+  'perk.ready.more': 'PERK x{0}',
+  'perk.more': '{0} more waiting',
+  'perk.later': 'Later',
+  'perk.ready': 'PERK',
+  'perk.ready.tip': 'A level-up is waiting: choose a perk.',
+  'perk.family.striker': 'Striker',
+  'perk.family.engineer': 'Engineer',
+  'perk.family.gravity': 'Gravity',
+  'perk.family.fortune': 'Fortune',
+  'perk.secondWind': 'Second Wind',
+  'perk.secondWind.text': 'A sure crit every {0} swings',
+  'perk.followThrough': 'Follow Through',
+  'perk.followThrough.text': '{0} chance a break gives the swing back',
+  'perk.deepBite': 'Deep Bite',
+  'perk.deepBite.text': '+{0} pick damage at the dig front',
+  'perk.stoneReader': 'Stone Reader',
+  'perk.stoneReader.text': '+{0} pick damage on cracked rock',
+  'perk.ricochet': 'Ricochet',
+  'perk.ricochet.text': '{0} chance a swing bounces to another tile',
+  'perk.heavyHands': 'Heavy Hands',
+  'perk.heavyHands.text': '+{0} pick damage',
+  'perk.buildUp': 'Build-Up',
+  'perk.buildUp.text': 'Up to +{0} damage while you hold',
+  'perk.finisher': 'Finisher',
+  'perk.finisher.text': 'Rock under {0} of its HP breaks at once',
+  'perk.twinPicks': 'Twin Picks',
+  'perk.twinPicks.text': '{0} chance a swing strikes twice',
+  'perk.greasedCables': 'Greased Cables',
+  'perk.greasedCables.text': '+{0} lift speed',
+  'perk.spareBit': 'Spare Bit',
+  'perk.spareBit.text': '+{0} drill damage',
+  'perk.moleWhistle': 'Mole Whistle',
+  'perk.moleWhistle.text': 'Moles +{0} faster at everything',
+  'perk.tightSchedule': 'Tight Schedule',
+  'perk.tightSchedule.text': 'Overdrive is ready {0} sooner',
+  'perk.doubleShift': 'Double Shift',
+  'perk.doubleShift.text': 'Overdrive lasts +{0} longer',
+  'perk.shortFuse': 'Short Fuse',
+  'perk.shortFuse.text': 'Dynamite charges +{0} faster',
+  'perk.chainReaction': 'Chain Reaction',
+  'perk.chainReaction.text': '{0} chance a throw keeps its charge',
+  'perk.scrapDealer': 'Scrap Dealer',
+  'perk.scrapDealer.text': 'Rubble sells: {0} of an ore tile each',
+  'perk.nightCrew': 'Night Crew',
+  'perk.nightCrew.text': 'Drill and moles +{0} while the pick rests',
+  'perk.keystoneEye': 'Keystone Eye',
+  'perk.keystoneEye.text': 'Keystones light up {0} tiles farther',
+  'perk.undercut': 'Undercut',
+  'perk.undercut.text': 'Falls of one or two rows hit +{0} harder',
+  'perk.avalanche': 'Avalanche',
+  'perk.avalanche.text': '+{0} cave-in payout per chain link',
+  'perk.hollowEarth': 'Hollow Earth',
+  'perk.hollowEarth.text': 'Falling rock shatters {0} more often',
+  'perk.dustDevil': 'Dust Devil',
+  'perk.dustDevil.text': 'Ore a cave-in frees flies to the lift, +{0} value',
+  'perk.shatterpoint': 'Shatterpoint',
+  'perk.shatterpoint.text': 'The pick hits keystones +{0} harder',
+  'perk.deadWeight': 'Dead Weight',
+  'perk.deadWeight.text': 'Falling rock hits +{0} harder',
+  'perk.roofFall': 'Roof Fall',
+  'perk.roofFall.text': 'The first big cave-in each minute pays +{0}',
+  'perk.plateHammer': 'Plate Hammer',
+  'perk.plateHammer.text': 'Falling rock hits slabs +{0} harder',
+  'perk.fatVeins': 'Fat Veins',
+  'perk.fatVeins.text': '+{0} ore value',
+  'perk.appraiser': 'Appraiser',
+  'perk.appraiser.text': '+{0} sale price',
+  'perk.geodeSense': 'Geode Sense',
+  'perk.geodeSense.text': '{0} chance a find rolls its rarity twice',
+  'perk.pocketChange': 'Pocket Change',
+  'perk.pocketChange.text': 'Plain rock pays {0} of an ore tile',
+  'perk.curator': 'Curator',
+  'perk.curator.text': 'New museum pieces pay {0} ore tiles',
+  'perk.luckySeven': 'Lucky Seven',
+  'perk.luckySeven.text': '+{0} chance of double ore',
+  'perk.hoarder': 'Hoarder',
+  'perk.hoarder.text': 'A full cage sells for +{0}',
+  'perk.windfall': 'Windfall',
+  'perk.windfall.text': 'Depth flags pay +{0}',
+  'perk.bonanza': 'Bonanza',
+  'perk.bonanza.text': '{0} chance a sale pays triple',
+  'perk.bonanza.hit': 'BONANZA! x3',
+
+  // ---- museum (milestone 7)
+  'tab.museum': 'Museum',
+  'museum.count': '{0} of {1} pieces, {2} of {3} sets',
+  'museum.bonus': 'Whole set: {0}',
+  'museum.on': 'On: {0}',
+  'museum.intro': 'Pieces come from fossils, rune stones, relics, and now and then caches, geodes, crystals, lava pockets and star diamond.',
+  'museum.setDone': 'SET COMPLETE',
+  'museum.missing': 'Not found yet. {0}',
+  'museum.from.0': 'Comes from star diamond ore ({0}).',
+  'museum.from.1': 'Comes from caches ({0}).',
+  'museum.from.2': 'Comes from geodes ({0}).',
+  'museum.from.3': 'Comes from fossils ({0}).',
+  'museum.from.4': 'Comes from crystal clusters ({0}).',
+  'museum.from.5': 'Comes from rune stones ({0}).',
+  'museum.from.6': 'Comes from relic chests ({0}).',
+  'museum.from.7': 'Comes from lava pockets ({0}).',
+  'find.piece': 'Museum piece: {0}',
+  'set.topsoilOddities': 'Topsoil Oddities',
+  'set.minersKit': 'Miner\'s Kit',
+  'set.crystalGarden': 'Crystal Garden',
+  'set.fireGlass': 'Fire Glass',
+  'set.heartOfTheWorld': 'Heart of the World',
+  'set.topsoilOddities.bonus': '+10% pick power',
+  'set.minersKit.bonus': '+1 Winch level per piece',
+  'set.seaFloor.bonus': '+25% Fossil Beds ore value',
+  'set.thunderLizard.bonus': '+1 mole',
+  'set.crystalGarden.bonus': '+20% lantern radius',
+  'set.fireGlass.bonus': '-20% heat',
+  'set.royalRegalia.bonus': '+15% ore value',
+  'set.lostTablets.bonus': '+25% Collapse Power',
+  'set.heartOfTheWorld.bonus': '+10% Core Shards',
+  'piece.oldCoin': 'Old Coin',
+  'piece.oldCoin.text': 'Worn smooth by a hundred pockets.',
+  'piece.pocketWatch': 'Pocket Watch',
+  'piece.pocketWatch.text': 'Stopped at a quarter to eight. Morning or night?',
+  'piece.tinSoldier': 'Tin Soldier',
+  'piece.tinSoldier.text': 'Still at attention after all these years.',
+  'piece.lostKey': 'Lost Key',
+  'piece.lostKey.text': 'It opens something. Somewhere.',
+  'piece.carbideLamp': 'Carbide Lamp',
+  'piece.carbideLamp.text': 'Water and stone, and a flame you could trust.',
+  'piece.hardHat': 'Hard Hat',
+  'piece.hardHat.text': 'A dent on the left. It did its job.',
+  'piece.canaryCage': 'Canary Cage',
+  'piece.canaryCage.text': 'Empty. The canary retired.',
+  'piece.oldPick': 'Old Pick',
+  'piece.oldPick.text': 'Somebody dug this mine before you.',
+  'piece.twinQuartz': 'Twin Quartz',
+  'piece.twinQuartz.text': 'Two crystals that grew into each other.',
+  'piece.moonstone': 'Moonstone',
+  'piece.moonstone.text': 'It glows a little, even in the dark.',
+  'piece.prism': 'Prism',
+  'piece.prism.text': 'Hold it to the lantern and the cave turns to color.',
+  'piece.starCluster': 'Star Cluster',
+  'piece.starCluster.text': 'A sky in a fist.',
+  'piece.obsidianMirror': 'Obsidian Mirror',
+  'piece.obsidianMirror.text': 'Black glass, and a face in it that is not quite yours.',
+  'piece.emberGlass': 'Ember Glass',
+  'piece.emberGlass.text': 'Still warm. It always will be.',
+  'piece.magmaPearl': 'Magma Pearl',
+  'piece.magmaPearl.text': 'Rolled round by a river of fire.',
+  'piece.ashRose': 'Ash Rose',
+  'piece.ashRose.text': 'Petals of stone, grown where nothing grows.',
+  'piece.heartShard': 'Heart Shard',
+  'piece.heartShard.text': 'It beats. Slowly, but it beats.',
+  'piece.pulseStone': 'Pulse Stone',
+  'piece.pulseStone.text': 'Put it to your ear: the world, breathing.',
+  'piece.worldRoot': 'World Root',
+  'piece.worldRoot.text': 'Everything above grew from this.',
+  'piece.firstLight': 'First Light',
+  'piece.firstLight.text': 'The oldest light there is, caught in a stone.',
+
+  // ---- contracts and buffs (milestone 7)
+  'contract.deliver': 'Deliver {0} {1} to the lift',
+  'contract.depth': 'Reach {0} m',
+  'contract.caveIn': 'Bring down {0} tiles at once',
+  'contract.handsOff': 'Break {0} tiles without the pick',
+  'contract.finds': 'Open {0} finds',
+  'contract.progress': '{0} / {1}',
+  'contract.hud.deliver': '{0}/{1} {2}',
+  'contract.hud.depth': '{0}/{1} m',
+  'contract.hud.caveIn': '{0}/{1} at once',
+  'contract.hud.handsOff': '{0}/{1} no pick',
+  'contract.hud.finds': '{0}/{1} finds',
+  'contract.hud.done': 'Done! {0}',
+  'contract.buff': 'and {0}: {1} for a minute',
+  'contract.reward': 'Pays {0}',
+  'contract.core': '+1 Plate Core',
+  'contract.swap': 'Swap',
+  'contract.swap.tip': 'Swap this contract for another. One swap every 45 s.',
+  'contract.waiting': 'A new contract in {0} s',
+  'contract.locked': 'Contracts open at {0} m.',
+  'contract.count': '{0} done',
+  'buff.frenzy': 'Frenzy',
+  'buff.frenzy.text': 'double pick damage',
+  'buff.goldRush': 'Gold Rush',
+  'buff.goldRush.text': 'double ore value',
+  'buff.quickLift': 'Quick Lift',
+  'buff.quickLift.text': 'double lift speed',
+  'buff.heavyFall': 'Heavy Fall',
+  'buff.heavyFall.text': 'double Collapse Power',
+  'buff.left': '{0} {1} s',
+  'buff.on': '{0}: {1} for {2} s',
+  'buff.banner': '{0} for {1} s',
+
+  // ---- achievements (milestone 7)
+  'ach.count': '{0} of {1} achievements',
+  'ach.toast': 'Achievement',
+  'ach.many': '{0} achievements earned',
+  'ach.secret': 'Secret',
+  'ach.secret.text': 'Keep playing to find out.',
+  'ach.progress': '{0} of {1}',
+  'ach.trophy': 'Trophy: {0}',
+  'trophy.pick': '+1% pick damage',
+  'trophy.sale': '+1% sale price',
+  'trophy.collapse': '+1% Collapse Power',
+  'trophy.slab': '+1% damage to slabs',
+  'trophy.machines': '+1% machine damage',
+  'trophy.ore': '+1% ore value',
+  'trophy.luck': '+1% chance of double ore',
+  'ach.group.depth': 'Depth',
+  'ach.group.wealth': 'Wealth',
+  'ach.group.caveIns': 'Cave-ins',
+  'ach.group.bosses': 'Bosses',
+  'ach.group.machines': 'Machines',
+  'ach.group.museum': 'Museum',
+  'ach.group.secrets': 'Secrets',
+  'ach.depth25': 'Breaking Ground',
+  'ach.depth25.text': 'Reach 25 m.',
+  'ach.depth50': 'Down the Hole',
+  'ach.depth50.text': 'Reach 50 m.',
+  'ach.depth100': 'Hardpan Below',
+  'ach.depth100.text': 'Reach 100 m.',
+  'ach.depth150': 'Stone Cold',
+  'ach.depth150.text': 'Reach 150 m.',
+  'ach.depth200': 'Old Bones',
+  'ach.depth200.text': 'Reach 200 m.',
+  'ach.depth300': 'Into the Dark',
+  'ach.depth300.text': 'Reach 300 m.',
+  'ach.depth400': 'Things Get Hot',
+  'ach.depth400.text': 'Reach 400 m.',
+  'ach.depth500': 'Lost Kingdom',
+  'ach.depth500.text': 'Reach 500 m.',
+  'ach.depth600': 'Heart Country',
+  'ach.depth600.text': 'Reach 600 m.',
+  'ach.depth697': 'The Last Plate',
+  'ach.depth697.text': 'Reach The Bedrock.',
+  'ach.earned1k': 'First Thousand',
+  'ach.earned1k.text': 'Earn $1K.',
+  'ach.earned100k': 'Comfortable',
+  'ach.earned100k.text': 'Earn $100K.',
+  'ach.earned10m': 'Mine Owner',
+  'ach.earned10m.text': 'Earn $10M.',
+  'ach.earned1b': 'Mining Magnate',
+  'ach.earned1b.text': 'Earn $1B.',
+  'ach.earned100b': 'Deep Pockets',
+  'ach.earned100b.text': 'Earn $100B.',
+  'ach.earned10t': 'Owner of the Underworld',
+  'ach.earned10t.text': 'Earn $10T.',
+  'ach.bigSale': 'Full Cage',
+  'ach.bigSale.text': 'Sell one cage for $1M or more.',
+  'ach.bigBounty': 'Bring the House Down',
+  'ach.bigBounty.text': 'Earn $1M from a single cave-in.',
+  'ach.caveIn1': 'Gravity Works',
+  'ach.caveIn1.text': 'Bring down your first cave-in.',
+  'ach.caveIn10': 'Undermined',
+  'ach.caveIn10.text': 'Bring down 10 cave-ins.',
+  'ach.caveIn100': 'Demolition Crew',
+  'ach.caveIn100.text': 'Bring down 100 cave-ins.',
+  'ach.caveIn1000': 'Master of Collapse',
+  'ach.caveIn1000.text': 'Bring down 1000 cave-ins.',
+  'ach.fall50': 'Rockslide',
+  'ach.fall50.text': 'Bring down 50 tiles at once.',
+  'ach.fall150': 'Landslide',
+  'ach.fall150.text': 'Bring down 150 tiles at once.',
+  'ach.fall400': 'The Roof Is Gone',
+  'ach.fall400.text': 'Bring down 400 tiles at once.',
+  'ach.chain3': 'Domino',
+  'ach.chain3.text': 'Chain three cave-ins.',
+  'ach.chain6': 'Chain of Ruin',
+  'ach.chain6.text': 'Chain six cave-ins.',
+  'ach.quake1': 'Seismic Event',
+  'ach.quake1.text': 'Fill the seismograph.',
+  'ach.slabHardpan': 'Hardpan Cracked',
+  'ach.slabHardpan.text': 'Break the Hardpan.',
+  'ach.slabGranite': 'Shelf Life',
+  'ach.slabGranite.text': 'Break the Granite Shelf.',
+  'ach.slabBone': 'Bone Breaker',
+  'ach.slabBone.text': 'Break the Bone Plate.',
+  'ach.slabMirror': 'Mirror, Mirror',
+  'ach.slabMirror.text': 'Break the Mirror Plate.',
+  'ach.slabBasalt': 'Cap Off',
+  'ach.slabBasalt.text': 'Break the Basalt Cap.',
+  'ach.slabSealed': 'Unsealed',
+  'ach.slabSealed.text': 'Break the Sealed Floor.',
+  'ach.slabBedrock': 'Rock Bottom',
+  'ach.slabBedrock.text': 'Break The Bedrock.',
+  'ach.rig': 'Heavy Machinery',
+  'ach.rig.text': 'Install the drill rig.',
+  'ach.overdrive10': 'Redline',
+  'ach.overdrive10.text': 'Use Overdrive 10 times.',
+  'ach.mole1': 'Hired Help',
+  'ach.mole1.text': 'Hire your first mole.',
+  'ach.mole8': 'Full Crew',
+  'ach.mole8.text': 'Hire eight moles.',
+  'ach.blast1': 'Fire in the Hole',
+  'ach.blast1.text': 'Set off your first blast.',
+  'ach.blast100': 'Pyrotechnician',
+  'ach.blast100.text': 'Set off 100 blasts.',
+  'ach.galleries25': 'Tunnel Vision',
+  'ach.galleries25.text': 'Have the moles cut 25 galleries.',
+  'ach.blueprints10': 'Workshop Regular',
+  'ach.blueprints10.text': 'Build 10 blueprints.',
+  'ach.piece1': 'First Exhibit',
+  'ach.piece1.text': 'Find a museum piece.',
+  'ach.pieces20': 'Curator',
+  'ach.pieces20.text': 'Find 20 museum pieces.',
+  'ach.pieces40': 'Every Last Piece',
+  'ach.pieces40.text': 'Find all 40 museum pieces.',
+  'ach.set1': 'A Full Set',
+  'ach.set1.text': 'Complete a museum set.',
+  'ach.set3': 'Three Wings',
+  'ach.set3.text': 'Complete three museum sets.',
+  'ach.set6': 'Grand Museum',
+  'ach.set6.text': 'Complete six museum sets.',
+  'ach.set9': 'Museum of Everything',
+  'ach.set9.text': 'Complete all nine museum sets.',
+  'ach.overheat10': 'Hot Hands',
+  'ach.overheat10.text': 'Overheat your pick 10 times.',
+  'ach.archFall': 'Keystone Thief',
+  'ach.archFall.text': 'Bring down an arch.',
+  'ach.quench': 'Hiss',
+  'ach.quench.text': 'Drop rock into molten lava.',
+  'ach.regrow100': 'It Keeps Coming Back',
+  'ach.regrow100.text': 'Let the Core grow back 100 times.',
+  'ach.doubleCrit': 'Twice Over',
+  'ach.doubleCrit.text': 'Land a double crit.',
+  'ach.lucky100': 'Born Lucky',
+  'ach.lucky100.text': 'Get 100 lucky finds.',
+  'ach.shatter1000': 'Smithereens',
+  'ach.shatter1000.text': 'Shatter 1000 falling tiles.',
+  'ach.flares25': 'Signal Fire',
+  'ach.flares25.text': 'Throw 25 flares.',
+  'ach.lostCart': 'Stop That Cart',
+  'ach.lostCart.text': 'Catch a lost cart.',
+  'ach.level30': 'Old Hand',
+  'ach.level30.text': 'Reach miner level 30.',
+
+  // ---- random events (milestone 7)
+  'event.goldenVein': 'GOLDEN VEIN',
+  'event.goldenVein.sub': 'Break the gold within {0} s: ten times its worth',
+  'event.gemRain': 'GEM RAIN',
+  'event.gemRain.sub': 'Sweep up what falls',
+  'event.lostCart': 'LOST CART',
+  'event.lostCart.sub': 'Hit it before it rolls away',
+  'event.tremor': 'TREMOR',
+  'event.tremor.sub': 'Cracked rock gives way',
+  'event.cartHit': 'Got it!',
+  'event.cartGone': 'The cart rolled away',
+  'event.golden.left': 'Golden Vein {0} s',
+  'event.golden.hit': 'GOLD! {0}',
+
+  // ---- journal pages (milestone 7)
+  'journal.page.contracts': 'Contracts',
+  'journal.page.trophies': 'Trophies',
+  'journal.level': 'Miner level',
+  'journal.contracts': 'Contracts done',
+  'journal.events': 'Events seen',
+  'journal.time': 'Time played',
+  'journal.bestSale': 'Best sale',
+  'journal.bestBounty': 'Best cave-in payout',
+  'journal.time.value': '{0} h {1} min',
+  'journal.carts': 'Carts caught',
+  'journal.golden': 'Golden tiles',
 
   // shown instead of the game when the browser cannot run it
   'boot.noWebGL': 'This game needs WebGL2, which this browser or graphics driver does not provide.',
@@ -866,4 +1228,89 @@ export function unlockText(u: Unlock): string {
   if (u.kind === 'caveIn') return t('unlock.caveIn');
   if (u.kind === 'line') return t('unlock.line', upgradeName(u.id), u.level);
   return '';
+}
+
+// ---- milestone 7
+
+export function perkName(id: string): string {
+  return lookup(`perk.${id}`);
+}
+
+export function perkFamilyName(family: string): string {
+  return lookup(`perk.family.${family}`);
+}
+
+/** What a perk does with this many points, in words ("+16% pick damage"). Caps match the simulation's. */
+export function perkEffect(id: string, points: number): string {
+  const v = (PERK_STEP[id] ?? 0) * points;
+  let arg: string;
+  switch (id) {
+    case 'secondWind':
+      arg = String(Math.max(SECOND_WIND_MIN, Math.round(SECOND_WIND_BASE - v)));
+      break;
+    case 'keystoneEye':
+      arg = factor(v);
+      break;
+    case 'curator':
+      arg = formatNumber(v);
+      break;
+    case 'finisher':
+      arg = percent(Math.min(0.35, 0.05 + v));
+      break;
+    case 'tightSchedule':
+    case 'chainReaction':
+      arg = percent(Math.min(0.6, v));
+      break;
+    case 'bonanza':
+      arg = percent(Math.min(0.25, v));
+      break;
+    case 'twinPicks':
+    case 'followThrough':
+    case 'ricochet':
+    case 'geodeSense':
+      arg = percent(Math.min(1, v));
+      break;
+    default:
+      arg = percent(v);
+  }
+  return lookup(`perk.${id}.text`, arg);
+}
+
+export function achievementName(id: string): string {
+  return lookup(`ach.${id}`);
+}
+
+export function achievementText(id: string): string {
+  return lookup(`ach.${id}.text`);
+}
+
+export function achievementGroupName(group: string): string {
+  return lookup(`ach.group.${group}`);
+}
+
+/** What one trophy of a stat adds. */
+export function trophyText(stat: string): string {
+  return lookup(`trophy.${stat}`);
+}
+
+export function setBonus(id: string): string {
+  return lookup(`set.${id}.bonus`);
+}
+
+export function buffName(id: string): string {
+  return lookup(`buff.${id}`);
+}
+
+export function buffText(id: string): string {
+  return lookup(`buff.${id}.text`);
+}
+
+/** A contract's goal in words. `ore`: the name of the ore to deliver. */
+export function contractGoal(kind: string, target: number, ore: string): string {
+  if (kind === 'deliver') return lookup('contract.deliver', target, ore);
+  return lookup(`contract.${kind}`, target);
+}
+
+export function eventName(kind: string): string {
+  return lookup(`event.${kind}`);
 }

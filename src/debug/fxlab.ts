@@ -12,14 +12,20 @@ import { BIOMES } from '../game/biomes';
 import { ORES } from '../game/ores';
 import { BLUEPRINTS } from '../game/workshop';
 import { QUALITY_ORDER } from '../render/quality';
+import { GOLDEN_SECONDS } from '../game/balance';
 import {
   biomeName,
   biomeText,
   blueprintName,
   blueprintText,
+  buffName,
+  buffText,
+  perkEffect,
+  perkName,
   phaseName,
   pieceName,
   rarityName,
+  setBonus,
   setName,
   slabName,
   slabRule,
@@ -444,6 +450,91 @@ export function mountFxLab(root: HTMLElement): void {
     game.sim.cores += 10;
     game.sim.recompute();
     game.audio.anvil();
+  });
+
+  const meta = section('Levels, museum, contracts and events');
+  button(meta, 'Level up (the perk cards follow)', () => {
+    const pk = game.sim.perks;
+    pk.level++;
+    pk.offers.push(pk.deal(Math.random, () => true));
+    game.fx.levelUp(...at());
+    game.audio.levelUp();
+    game.floaters.add(t('level.up', pk.level), at()[0], at()[1] - 22, COLORS.gold, true, true);
+    setTimeout(() => game.ui.openPerks(), 600);
+  });
+  button(meta, 'A legendary perk is taken', () => {
+    game.audio.perk(3);
+    game.floaters.showBanner(perkName('bonanza'), perkEffect('bonanza', 5), RARITY_COLORS[3], 2.2);
+  });
+  button(meta, 'Museum piece', () => {
+    game.fx.piece(...at());
+    game.audio.piece();
+    game.floaters.showBanner(t('find.piece', pieceName('pocketWatch')), t('find.fossil.set', setName('topsoilOddities'), 2, 4), COLORS.gold);
+  });
+  button(meta, 'A museum set is whole', () => {
+    game.fx.setComplete(...at());
+    game.audio.setComplete();
+    game.floaters.showBanner(t('museum.setDone'), `${setName('fireGlass')}: ${setBonus('fireGlass')}`, COLORS.gold, 3.6);
+    game.loop?.hitStop(0.08);
+  });
+  button(meta, 'A contract pays', () => {
+    game.audio.contractDone();
+    game.ui.contractPaid(0, t('contract.hud.done', '$12.4K'));
+    game.fx.coins(...at(), 12400);
+  });
+  button(meta, 'Buff starts / ends', () => {
+    game.audio.buff(true);
+    game.floaters.showBanner(buffName('goldRush').toUpperCase(), t('buff.banner', buffText('goldRush'), 60), COLORS.gold, 2.4);
+    setTimeout(() => game.audio.buff(false), 1800);
+  });
+  button(meta, 'Achievement', () => {
+    game.ui.achievement('caveIn100');
+    game.audio.achievement();
+  });
+  button(meta, 'Golden vein here', () => {
+    const [c, r] = cell();
+    const ev = game.sim.randomEvents;
+    const w = game.sim.world;
+    for (let k = -3; k <= 3; k++) if (w.isSolid(c + k, r + (k & 1))) ev.golden.add((r + (k & 1)) * w.cols + c + k);
+    ev.active = 'goldenVein';
+    ev.ticks = GOLDEN_SECONDS * 60;
+    game.audio.event('goldenVein');
+    game.floaters.showBanner(t('event.goldenVein'), t('event.goldenVein.sub', GOLDEN_SECONDS), COLORS.gold, 3.2);
+  });
+  button(meta, 'A golden tile breaks', () => {
+    game.fx.goldenHit(...at(), 25000);
+    game.audio.goldenHit();
+    game.floaters.add(t('event.golden.hit', '$25.0K'), at()[0], at()[1] - 16, COLORS.gold, true, true);
+  });
+  button(meta, 'Gem rain', () => {
+    const ev = game.sim.randomEvents;
+    ev.active = 'gemRain';
+    ev.ticks = 10 * 60;
+    game.audio.event('gemRain');
+    game.floaters.showBanner(t('event.gemRain'), t('event.gemRain.sub'), COLORS.cyan, 2.8);
+  });
+  button(meta, 'Lost cart on the floor under the pointer', () => {
+    const [c, r0] = cell();
+    const w = game.sim.world;
+    let r = r0;
+    while (r < w.rows - 1 && !w.isSolid(c, r + 1)) r++;
+    const x = c * TILE + 8;
+    game.sim.randomEvents.cart = { x, prevX: x, y: (r + 1) * TILE, dir: 1, endX: x + 6 * TILE };
+    game.audio.event('lostCart');
+    game.floaters.showBanner(t('event.lostCart'), t('event.lostCart.sub'), COLORS.gold, 2.8);
+  });
+  button(meta, 'The cart is caught', () => {
+    game.fx.cartHit(...at());
+    game.fx.chest(...at(), 1);
+    game.audio.cartHit();
+    game.audio.chest(1);
+    game.floaters.add(t('event.cartHit'), at()[0], at()[1] - 30, COLORS.gold, true, true);
+  });
+  button(meta, 'Tremor', () => {
+    const [x, y] = at();
+    game.fx.tremorShake(x - 150, x + 150, y - 100, y + 100);
+    game.audio.event('tremor');
+    game.floaters.showBanner(t('event.tremor'), t('event.tremor.sub'), COLORS.bad, 2.6);
   });
 
   const quality = section('Quality');
