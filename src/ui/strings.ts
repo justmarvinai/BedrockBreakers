@@ -450,7 +450,7 @@ const EN = {
   'blueprint.corePick.short': 'Your falls hit twice as hard',
   'journal.page.records': 'Records',
   'journal.page.finds': 'Collection',
-  'fossil.unknown': 'Not found yet.',
+  'piece.unknown': 'Not found yet.',
 
   // ---- slabs
   'slab.hardpan': 'Hardpan',
@@ -492,26 +492,26 @@ const EN = {
   'find.crystal': 'Crystal cluster',
   'set.seaFloor': 'Sea Floor',
   'set.thunderLizard': 'Thunder Lizard',
-  'fossil.ammonite': 'Ammonite',
-  'fossil.ammonite.text': 'A coiled shell from a sea that dried up long ago.',
-  'fossil.trilobite': 'Trilobite',
-  'fossil.trilobite.text': 'It crawled the sea floor before there were fish.',
-  'fossil.crinoid': 'Sea Lily',
-  'fossil.crinoid.text': 'Not a plant at all: an animal on a stalk.',
-  'fossil.sharkTooth': 'Shark Tooth',
-  'fossil.sharkTooth.text': 'Sharks lose thousands of these. This one stayed.',
-  'fossil.skull': 'Lizard Skull',
-  'fossil.skull.text': 'Too many teeth for a lizard, too big for a bird.',
-  'fossil.claw': 'Hooked Claw',
-  'fossil.claw.text': 'The thunder lizard kept it sharp.',
-  'fossil.vertebra': 'Vertebra',
-  'fossil.vertebra.text': 'One of more than two hundred.',
-  'fossil.rib': 'Rib',
-  'fossil.rib.text': 'As long as a miner is tall.',
-  'fossil.femur': 'Thigh Bone',
-  'fossil.femur.text': 'It carried an animal the size of a house.',
-  'fossil.egg': 'Stone Egg',
-  'fossil.egg.text': 'It never hatched. Something is still inside.',
+  'piece.ammonite': 'Ammonite',
+  'piece.ammonite.text': 'A coiled shell from a sea that dried up long ago.',
+  'piece.trilobite': 'Trilobite',
+  'piece.trilobite.text': 'It crawled the sea floor before there were fish.',
+  'piece.crinoid': 'Sea Lily',
+  'piece.crinoid.text': 'Not a plant at all: an animal on a stalk.',
+  'piece.sharkTooth': 'Shark Tooth',
+  'piece.sharkTooth.text': 'Sharks lose thousands of these. This one stayed.',
+  'piece.skull': 'Lizard Skull',
+  'piece.skull.text': 'Too many teeth for a lizard, too big for a bird.',
+  'piece.claw': 'Hooked Claw',
+  'piece.claw.text': 'The thunder lizard kept it sharp.',
+  'piece.vertebra': 'Vertebra',
+  'piece.vertebra.text': 'One of more than two hundred.',
+  'piece.rib': 'Rib',
+  'piece.rib.text': 'As long as a miner is tall.',
+  'piece.femur': 'Thigh Bone',
+  'piece.femur.text': 'It carried an animal the size of a house.',
+  'piece.egg': 'Stone Egg',
+  'piece.egg.text': 'It never hatched. Something is still inside.',
 
   // ---- biomes reached
   'biome.topsoil.text': 'Soft ground, and whatever people buried in it.',
@@ -717,12 +717,12 @@ export function slabRule(id: string): string {
   return lookup(`slab.${id}.rule`);
 }
 
-export function fossilName(id: string): string {
-  return lookup(`fossil.${id}`);
+export function pieceName(id: string): string {
+  return lookup(`piece.${id}`);
 }
 
-export function fossilText(id: string): string {
-  return lookup(`fossil.${id}.text`);
+export function pieceText(id: string): string {
+  return lookup(`piece.${id}.text`);
 }
 
 export function setName(id: string): string {

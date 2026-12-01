@@ -1,8 +1,44 @@
-import { BIOME_COUNT, CLICK_MIN_INTERVAL, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE } from '../config';
+import { BIOME_COUNT, BIOME_ROWS, CLICK_MIN_INTERVAL, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE } from '../config';
 import { Find } from '../art/finds';
 import type { MatId } from '../art/materials';
 import { hash2, mulberry32 } from '../engine/rng';
 import {
+  ARCH_FALL_TICKS,
+  AUTO_BUY_SECONDS,
+  CONVEYOR_RUBBLE_SECONDS,
+  CONVEYOR_SPEED,
+  COOLANT_DRAIN,
+  COOL_HEAD_DRAIN,
+  DEEP_CAVE_IN_FROM_BIOME,
+  DEEP_CAVE_IN_TILES,
+  FLARE_COOLDOWN,
+  FLARE_LIGHT_RADIUS,
+  FLARE_SECONDS,
+  HAMMER_COOLDOWN,
+  HAMMER_HITS,
+  HAMMER_ROWS,
+  HEAT_PER_SECOND,
+  LANTERN_RIG_RADIUS,
+  LAVA_HEAT_MULT,
+  LAVA_POCKET_UNITS,
+  MORTAR_SECONDS,
+  PILLAR_COOLDOWN,
+  PILLAR_REACH,
+  POCKET_HEAT,
+  REGROW_CHANCE,
+  REGROW_MIN_SECONDS,
+  REGROW_NEIGHBORS,
+  RELIC_CASH_TILES,
+  RELIC_CORES,
+  RELIC_DUPLICATE_TILES,
+  RUBBLE_CHUTE_SECONDS,
+  RUNE_DUPLICATE_TILES,
+  RUNE_LOCK_COLS,
+  SEEP_UNITS,
+  SLAB_BIT_MULT,
+  SWEEPER_REACH,
+  SWEEPER_SECONDS,
+  VENT_HEAT_MULT,
   BLAST_RIM,
   BONUS_TRIP_EVERY,
   BURN_SECONDS,
@@ -88,19 +124,31 @@ import {
   splinterChance,
   stressSense,
 } from './balance';
-import { biomeIndexForRow } from './biomes';
+import { Biome, biomeIndexForRow } from './biomes';
 import { Collapse, type CaveIn, type CollapseHost } from './collapse';
 import { digTargets, type DigTarget } from './digging';
 import { Drill, type DrillHost } from './drill';
 import { Explosives, type Blast } from './dynamite';
-import { Rarity, cacheCores, cacheTiles, fossilPiece, geodeGems, rollRarity, type RarityId } from './finds';
+import { Rarity, cacheCores, cacheTiles, fossilPiece, geodeGems, nextPiece, rollRarity, type RarityId } from './finds';
 import { GemState, Gems } from './gems';
+import { Heat } from './heat';
+import { Lava, type LavaEvent } from './lava';
 import { Lift } from './lift';
 import { Crew, type CrewHost, type CrewSkills, type MoleEvent } from './moles';
 import { oreDef, oresOfBiome, type OreId } from './ores';
-import { UPGRADES, bulkCost, costOf, freshLevels, upgradeDef, type ExtraId, type Levels, type UpgradeId } from './shop';
-import { SLAB_DEFS, Slabs, slabHitResult, type SlabBlock, type SlabCause, type SlabHost } from './slabs';
-import { FIND, LOOSE, SLAB, tileDef, type TileId } from './tiles';
+import {
+  UPGRADES,
+  bulkCost,
+  costOf,
+  freshLevels,
+  upgradeDef,
+  type ExtraId,
+  type Levels,
+  type UpgradeGroup,
+  type UpgradeId,
+} from './shop';
+import { SLAB_DEFS, SlabRule, Slabs, slabHitResult, type SlabBlock, type SlabCause, type SlabHost } from './slabs';
+import { FIND, LOOSE, RIGID, SLAB, SLAB_TILES, Tile, tileDef, type TileId } from './tiles';
 import {
   CRIT_FLASH_RADIUS,
   CRIT_FLASH_SECONDS,
@@ -136,7 +184,16 @@ export interface SimInput {
   overdrive?: boolean;
   /** Build a Workshop blueprint. */
   blueprint?: BlueprintId | null;
+  /** Workshop abilities: a flare thrown at this world pixel, a pillar charge at this one, the Seismic Hammer. */
+  flareAt?: { x: number; y: number } | null;
+  pillarAt?: { x: number; y: number } | null;
+  hammer?: boolean;
+  /** Turns the Auto-Buyer on or off for one shop group. */
+  autoBuy?: UpgradeGroup | null;
 }
+
+/** The Workshop abilities with a cooldown of their own. */
+export type AbilityId = 'flare' | 'pillar' | 'hammer';
 
 /** What destroyed a tile. */
 export type BreakCause =
@@ -151,7 +208,9 @@ export type BreakCause =
   | 'spark'
   | 'burn'
   | 'magnet'
-  | 'crumble';
+  | 'crumble'
+  /** An arch came down after its keystone broke. */
+  | 'arch';
 
 /** Things that happened during a step, for effects, sound and the interface. */
 export type SimEvent =
@@ -217,6 +276,31 @@ export type SimEvent =
   | { type: 'biome'; biome: number }
   /** Crystal Pick: a crit flashed and lights its surroundings for a while. */
   | { type: 'critFlash'; x: number; y: number }
+  /** The pick overheated (on), or has cooled enough to strike again (off). */
+  | { type: 'overheat'; on: boolean }
+  /** The player tried to strike with an overheated pick. */
+  | { type: 'tooHot'; x: number; y: number }
+  /** Lava came out: a pocket broke, or it seeped up through the Basalt Cap. */
+  | { type: 'lavaSpill'; x: number; y: number; cells: number; seep: boolean }
+  | LavaEvent
+  /** A keystone broke: its arch comes down, `stones` arch stones in all. */
+  | { type: 'archFall'; x: number; y: number; stones: number }
+  /** A rune lock broke. `left`: locks still sealing the slab. */
+  | { type: 'lockBroken'; biome: number; x: number; y: number; left: number }
+  /** The Bedrock moved on to its next rule; at the last one it sealed itself with rune locks. */
+  | { type: 'slabPhase'; biome: number; phase: number }
+  /** Core rock grew back into an open cell. */
+  | { type: 'regrow'; col: number; row: number }
+  /** A big cave-in deep down dropped a Plate Core. */
+  | { type: 'deepCore'; x: number; y: number; tiles: number; biome: number }
+  /** Workshop abilities and machines at work. */
+  | { type: 'flare'; x: number; y: number }
+  | { type: 'pillar'; x: number; y: number }
+  | { type: 'hammer'; x: number; y: number }
+  | { type: 'mortar'; x: number; y: number }
+  | { type: 'abilityReady'; id: AbilityId }
+  /** The Rubble Chute pulled a rubble tile apart into the cage. */
+  | { type: 'chute'; x: number; y: number }
   | MoleEvent;
 
 /** Records for the journal. */
@@ -241,6 +325,9 @@ export interface Stats {
   crystals: number;
   /** Plate Cores earned in all. */
   cores: number;
+  runes: number;
+  relics: number;
+  arches: number;
 }
 
 export function freshStats(): Stats {
@@ -262,6 +349,9 @@ export function freshStats(): Stats {
     fossils: 0,
     crystals: 0,
     cores: 0,
+    runes: 0,
+    relics: 0,
+    arches: 0,
   };
 }
 
@@ -335,6 +425,18 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   quakeTicks = 0;
   /** Milestone extras owned. */
   readonly extras = new Set<ExtraId>();
+  /** The pick's heat in the Magma. */
+  readonly heat = new Heat();
+  /** Molten lava in open cells. */
+  readonly lava: Lava;
+  /** Plate Cores already claimed for deep cave-ins: bit k of a biome = DEEP_CAVE_IN_TILES[k] reached there. */
+  readonly deepRecords = new Uint8Array(BIOME_COUNT);
+  /** Shop groups the Auto-Buyer works on. */
+  readonly autoBuy = new Set<UpgradeGroup>();
+  /** Flares: where each is, how fast it falls, and ticks of burning left. */
+  readonly flares: { x: number; y: number; prevY: number; vy: number; ticks: number }[] = [];
+  /** Ticks until each Workshop ability is ready again. */
+  readonly cooldowns: Record<AbilityId, number> = { flare: 0, pillar: 0, hammer: 0 };
 
   // derived from upgrade levels, refreshed by recompute()
   power = 1;
@@ -373,6 +475,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   readonly blast = { damage: 0, radius: 1.6, chargeTime: 40, maxCharges: 1, shaped: 1 };
   /** Which cage sprite to show (Cage Size milestones): 0 to 3. */
   cageTier = 0;
+  /** Heat Shield: share of the heat a swing makes. Coolant Pump: how fast heat drains. */
+  heatMult = 1;
+  heatDrain = 1;
+  /** Radius of the cage's lamp in pixels (Lantern Rig). */
+  liftLampRadius = LIFT_LAMP_RADIUS;
 
   private digging = false;
   private holdTimer = 0;
@@ -393,6 +500,18 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private crystalVersion = -1;
   /** Pick hits so far (Rune Pick). */
   private hits = 0;
+  /** Arch stones waiting to come down after their keystone broke. */
+  private archQueue: { cell: number; due: number }[] = [];
+  /** Seconds each open cell of the Core has been open (for regrowth), capped at 255. */
+  private readonly openAge: Uint8Array;
+  private regrowTimer = 0;
+  private conveyorTimer = 0;
+  private chuteTimer = 0;
+  private mortarTimer = 0;
+  private buyTimer = 0;
+  private sweeperTimer = 0;
+  /** Gems spawned while this is set go straight to the cage (Rubble Chute). */
+  private tagSpawns = false;
   private readonly rng: () => number;
 
   constructor(seed: number, world?: World) {
@@ -402,6 +521,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.collapse = new Collapse(this.world, this, this.lift.col0);
     this.crew = new Crew(this.world);
     this.slabs = new Slabs(this.world);
+    const lc = this.lift.col0;
+    this.lava = new Lava(this.world, (c) => c === lc || c === lc + 1);
+    this.openAge = new Uint8Array(this.world.cols * this.world.rows);
     this.recompute();
     this.acknowledgeUnlocks();
   }
@@ -444,6 +566,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.chainTicks = Math.round(chainWindow(l.longEcho) / TICK_DT);
     this.stressRange = stressSense(l.stressSense);
     this.splash = x.has('splash');
+
+    this.heatMult = upgradeDef('heatShield').stat(l.heatShield);
+    this.heatDrain = this.blueprints.has('coolantPump') ? COOLANT_DRAIN : 1;
+    this.liftLampRadius = this.blueprints.has('lanternRig') ? LANTERN_RIG_RADIUS : LIFT_LAMP_RADIUS;
+    this.lift.twin = this.blueprints.has('secondCage');
 
     this.drill.installed = l.drillPower > 0;
     this.drill.width = bitWidth(l.bitWidth);
@@ -567,13 +694,26 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       else this.buy(order.id, order.count);
     }
     if (input.blueprint) this.build(input.blueprint);
+    if (input.autoBuy && this.blueprints.has('autoBuyer')) {
+      if (this.autoBuy.has(input.autoBuy)) this.autoBuy.delete(input.autoBuy);
+      else this.autoBuy.add(input.autoBuy);
+    }
     for (let i = this.flashes.length - 1; i >= 0; i--) if (--this.flashes[i].ticks <= 0) this.flashes.splice(i, 1);
+    this.tickCooldowns();
     if (input.overdrive && this.drill.activate(this.overdriveSeconds)) this.events.push({ type: 'overdrive', on: true });
     if (input.throwAt) this.throwDynamite(input.throwAt.x, input.throwAt.y);
+    if (input.flareAt) this.throwFlare(input.flareAt.x, input.flareAt.y);
+    if (input.pillarAt) this.pillarCharge(input.pillarAt.x, input.pillarAt.y);
+    if (input.hammer) this.seismicHammer(input.pointer);
     this.dig(input);
     if (this.quakeTicks > 0) this.quake();
     this.machines();
     this.collapse.update();
+    this.archFalls();
+    this.lava.update(this.events);
+    this.updateHeat();
+    this.updateFlares();
+    this.regrow();
     const met = this.slabs.update();
     if (met >= 0) this.events.push({ type: 'slabMet', biome: met });
     this.updateGems(input.pointer);
@@ -647,6 +787,13 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       this.holdTime = 0;
       return;
     }
+    if (this.heat.overheated) {
+      // an overheated pick does not strike; a click is told so
+      if (input.pressed && this.targets.length > 0) this.events.push({ type: 'tooHot', x: p.x, y: p.y });
+      this.holdTimer = 0;
+      this.holdTime = 0;
+      return;
+    }
     if (input.pressed) {
       if (this.clickCooldown <= 0) {
         this.swing(p);
@@ -691,6 +838,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (this.targets.length === 0 || !hover) return;
     this.sinceSwing = 0;
     this.hits++;
+    this.heatSwing();
     const base = this.power * this.cheatPower;
     for (const t of this.targets) {
       const tile = this.world.tileAt(t.col, t.row);
@@ -738,6 +886,39 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (this.blueprints.has('runePick') && this.hits % RUNE_EVERY === 0) {
       this.blastAt({ x: p.x, y: p.y, radius: 1.6, damage: base * 3, second: true });
     }
+  }
+
+  /**
+   * A swing in the Magma heats the pick: the same heat per second of
+   * swinging whatever the swing speed, twice as much next to lava or on a
+   * slab that vents. Heat Shield takes a share off.
+   */
+  private heatSwing(): void {
+    let magma = false;
+    let lava = false;
+    let vent = false;
+    for (const t of this.targets) {
+      if (biomeIndexForRow(t.row) === Biome.Magma) magma = true;
+      if (this.lava.near(t.col, t.row) || this.lava.has(t.col, t.row - 1)) lava = true;
+      const slab = SLAB[this.world.tileAt(t.col, t.row)];
+      if (slab && this.slabs.rule(slab - 1) === SlabRule.Vents) vent = true;
+    }
+    if (!magma && !vent) return;
+    let heat = (HEAT_PER_SECOND / Math.max(1, this.rate)) * this.heatMult;
+    if (lava) heat *= LAVA_HEAT_MULT;
+    if (vent) heat *= VENT_HEAT_MULT;
+    this.addHeat(heat);
+  }
+
+  private addHeat(amount: number): void {
+    if (this.heat.add(amount)) this.events.push({ type: 'overheat', on: true });
+  }
+
+  /** Heat drains while the pick rests (faster with the Coolant Pump, and with Cool Head while overheated). */
+  private updateHeat(): void {
+    const h = this.heat;
+    if (h.level <= 0 && !h.overheated) return;
+    if (h.update(TICK_DT, this.heatDrain, this.extras.has('coolHead') ? COOL_HEAD_DRAIN : 1)) this.events.push({ type: 'overheat', on: false });
   }
 
   private critHit(x: number, y: number, damage: number, twice: boolean): void {
@@ -838,6 +1019,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   /** Puts a gem into the pool. When it is full the oldest loose gem is banked to make room. Returns its index or -1. */
   private addGem(x: number, y: number, vx: number, vy: number, ore: OreId, value: number, variant: number): number {
     let i = this.gems.spawn(x, y, vx, vy, ore, value, variant);
+    if (i >= 0 && this.tagSpawns) {
+      // straight down the chute: it goes into the cage as soon as there is room
+      this.gems.tagged[i] = 1;
+      this.gems.age[i] = 1;
+    }
     if (i >= 0) return i;
     const old = this.gems.oldestIdle();
     if (old < 0) {
@@ -892,10 +1078,252 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         this.selfSweep();
       }
     }
+    this.workshopMachines();
   }
 
   drillHit(col: number, row: number, damage: number): void {
+    // Slab Bit: a bit made for plates
+    if (SLAB[this.world.tileAt(col, row)] && this.blueprints.has('slabBit')) damage *= SLAB_BIT_MULT;
     this.hitTile(col, row, damage, 'drill');
+  }
+
+  // ----------------------------------------------------------- workshop
+
+  /** The Workshop's machines that work by themselves. */
+  private workshopMachines(): void {
+    const bp = this.blueprints;
+    if (bp.size === 0) return;
+    if (bp.has('autoOverdrive') && this.drill.installed && this.drill.cooldown <= 0 && this.drill.activate(this.overdriveSeconds)) {
+      this.events.push({ type: 'overdrive', on: true });
+    }
+    if (bp.has('autoMortar') && this.hasDynamite && (this.mortarTimer += TICK_DT) >= MORTAR_SECONDS) {
+      this.mortarTimer = 0;
+      // it only fires from a full store, so the player's own throws are never short
+      if (this.explosives.charges >= this.blast.maxCharges && this.explosives.sticks.length === 0) this.mortar();
+    }
+    if (bp.has('conveyor') && (this.conveyorTimer += TICK_DT) >= CONVEYOR_RUBBLE_SECONDS) {
+      this.conveyorTimer = 0;
+      this.conveyRubble();
+    }
+    if (bp.has('rubbleChute') && (this.chuteTimer += TICK_DT) >= RUBBLE_CHUTE_SECONDS) {
+      this.chuteTimer = 0;
+      this.chute();
+    }
+    if (bp.has('sweeperMoles') && this.crew.moles.length > 0 && (this.sweeperTimer += TICK_DT) >= SWEEPER_SECONDS) {
+      this.sweeperTimer = 0;
+      for (const m of this.crew.moles) this.sweepNear(m.x + 8, m.y + 5);
+    }
+    if (bp.has('autoBuyer') && this.autoBuy.size > 0 && (this.buyTimer += TICK_DT) >= AUTO_BUY_SECONDS) {
+      this.buyTimer = 0;
+      this.autoBuyOne();
+    }
+  }
+
+  private tickCooldowns(): void {
+    for (const id of ABILITIES) {
+      if (this.cooldowns[id] > 0 && --this.cooldowns[id] === 0) this.events.push({ type: 'abilityReady', id });
+    }
+  }
+
+  /**
+   * The keystone near (col, row) that holds the most rock: the exposed or
+   * buried tile whose removal drops the most. -1 when there is none.
+   */
+  private bestKeystone(col: number, row: number, reachCols: number, reachRows: number, exposed: boolean): number {
+    const w = this.world;
+    const support = this.collapse.support;
+    support.stress();
+    let best = -1;
+    let bestLoad = CAVE_IN_MIN_TILES - 1;
+    // the ground under the dig front is not a support to blow: it is the ground
+    for (let r = Math.max(0, row - reachRows); r <= Math.min(w.lockedBelow, w.deepestDug, row + reachRows); r++) {
+      for (let c = Math.max(0, col - reachCols); c <= Math.min(w.cols - 1, col + reachCols); c++) {
+        const i = r * w.cols + c;
+        const load = support.load[i];
+        // the lower of two equal supports: the one the whole mass stands on
+        if (load < bestLoad || (load === bestLoad && best >= 0 && i < best)) continue;
+        if (!RIGID[w.tiles[i]] || SLAB[w.tiles[i]] || (exposed && !w.isExposed(c, r))) continue;
+        best = i;
+        bestLoad = load;
+      }
+    }
+    return best;
+  }
+
+  /** Flare: thrown at the pointer, it falls until it rests and burns there, a light the Mirror Plate counts. */
+  private throwFlare(x: number, y: number): void {
+    if (!this.blueprints.has('flare') || this.cooldowns.flare > 0) return;
+    this.flares.push({ x, y, prevY: y, vy: 0, ticks: Math.round(FLARE_SECONDS / TICK_DT) });
+    this.cooldowns.flare = Math.round(FLARE_COOLDOWN / TICK_DT);
+    this.events.push({ type: 'flare', x, y });
+  }
+
+  private updateFlares(): void {
+    const w = this.world;
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      const f = this.flares[i];
+      f.prevY = f.y;
+      if (--f.ticks <= 0) {
+        this.flares.splice(i, 1);
+        continue;
+      }
+      const col = Math.floor(f.x / TILE);
+      // one thrown at rock sticks to it
+      if (w.isSolid(col, Math.floor(f.y / TILE))) continue;
+      f.vy = Math.min(FLARE_FALL_MAX, f.vy + FLARE_GRAVITY * TICK_DT);
+      const ny = f.y + f.vy * TICK_DT;
+      const below = Math.floor((ny + FLARE_FOOT) / TILE);
+      if (w.isSolid(col, below)) {
+        f.y = below * TILE - FLARE_FOOT;
+        f.vy = 0;
+      } else f.y = ny;
+    }
+  }
+
+  /** Pillar Charges: blows the keystone holding the most rock near the pointer. */
+  private pillarCharge(x: number, y: number): void {
+    if (!this.blueprints.has('pillarCharges') || this.cooldowns.pillar > 0) return;
+    const i = this.bestKeystone(Math.floor(x / TILE), Math.floor(y / TILE), PILLAR_REACH, PILLAR_REACH, false);
+    if (i < 0) {
+      this.events.push({ type: 'denied', id: 'pillarCharges' });
+      return;
+    }
+    const c = i % this.world.cols;
+    const r = (i - c) / this.world.cols;
+    this.cooldowns.pillar = Math.round(PILLAR_COOLDOWN / TICK_DT);
+    this.events.push({ type: 'pillar', x: c * TILE + TILE / 2, y: r * TILE + TILE / 2 });
+    this.hitTile(c, r, Infinity, 'blast');
+  }
+
+  /**
+   * Seismic Hammer: a shockwave through the rows around the pointer. Every
+   * exposed tile takes a few pick hits, then every keystone there breaks:
+   * all rock that hangs on a single tile comes down.
+   */
+  private seismicHammer(p: { x: number; y: number } | null): void {
+    if (!this.blueprints.has('seismicHammer') || this.cooldowns.hammer > 0) return;
+    const w = this.world;
+    const row = p ? Math.floor(p.y / TILE) : w.deepestDug;
+    const r0 = Math.max(0, row - HAMMER_ROWS);
+    const r1 = Math.min(w.lockedBelow, row + HAMMER_ROWS);
+    // the keystones of the ground as it is before the blow
+    const support = this.collapse.support;
+    support.stress();
+    const keys: number[] = [];
+    for (let r = r0; r <= Math.min(r1, w.deepestDug); r++) {
+      for (let c = 0; c < w.cols; c++) {
+        const i = r * w.cols + c;
+        if (support.load[i] >= CAVE_IN_MIN_TILES && RIGID[w.tiles[i]] && !SLAB[w.tiles[i]]) keys.push(i);
+      }
+    }
+    const hits: number[] = [];
+    for (let r = r0; r <= r1; r++) for (let c = 0; c < w.cols; c++) if (w.isExposed(c, r)) hits.push(r * w.cols + c);
+    this.cooldowns.hammer = Math.round(HAMMER_COOLDOWN / TICK_DT);
+    this.events.push({ type: 'hammer', x: p ? p.x : this.lift.centerX, y: row * TILE + TILE / 2 });
+    const damage = this.power * HAMMER_HITS;
+    for (const i of hits) {
+      const c = i % w.cols;
+      if (w.tiles[i] !== Tile.Air) this.hitTile(c, (i - c) / w.cols, damage, 'quake');
+    }
+    for (const i of keys) {
+      const c = i % w.cols;
+      if (RIGID[w.tiles[i]]) this.hitTile(c, (i - c) / w.cols, Infinity, 'quake');
+    }
+  }
+
+  /** Auto-Mortar: lobs a stick at the exposed keystone near the dig front that holds the most. */
+  private mortar(): void {
+    const w = this.world;
+    const i = this.bestKeystone(Math.floor(w.cols / 2), w.deepestDug - MORTAR_ROWS / 2, w.cols, MORTAR_ROWS / 2, true);
+    if (i < 0) return;
+    const c = i % w.cols;
+    const x = c * TILE + TILE / 2;
+    const y = ((i - c) / w.cols) * TILE + TILE / 2;
+    const b = this.blast;
+    if (!this.explosives.throw(w, x, y, b.radius, b.damage)) return;
+    this.events.push({ type: 'mortar', x, y });
+    this.events.push({ type: 'throw', x, y });
+  }
+
+  /** Conveyor: one rubble tile near the dig front moves a cell toward the shaft, along the floor. */
+  private conveyRubble(): void {
+    const w = this.world;
+    const lc = this.lift.col0;
+    const r0 = Math.max(1, w.deepestDug - SWEEP_BAND);
+    const r1 = Math.min(w.rows - 2, w.deepestDug);
+    const n = (r1 - r0 + 1) * w.cols;
+    const start = Math.floor(this.rng() * n);
+    for (let k = 0; k < n; k++) {
+      const i = r0 * w.cols + ((start + k) % n);
+      const t = w.tiles[i];
+      if (!LOOSE[t]) continue;
+      const col = i % w.cols;
+      const row = (i - col) / w.cols;
+      const dir = col < lc ? 1 : col > lc + 1 ? -1 : 0;
+      const to = col + dir;
+      // never into the lift's columns, never out from under rock that stands on it
+      if (dir === 0 || to === lc || to === lc + 1 || RIGID[w.tiles[i - w.cols]]) continue;
+      if (w.tiles[i + dir] !== Tile.Air || this.lava.has(to, row) || !w.isSolid(to, row + 1)) continue;
+      w.setTile(col, row, Tile.Air);
+      w.setTile(to, row, t);
+      this.collapse.opened(col, row);
+      return;
+    }
+  }
+
+  /** Rubble Chute: rubble at the bottom of the shaft, under and beside the docked cage, crumbles into it. */
+  private chute(): void {
+    if (!this.lift.accepting) return;
+    const w = this.world;
+    const rest = this.lift.restRow(w);
+    const lc = this.lift.col0;
+    for (let r = rest + 1; r >= Math.max(0, rest - 2); r--) {
+      for (const c of [lc, lc + 1, lc - 1, lc + 2]) {
+        if (!LOOSE[w.tileAt(c, r)]) continue;
+        this.events.push({ type: 'chute', x: c * TILE + TILE / 2, y: r * TILE + TILE / 2 });
+        this.tagSpawns = true;
+        this.hitTile(c, r, Infinity, 'crumble');
+        this.tagSpawns = false;
+        return;
+      }
+    }
+  }
+
+  /** Sweeper Moles: the rubble tile nearest to (x, y), within reach, falls apart. */
+  private sweepNear(x: number, y: number): void {
+    const w = this.world;
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+    let best = -1;
+    let bestD = Infinity;
+    for (let r = row - SWEEPER_REACH; r <= row + SWEEPER_REACH; r++) {
+      for (let c = col - SWEEPER_REACH; c <= col + SWEEPER_REACH; c++) {
+        if (!LOOSE[w.tileAt(c, r)] || !w.isExposed(c, r)) continue;
+        const d = (c - col) * (c - col) + (r - row) * (r - row);
+        if (d < bestD) {
+          bestD = d;
+          best = r * w.cols + c;
+        }
+      }
+    }
+    if (best < 0) return;
+    const c = best % w.cols;
+    this.hitTile(c, (best - c) / w.cols, Infinity, 'mole');
+  }
+
+  /** Auto-Buyer: one level of the cheapest line it may buy, in the groups that are switched on. */
+  private autoBuyOne(): void {
+    let best: UpgradeId | null = null;
+    let cost = Infinity;
+    for (const u of UPGRADES) {
+      if (!this.autoBuy.has(u.group) || !this.canBuy(u.id)) continue;
+      const c = this.cost(u.id);
+      if (c < cost) {
+        cost = c;
+        best = u.id;
+      }
+    }
+    if (best) this.buy(best, 1);
   }
 
   // CrewHost
@@ -1054,6 +1482,17 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (jackpot) bounty *= JACKPOT_MULT;
     this.pay(bounty);
     this.events.push({ type: 'cavein', bounty, jackpot, ...info });
+    // deep down, the first cave-in of each size in a biome drops a Plate Core
+    const biome = biomeIndexForRow(Math.floor(info.y / TILE));
+    if (biome >= DEEP_CAVE_IN_FROM_BIOME) {
+      DEEP_CAVE_IN_TILES.forEach((tiles, k) => {
+        if (info.tiles < tiles || this.deepRecords[biome] & (1 << k)) return;
+        this.deepRecords[biome] |= 1 << k;
+        this.cores++;
+        this.stats.cores++;
+        this.events.push({ type: 'deepCore', x: info.x, y: info.y, tiles, biome });
+      });
+    }
     if (this.extras.has('freeThrow')) this.explosives.freeThrow = true;
     const s = this.stats;
     s.caveIns++;
@@ -1099,10 +1538,18 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   // -------------------------------------------------------------- slabs
 
   private slabHit(b: number, col: number, row: number, damage: number, cause: SlabCause, x: number, y: number): void {
+    const phased = SLAB_DEFS[b].rule === SlabRule.Phases;
+    const phase = phased ? this.slabs.phase(b) : 0;
     const d = this.slabs.hit(b, col, row, damage, cause, this);
-    const { blocked, broke } = slabHitResult;
+    const { blocked, broke, seep, locks } = slabHitResult;
     this.events.push({ type: 'slabHit', biome: b, x, y, damage: d, blocked, cause });
-    if (broke) this.breakSlab(b);
+    if (broke) {
+      this.breakSlab(b);
+      return;
+    }
+    if (locks) this.sealSlab(b);
+    if (seep) this.seep(b, col);
+    if (phased && this.slabs.phase(b) !== phase) this.events.push({ type: 'slabPhase', biome: b, phase: this.slabs.phase(b) });
   }
 
   /** A slab gives way: cash, Plate Cores, a chest, and the way down opens. */
@@ -1137,7 +1584,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       const r = radius * SLAB_LIT_SHARE;
       return (x - lx) * (x - lx) + (y - ly) * (y - ly) <= r * r;
     };
-    if (near(this.lift.centerX, this.lift.y - 16, LIFT_LAMP_RADIUS)) return true;
+    if (near(this.lift.centerX, this.lift.y - 16, this.liftLampRadius)) return true;
+    for (const f of this.flares) if (near(f.x, f.y, FLARE_LIGHT_RADIUS)) return true;
     if (this.drill.installed) {
       const rx = this.lift.col0 * TILE + TILE;
       if (near(rx, this.drill.y + 8, this.drill.overdriving ? OVERDRIVE_LIGHT_RADIUS : RIG_LAMP_RADIUS)) return true;
@@ -1239,7 +1687,175 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         this.events.push({ type: 'find', kind, rarity: Rarity.Common, x, y, cash: 0, cores: 0, gems: CRYSTAL_GEMS, piece: null, duplicate: false });
         return;
       }
+      case Find.Lava: {
+        // the pocket bursts: lava pours out, and a pick that broke it takes the heat
+        const cells = this.lava.pour(col, row, LAVA_POCKET_UNITS);
+        if (by === 'pick') this.addHeat(POCKET_HEAT * this.heatMult);
+        this.events.push({ type: 'lavaSpill', x, y, cells, seep: false });
+        return;
+      }
+      case Find.Rune: {
+        // a tablet of the Lost Tablets: news until the set is whole, then it sells
+        const piece = nextPiece(Find.Rune, this.collection, hash2(this.world.seed + 941, col, row));
+        const had = this.collection.get(piece) ?? 0;
+        this.collection.set(piece, had + 1);
+        const cash = had > 0 ? this.tileWorth(row) * RUNE_DUPLICATE_TILES : 0;
+        this.pay(cash);
+        this.stats.runes++;
+        this.events.push({ type: 'find', kind, rarity: had > 0 ? Rarity.Rare : Rarity.Epic, x, y, cash, cores: 0, gems: 0, piece, duplicate: had > 0 });
+        return;
+      }
+      case Find.Relic: {
+        // a relic chest: a piece of the Royal Regalia, cash and a Plate Core
+        const piece = nextPiece(Find.Relic, this.collection, hash2(this.world.seed + 947, col, row));
+        const had = this.collection.get(piece) ?? 0;
+        this.collection.set(piece, had + 1);
+        const cash = this.tileWorth(row) * (RELIC_CASH_TILES + (had > 0 ? RELIC_DUPLICATE_TILES : 0));
+        this.pay(cash);
+        this.cores += RELIC_CORES;
+        this.stats.cores += RELIC_CORES;
+        this.stats.relics++;
+        this.events.push({ type: 'find', kind, rarity: Rarity.Legendary, x, y, cash, cores: RELIC_CORES, gems: 0, piece, duplicate: had > 0 });
+        return;
+      }
+      case Find.Keystone:
+        this.archFall(col, row);
+        return;
+      case Find.Lock:
+        this.lockBroken(col, row);
+        return;
     }
+  }
+
+  // -------------------------------------------------------------- ruins
+
+  /**
+   * A keystone broke: every arch stone joined to it comes down, ring by ring
+   * outward. Whatever only the arch was holding then caves in.
+   */
+  private archFall(col: number, row: number): void {
+    const w = this.world;
+    const cols = w.cols;
+    const seen = new Set<number>();
+    let ring: number[] = [];
+    for (const [dc, dr] of NEIGHBORS) {
+      const c = col + dc;
+      const r = row + dr;
+      if (w.tileAt(c, r) !== Tile.Arch) continue;
+      const i = r * cols + c;
+      seen.add(i);
+      ring.push(i);
+    }
+    let dist = 1;
+    while (ring.length > 0 && seen.size < ARCH_STONES_MAX) {
+      const next: number[] = [];
+      for (const i of ring) {
+        this.archQueue.push({ cell: i, due: this.ticks + dist * ARCH_FALL_TICKS });
+        const c = i % cols;
+        const r = (i - c) / cols;
+        for (const [dc, dr] of NEIGHBORS) {
+          const j = (r + dr) * cols + c + dc;
+          if (seen.has(j) || w.tileAt(c + dc, r + dr) !== Tile.Arch) continue;
+          seen.add(j);
+          next.push(j);
+        }
+      }
+      ring = next;
+      dist++;
+    }
+    this.stats.arches++;
+    this.events.push({ type: 'archFall', x: col * TILE + TILE / 2, y: row * TILE + TILE / 2, stones: seen.size });
+  }
+
+  /** Arch stones whose turn has come break apart. */
+  private archFalls(): void {
+    if (this.archQueue.length === 0) return;
+    const cols = this.world.cols;
+    let keep = 0;
+    for (const a of this.archQueue) {
+      if (a.due > this.ticks) {
+        this.archQueue[keep++] = a;
+        continue;
+      }
+      const c = a.cell % cols;
+      const r = (a.cell - c) / cols;
+      if (this.world.tiles[a.cell] === Tile.Arch) this.hitTile(c, r, Infinity, 'arch');
+    }
+    this.archQueue.length = keep;
+  }
+
+  /** A rune lock broke: the plate under it is whole again there, and one lock fewer holds the seal. */
+  private lockBroken(col: number, row: number): void {
+    const b = biomeIndexForRow(row);
+    this.world.setTile(col, row, SLAB_TILES[b]);
+    const left = this.slabs.locksLeft(b);
+    this.events.push({ type: 'lockBroken', biome: b, x: col * TILE + TILE / 2, y: row * TILE + TILE / 2, left });
+  }
+
+  /** The Bedrock seals itself for its last phase: rune locks appear in its top row. */
+  private sealSlab(b: number): void {
+    const top = slabTopRow(b);
+    for (const c of RUNE_LOCK_COLS) if (SLAB[this.world.tileAt(c, top)]) this.world.setTile(c, top, Tile.RuneLock);
+  }
+
+  /** The Basalt Cap cracked: lava seeps up into the open cell above it nearest to the hit. */
+  private seep(b: number, col: number): void {
+    const w = this.world;
+    const top = slabTopRow(b);
+    for (let d = 0; d < w.cols; d++) {
+      for (const c of d === 0 ? [col] : [col - d, col + d]) {
+        if (!w.isOpen(c, top - 1) || this.lava.has(c, top - 1)) continue;
+        const cells = this.lava.pour(c, top - 1, SEEP_UNITS);
+        this.events.push({ type: 'lavaSpill', x: c * TILE + TILE / 2, y: top * TILE, cells, seep: true });
+        return;
+      }
+    }
+  }
+
+  // --------------------------------------------------------------- core
+
+  /**
+   * Core rock grows back: once a second, every open cell of the Core that
+   * has been open long enough, with enough core rock around it, may grow
+   * shut. Never in the lift's columns or under the drill, never where
+   * something stands. New rock that hangs in the air caves in as usual.
+   */
+  private regrow(): void {
+    if (++this.regrowTimer < SECOND) return;
+    this.regrowTimer = 0;
+    const w = this.world;
+    const top = Biome.Core * BIOME_ROWS;
+    if (w.deepestDug < top) return;
+    const bottom = Math.min(slabTopRow(Biome.Core) - 1, w.deepestDug);
+    const cols = w.cols;
+    const [d0, d1] = this.drill.installed ? this.drill.span(this.lift.col0) : [this.lift.col0, this.lift.col0 + 1];
+    const quiet = this.collapse.bodies.count === 0;
+    for (let r = top; r <= bottom; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        if (w.tiles[i] !== Tile.Air || (c >= d0 && c <= d1) || this.lava.cells[i]) {
+          this.openAge[i] = 0;
+          continue;
+        }
+        if (this.openAge[i] < 255) this.openAge[i]++;
+        if (!quiet || this.openAge[i] < REGROW_MIN_SECONDS) continue;
+        let n = 0;
+        for (const [dc, dr] of NEIGHBORS) if (CORE_ROCK.has(w.tileAt(c + dc, r + dr))) n++;
+        if (n < REGROW_NEIGHBORS || this.rng() >= REGROW_CHANCE || this.occupied(c, r)) continue;
+        w.setTile(c, r, Tile.Core);
+        this.openAge[i] = 0;
+        this.events.push({ type: 'regrow', col: c, row: r });
+      }
+    }
+  }
+
+  /** Is something standing or lying in this cell (a mole, a flare, a stick of dynamite)? */
+  private occupied(col: number, row: number): boolean {
+    const at = (x: number, y: number): boolean => Math.floor(x / TILE) === col && Math.floor(y / TILE) === row;
+    for (const m of this.crew.moles) if (at(m.x + 8, m.y + 5)) return true;
+    for (const f of this.flares) if (at(f.x, f.y)) return true;
+    for (const st of this.explosives.sticks) if (at(st.x, st.y)) return true;
+    return false;
   }
 
   // -------------------------------------------------------------- quake
@@ -1277,12 +1893,30 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
   // --------------------------------------------------------------- gems
 
+  /** Conveyor: gems lying on a floor roll toward the shaft until they drop or reach it. */
+  private conveyGems(): void {
+    const g = this.gems;
+    const w = this.world;
+    const cx = this.lift.centerX;
+    const step = CONVEYOR_SPEED * TICK_DT;
+    for (let i = 0; i < g.count; i++) {
+      if (g.state[i] !== GemState.Resting || g.tagged[i]) continue;
+      const dx = cx - g.x[i];
+      if (Math.abs(dx) < TILE) continue;
+      const nx = g.x[i] + Math.sign(dx) * step;
+      // a wall in the way stops it
+      if (w.isSolid(Math.floor(nx / TILE), Math.floor((g.y[i] - 2) / TILE))) continue;
+      g.x[i] = nx;
+    }
+  }
+
   private updateGems(pointer: { x: number; y: number } | null): void {
     const g = this.gems;
     const lift = this.lift;
     const w = this.world;
     g.physics(w);
     if (this.streakTimer > 0) this.streakTimer -= TICK_DT;
+    if (this.blueprints.has('conveyor')) this.conveyGems();
 
     const cageX = lift.centerX;
     const cageY = lift.y - 9;
@@ -1336,6 +1970,21 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     }
   }
 }
+
+/** Ticks in a second. */
+const SECOND = Math.round(1 / TICK_DT);
+/** The Workshop abilities that have a cooldown. */
+const ABILITIES: readonly AbilityId[] = ['flare', 'pillar', 'hammer'];
+/** A flare falls like this (px/s², px/s), and rests this far above its feet. */
+const FLARE_GRAVITY = 900;
+const FLARE_FALL_MAX = 420;
+const FLARE_FOOT = 3;
+/** The Auto-Mortar looks for keystones in this many rows up to the dig front. */
+const MORTAR_ROWS = 24;
+/** An arch never has more stones than this (a guard against odd ground). */
+const ARCH_STONES_MAX = 64;
+/** What counts as core rock for regrowth. */
+const CORE_ROCK = new Set<number>([Tile.Core, Tile.CoreOre, Tile.StarDiamond, Tile.SlabBedrock]);
 
 const NEIGHBORS: readonly (readonly [number, number])[] = [
   [-1, 0],

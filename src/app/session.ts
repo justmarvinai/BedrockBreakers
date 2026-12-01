@@ -14,7 +14,7 @@ import type { LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
 import { CAVE_IN_MIN_TILES, CRYSTAL_LIGHT, DYNAMITE_FUSE, FLAG_EVERY_M, SLAB_REGROW_AFTER, flagReward, lanternRadius } from '../game/balance';
 import { BIOMES, biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
-import { fossilSetOf } from '../game/finds';
+import { setOf } from '../game/finds';
 import type { DigTarget } from '../game/digging';
 import { formatCash, formatNumber } from '../game/format';
 import { GemState } from '../game/gems';
@@ -42,7 +42,7 @@ import {
   blueprintText,
   extraName,
   extraText,
-  fossilName,
+  pieceName,
   rarityName,
   setName,
   slabName,
@@ -819,13 +819,13 @@ export class Session {
         if (e.piece && !e.duplicate) {
           fx.fossil(e.x, e.y);
           audio.fossil(true);
-          const set = fossilSetOf(e.piece);
+          const set = setOf(e.piece);
           const have = set.pieces.filter((id) => (this.sim.collection.get(id) ?? 0) > 0).length;
-          this.floaters.showBanner(t('find.fossil', fossilName(e.piece)), t('find.fossil.set', setName(set.id), have, set.pieces.length), RAMPS.bone[4]);
+          this.floaters.showBanner(t('find.fossil', pieceName(e.piece)), t('find.fossil.set', setName(set.id), have, set.pieces.length), RAMPS.bone[4]);
         } else if (e.piece) {
           fx.fossil(e.x, e.y);
           audio.fossil(true);
-          this.floaters.add(t('find.duplicate', fossilName(e.piece), formatCash(e.cash + 1e-6)), e.x, e.y - 14, COLORS.gold, true);
+          this.floaters.add(t('find.duplicate', pieceName(e.piece), formatCash(e.cash + 1e-6)), e.x, e.y - 14, COLORS.gold, true);
         } else {
           audio.fossil(false);
           this.floaters.add(t('find.dust'), e.x, e.y - 12, COLORS.dim, true);

@@ -37,6 +37,9 @@ export const BIOMES: ReadonlyArray<BiomeDef> = [
   def(6, 'core', Tile.Core, Mat.Core, true),
 ];
 
+/** Biome indices, top to bottom. */
+export const Biome = { Topsoil: 0, Stone: 1, Fossil: 2, Crystal: 3, Magma: 4, Ruins: 5, Core: 6 } as const;
+
 /** Index of the biome a row belongs to (rows above ground count as biome 0). */
 export function biomeIndexForRow(row: number): number {
   return Math.min(BIOME_COUNT - 1, Math.max(0, Math.floor(row / BIOME_ROWS)));

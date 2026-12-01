@@ -522,6 +522,8 @@ export class Collapse {
       energy = power * Math.min(FALL_ROWS_MAX, fell) * LOOSE_IMPACT;
       chance = fell >= 2 ? Math.min(1, energy / rockHp) : 0;
     }
+    // heavy rock (the Magma's) hits harder; it does not shatter more for it
+    energy *= def.weight;
     const mult = b.mult[i];
     if (energy > 0 && row + 1 < w.rows) this.impact(col, row + 1, energy, mult);
     if (energy > 0 && this.host.splash && row >= 0) {

@@ -34,6 +34,16 @@ export class Lift {
   unloadSeconds = LIFT_UNLOAD_SECONDS;
   /** Express Sale: world y at which the cage sells on its way up (null = at the surface). */
   expressY: number | null = null;
+  /**
+   * Second Cage: a twin on the same rope. While the full cage rides up, the
+   * twin comes down, so one cage is always at the bottom except on the way;
+   * the one at the top unloads while the other fills. `twinY` is its floor.
+   */
+  twin = false;
+  twinY = 0;
+  prevTwinY = 0;
+  /** Twin mode: seconds the cage at the top still needs to unload; the one below waits for it. */
+  topTimer = 0;
   private restRowCache = -1;
 
   constructor(readonly cols: number) {}
@@ -85,7 +95,9 @@ export class Lift {
    */
   update(world: World, speed: number, capacity: number): LiftEvent | null {
     this.prevY = this.y;
+    this.prevTwinY = this.twinY;
     if (this.squash > 0) this.squash--;
+    if (this.topTimer > 0) this.topTimer -= TICK_DT;
     const rest = this.restY(world);
     const step = speed * TICK_DT;
 
@@ -103,8 +115,10 @@ export class Lift {
           return null;
         }
         this.idle += TICK_DT;
+        if (this.twin) this.twinY = this.prevTwinY = this.top(rest);
         const full = this.load >= capacity;
-        if (this.reserved === 0 && this.load > 0 && (full || this.idle >= this.waitSeconds)) {
+        // with a twin, the cage at the top has to finish unloading before the rope can move
+        if (this.reserved === 0 && this.load > 0 && (full || this.idle >= this.waitSeconds) && this.topTimer <= 0) {
           this.phase = 'rising';
           return { type: 'depart' };
         }
@@ -112,15 +126,26 @@ export class Lift {
       }
       case 'rising': {
         // with Express Sale the cage sells part-way up, if the shaft is deeper than that
-        const top = this.expressY !== null && rest > this.expressY + TILE ? this.expressY : 0;
+        const top = this.top(rest);
         this.y = Math.max(top, this.y - step);
+        // the twin hangs on the other end of the rope
+        if (this.twin) this.twinY = top + Math.max(0, rest - this.y);
         if (this.y === top) {
-          this.phase = 'unloading';
-          this.timer = this.unloadSeconds;
           const sale: LiftEvent = { type: 'sale', amount: this.value, gems: this.load, y: top };
           this.load = 0;
           this.value = 0;
           this.squash = 7;
+          if (this.twin) {
+            // the twin is at the bottom now: it is the cage that fills, and this one unloads up here
+            this.y = this.prevY = rest;
+            this.twinY = this.prevTwinY = top;
+            this.topTimer = this.unloadSeconds;
+            this.phase = 'docked';
+            this.idle = 0;
+            return sale;
+          }
+          this.phase = 'unloading';
+          this.timer = this.unloadSeconds;
           return sale;
         }
         return null;
@@ -142,9 +167,16 @@ export class Lift {
     }
   }
 
+  /** Where the cage sells: the surface, or with Express Sale part-way up when the shaft is deeper than that. */
+  top(rest: number): number {
+    return this.expressY !== null && rest > this.expressY + TILE ? this.expressY : 0;
+  }
+
   /** Puts the cage at the bottom of the shaft at once (after loading a save). */
   park(world: World): void {
     this.restRowCache = -1;
+    this.twinY = this.prevTwinY = 0;
+    this.topTimer = 0;
     this.y = this.prevY = this.restY(world);
     this.phase = 'docked';
     this.load = 0;

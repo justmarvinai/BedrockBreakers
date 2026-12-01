@@ -104,6 +104,38 @@ export const CACHE_EVERY = 380;
 export const GEODE_EVERY = 330;
 export const FOSSIL_EVERY = 200;
 export const CRYSTAL_BLOCK_CHANCE = 0.45;
+// ------------------------------------------------------------- Magma
+
+/**
+ * Heat the pick gains per second of swinging in the Magma (the meter runs
+ * 0..1), whatever the swing speed: faster swings each add less.
+ */
+export const HEAT_PER_SECOND = 0.26;
+/** Heat leaves at this rate once the pick has rested this long (seconds). */
+export const HEAT_DRAIN = 0.32;
+export const HEAT_DRAIN_DELAY = 0.4;
+/** An overheated pick strikes again once its heat is down to this. */
+export const OVERHEAT_RESUME = 0.35;
+/** Striking a tile next to lava heats the pick this much more. */
+export const LAVA_HEAT_MULT = 2;
+/** The Basalt Cap vents heat into the pick that strikes it. */
+export const VENT_HEAT_MULT = 2;
+/** Breaking open a lava pocket by pick: a gush of heat. */
+export const POCKET_HEAT = 0.3;
+/** Coolant Pump (Workshop): heat drains this much faster. Cool Head (Heat Shield 25): an overheated pick, again. */
+export const COOLANT_DRAIN = 2;
+export const COOL_HEAD_DRAIN = 2;
+/** Lava moves one cell every this many ticks: down, or along a floor at most LAVA_SPREAD cells. */
+export const LAVA_FLOW_TICKS = 5;
+export const LAVA_SPREAD = 3;
+/** Lava that has lain still this long sets into slag. */
+export const LAVA_COOL_SECONDS = 5;
+/** Cells of lava a broken pocket pours out. */
+export const LAVA_POCKET_UNITS = 3;
+/** The Basalt Cap: every this share of its pool lost, lava seeps up through a crack; this many cells of it. */
+export const SEEP_EVERY = 0.1;
+export const SEEP_UNITS = 3;
+
 /** Magma: one chance for a lava pocket per block of this many cells square, taken this often. */
 export const LAVA_POCKET_BLOCK = 7;
 export const LAVA_POCKET_CHANCE = 0.3;
@@ -114,8 +146,68 @@ export const RUIN_ROOM_CHANCE = 0.38;
 export const RUIN_ARCH_CHANCE = 0.3;
 /** Ruins: chance that a room has a relic chest on its floor. */
 export const RELIC_CHANCE = 0.6;
-/** The Sealed Floor's four rune locks sit in its top row at these columns. */
+/** The Sealed Floor's four rune locks sit in its top row at these columns (and The Bedrock's, at its last phase). */
 export const RUNE_LOCK_COLS: readonly number[] = [3, 9, 14, 20];
+/** A rune stone is a piece of the Lost Tablets; one already owned sells for this many tiles' worth. */
+export const RUNE_DUPLICATE_TILES = 15;
+/** A relic chest: a piece of the Royal Regalia (or its price, if owned), this many tiles' worth in cash, Plate Cores. */
+export const RELIC_DUPLICATE_TILES = 30;
+export const RELIC_CASH_TILES = 40;
+export const RELIC_CORES = 1;
+/** Breaking a keystone brings its arch down: the arch stones break one ring after another, this many ticks apart. */
+export const ARCH_FALL_TICKS = 4;
+
+// --------------------------------------------------------------- Core
+
+/**
+ * Core rock grows back into open cells: a cell open for REGROW_MIN_SECONDS
+ * with at least REGROW_NEIGHBORS core rock beside it grows shut with this
+ * chance per second. Never in the lift's columns or the slab.
+ */
+export const REGROW_MIN_SECONDS = 8;
+export const REGROW_CHANCE = 0.08;
+export const REGROW_NEIGHBORS = 2;
+/** The Bedrock takes the rules of the slabs above in turn, one per this share of its pool. */
+export const BEDROCK_PHASE_EVERY = 0.2;
+
+// ------------------------------------------------- Plate Cores from cave-ins
+
+/**
+ * Deep cave-ins: from this biome down (the Fossil Beds), the first cave-in
+ * of each of these sizes (in tiles) in a biome drops a Plate Core.
+ */
+export const DEEP_CAVE_IN_FROM_BIOME = 2;
+export const DEEP_CAVE_IN_TILES: readonly number[] = [30, 60, 120];
+
+// ----------------------------------------------------------- Workshop
+
+/** Conveyor: loose gems on a floor roll toward the shaft this fast (px/s); a rubble tile moves a cell this often. */
+export const CONVEYOR_SPEED = 28;
+export const CONVEYOR_RUBBLE_SECONDS = 1.5;
+/** Rubble Chute: rubble at the bottom of the shaft crumbles into the cage, a tile this often. */
+export const RUBBLE_CHUTE_SECONDS = 0.5;
+/** Lantern Rig: the cage's lamp reaches this far (pixels). */
+export const LANTERN_RIG_RADIUS = 168;
+/** Slab Bit: the drill rig hits slabs this many times as hard. */
+export const SLAB_BIT_MULT = 3;
+/** Flare: burns this long, lights this far (pixels); the next one is ready after the cooldown. */
+export const FLARE_SECONDS = 20;
+export const FLARE_LIGHT_RADIUS = 84;
+export const FLARE_COOLDOWN = 25;
+/** Pillar Charges: blows the keystone of the mass near the pointer, within this many tiles. */
+export const PILLAR_REACH = 6;
+export const PILLAR_COOLDOWN = 20;
+/** Seismic Hammer: every exposed tile within this many rows of the pointer takes this many pick hits; then every keystone there breaks. */
+export const HAMMER_ROWS = 11;
+export const HAMMER_HITS = 4;
+export const HAMMER_COOLDOWN = 120;
+/** Auto-Mortar: fires a stick at the biggest keystone near the dig front this often, while the store is full. */
+export const MORTAR_SECONDS = 4;
+/** Auto-Buyer: buys the cheapest level it may this often. */
+export const AUTO_BUY_SECONDS = 0.5;
+/** Sweeper Moles: each mole pulls apart a rubble tile within reach this often. */
+export const SWEEPER_SECONDS = 3;
+export const SWEEPER_REACH = 3;
 
 /** Finds stay out of the first rows of a biome, and caches out of the tutorial's ground. */
 export const FIND_MARGIN_ROWS = 3;

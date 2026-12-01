@@ -12,7 +12,7 @@ import { BIOMES } from '../game/biomes';
 import { ORES } from '../game/ores';
 import { BLUEPRINTS } from '../game/workshop';
 import { QUALITY_ORDER } from '../render/quality';
-import { biomeName, biomeText, blueprintName, blueprintText, fossilName, rarityName, setName, slabName, t } from '../ui/strings';
+import { biomeName, biomeText, blueprintName, blueprintText, pieceName, rarityName, setName, slabName, t } from '../ui/strings';
 
 export function mountFxLab(root: HTMLElement): void {
   const game = boot(root, { persist: false });
@@ -297,7 +297,7 @@ export function mountFxLab(root: HTMLElement): void {
   button(slabs, 'Fossil found', () => {
     game.fx.fossil(...at());
     game.audio.fossil(true);
-    game.floaters.showBanner(t('find.fossil', fossilName('trilobite')), t('find.fossil.set', setName('seaFloor'), 2, 4), RAMPS.bone[4]);
+    game.floaters.showBanner(t('find.fossil', pieceName('trilobite')), t('find.fossil.set', setName('seaFloor'), 2, 4), RAMPS.bone[4]);
   });
   button(slabs, 'Fossil crumbles', () => {
     const [x, y] = at();

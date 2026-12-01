@@ -6,7 +6,7 @@ import type { Input } from '../engine/input';
 import { OVERDRIVE_COOLDOWN, SLAB_REGROW_AFTER } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
-import { FOSSIL_SETS } from '../game/finds';
+import { COLLECTION_SETS } from '../game/finds';
 import { MoleAct, type Mole } from '../game/moles';
 import { GROUPS, UPGRADES, bulkCost, nextMilestone, offered, type UpgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
@@ -22,8 +22,8 @@ import {
   blueprintText,
   extraName,
   extraText,
-  fossilName,
-  fossilText,
+  pieceName,
+  pieceText,
   groupName,
   moleName,
   setName,
@@ -1038,7 +1038,7 @@ export class Interface {
       c.rect(left, cy + 10, w - 20, 1, RAMPS.ui[5]);
     });
     row += 16;
-    for (const set of FOSSIL_SETS) {
+    for (const set of COLLECTION_SETS) {
       const have = set.pieces.filter((id) => (sim.collection.get(id) ?? 0) > 0).length;
       const sy = row;
       this.push((c) => c.text(t('journal.set', setName(set.id), have, set.pieces.length), left, sy, { color: have === set.pieces.length ? COLORS.gold : COLORS.dim }));
@@ -1046,10 +1046,10 @@ export class Interface {
         const px = left + i * 20;
         const py = sy + 11;
         const found = (sim.collection.get(id) ?? 0) > 0;
-        if (this.input.over(px, py, 18, 18)) this.tip = found ? `${fossilName(id)}: ${fossilText(id)}` : t('fossil.unknown');
+        if (this.input.over(px, py, 18, 18)) this.tip = found ? `${pieceName(id)}: ${pieceText(id)}` : t('piece.unknown');
         this.push((c) => {
           c.nine('ui_slot', px, py, 18, 18, 4);
-          c.sprite(`icon_fossil_${id}`, px + 1, py + 1, found ? COLORS.white : RAMPS.ui[2], found ? 1 : 0.9);
+          c.sprite(`icon_piece_${id}`, px + 1, py + 1, found ? COLORS.white : RAMPS.ui[2], found ? 1 : 0.9);
         });
       });
       row += 35;

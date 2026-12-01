@@ -1,35 +1,76 @@
 /**
  * The Workshop: one-time blueprints paid in Plate Cores, which come from
- * slabs and from the best chests. Milestone 5 builds the pick tiers: each
- * triples pick power, changes the cursor and the hit's colors, and adds a
- * passive that stays when the next tier comes. Each needs the one before.
- * The other blueprints of CONTENT.md follow in milestone 6.
+ * slabs, the best chests, relics and the first big cave-ins of each deep
+ * biome. Four groups:
+ *
+ * - Picks: each tier triples pick power, changes the cursor and the hit's
+ *   colors, and adds a passive that stays when the next tier comes. Each
+ *   needs the one before.
+ * - Machines: things that work by themselves (a second cage, a conveyor...).
+ * - Abilities: buttons on the ability bar, each with its own cooldown.
+ * - Comfort: help with the routine (the auto-buyer, the stress lens...).
+ *
+ * A run does not earn enough cores for all of them: picks come first, and
+ * the rest is a choice.
  */
 
-export type BlueprintId = 'copperPick' | 'ironPick' | 'bonePick' | 'crystalPick' | 'obsidianPick' | 'runePick' | 'corePick';
+export type PickBlueprint = 'copperPick' | 'ironPick' | 'bonePick' | 'crystalPick' | 'obsidianPick' | 'runePick' | 'corePick';
+export type MachineBlueprint = 'secondCage' | 'conveyor' | 'oreScanner' | 'lanternRig' | 'coolantPump' | 'slabBit' | 'rubbleChute';
+export type AbilityBlueprint = 'pillarCharges' | 'seismicHammer' | 'flare' | 'autoMortar' | 'autoOverdrive';
+export type ComfortBlueprint = 'autoBuyer' | 'sweeperMoles' | 'stressLens' | 'seamFinder';
+export type BlueprintId = PickBlueprint | MachineBlueprint | AbilityBlueprint | ComfortBlueprint;
+
+export type BlueprintGroup = 'picks' | 'machines' | 'abilities' | 'comfort';
+export const BLUEPRINT_GROUPS: readonly BlueprintGroup[] = ['picks', 'machines', 'abilities', 'comfort'];
 
 export interface BlueprintDef {
-  /** Stable id: `blueprint.<id>.name` and `.text` in the string table. */
+  /** Stable id: `blueprint.<id>.name`, `.short` and `.text` in the string table. */
   id: BlueprintId;
+  group: BlueprintGroup;
   /** Price in Plate Cores. */
   cost: number;
   /** The blueprint that has to be owned first. */
   requires: BlueprintId | null;
-  /** Pick tier it gives (1 = Copper ... 7 = Core). */
+  /** Pick tier it gives (1 = Copper ... 7 = Core); 0 for everything else. */
   tier: number;
+  /** Icon in the Workshop (`icon_<icon>`). */
+  icon: string;
 }
 
 /** Pick power multiplier of every tier. */
 export const PICK_TIER_MULT = 3;
 
+const pick = (id: PickBlueprint, cost: number, requires: PickBlueprint | null, tier: number): BlueprintDef => ({
+  id, group: 'picks', cost, requires, tier, icon: `pick_t${tier}`,
+});
+const other = (id: BlueprintId, group: BlueprintGroup, cost: number, icon: string, requires: BlueprintId | null = null): BlueprintDef => ({
+  id, group, cost, requires, tier: 0, icon,
+});
+
 export const BLUEPRINTS: readonly BlueprintDef[] = [
-  { id: 'copperPick', cost: 3, requires: null, tier: 1 },
-  { id: 'ironPick', cost: 3, requires: 'copperPick', tier: 2 },
-  { id: 'bonePick', cost: 4, requires: 'ironPick', tier: 3 },
-  { id: 'crystalPick', cost: 4, requires: 'bonePick', tier: 4 },
-  { id: 'obsidianPick', cost: 5, requires: 'crystalPick', tier: 5 },
-  { id: 'runePick', cost: 5, requires: 'obsidianPick', tier: 6 },
-  { id: 'corePick', cost: 6, requires: 'runePick', tier: 7 },
+  pick('copperPick', 3, null, 1),
+  pick('ironPick', 3, 'copperPick', 2),
+  pick('bonePick', 4, 'ironPick', 3),
+  pick('crystalPick', 4, 'bonePick', 4),
+  pick('obsidianPick', 5, 'crystalPick', 5),
+  pick('runePick', 5, 'obsidianPick', 6),
+  pick('corePick', 6, 'runePick', 7),
+  other('coolantPump', 'machines', 2, 'coolant'),
+  other('lanternRig', 'machines', 3, 'lantern'),
+  other('oreScanner', 'machines', 3, 'scanner'),
+  other('conveyor', 'machines', 3, 'conveyor'),
+  other('rubbleChute', 'machines', 3, 'chute'),
+  other('slabBit', 'machines', 3, 'drill'),
+  other('secondCage', 'machines', 4, 'cage2'),
+  other('flare', 'abilities', 2, 'flare'),
+  other('pillarCharges', 'abilities', 3, 'pillar'),
+  other('autoOverdrive', 'abilities', 3, 'overdrive'),
+  other('autoMortar', 'abilities', 4, 'mortar'),
+  other('seismicHammer', 'abilities', 5, 'hammer'),
+  other('seamFinder', 'comfort', 2, 'seam'),
+  other('stressLens', 'comfort', 2, 'lens'),
+  other('sweeperMoles', 'comfort', 2, 'sweeper'),
+  other('autoBuyer', 'comfort', 4, 'autobuy'),
 ];
 
 const BY_ID = new Map(BLUEPRINTS.map((b) => [b.id, b]));

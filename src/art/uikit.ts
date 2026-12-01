@@ -505,7 +505,7 @@ const BONE_LIT = 0xf4ead0;
 const BONE_DARK = 0x8a7a58;
 
 /** Fossil pieces, for the Journal's collection. */
-const FOSSIL_ICONS: Record<string, (p: Pix) => void> = {
+const PIECE_ICONS: Record<string, (p: Pix) => void> = {
   ammonite(p) {
     p.ring(8, 8, 4.4, 6.4, BONE);
     p.ring(8.5, 8.5, 2, 3.4, 0xb8a47a);
@@ -622,7 +622,7 @@ const MORE_ICONS: Record<string, (p: Pix) => void> = {
   },
 };
 for (let t = 0; t < PICK_TIERS.length; t++) MORE_ICONS[`pick_t${t + 1}`] = tierPick(t);
-for (const [name, draw] of Object.entries(FOSSIL_ICONS)) MORE_ICONS[`fossil_${name}`] = draw;
+for (const [name, draw] of Object.entries(PIECE_ICONS)) MORE_ICONS[`piece_${name}`] = draw;
 Object.assign(ICONS, MORE_ICONS);
 
 export const ICON_NAMES = Object.keys(ICONS);

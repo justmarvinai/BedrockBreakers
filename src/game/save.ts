@@ -2,9 +2,9 @@ import { BIOME_COUNT, TILE } from '../config';
 import type { KeyValueStore } from '../platform/storage';
 import { FLAG_EVERY_M, oreTileValue } from './balance';
 import { biomeIndexForRow } from './biomes';
-import { FOSSIL_IDS } from './finds';
+import { PIECE_IDS } from './finds';
 import { oreDef } from './ores';
-import { freshLevels, type Levels, type UpgradeId } from './shop';
+import { GROUPS, freshLevels, type Levels, type UpgradeGroup, type UpgradeId } from './shop';
 import { Sim, freshStats, type Stats } from './sim';
 import { tileDef } from './tiles';
 import { isBlueprintId } from './workshop';
@@ -44,7 +44,9 @@ export interface SavedSettings {
  * `charges`, `freeThrow`, `trips`, `galleryRows` and `seen`. Added in
  * milestone 5: `slabHp`, `slabsBroken`, `slabsMet` (missing: slabs the
  * saved ground already covers count as broken), `cores`, `blueprints`,
- * `collection` and `biomesSeen`.
+ * `collection` and `biomesSeen`. Added in milestone 6: `deepRecords` and
+ * `autoBuy`. Lava, heat, flares and cooldowns are not stored: lava that was
+ * still molten is simply gone.
  */
 export interface SaveData {
   v: number;
@@ -85,6 +87,9 @@ export interface SaveData {
   blueprints: string[];
   collection: [string, number][];
   biomesSeen: number;
+  /** Plate Cores claimed for deep cave-ins (bits per biome), and the shop groups the Auto-Buyer works on. */
+  deepRecords: number[];
+  autoBuy: string[];
   settings?: SavedSettings;
 }
 
@@ -168,6 +173,8 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     blueprints: [...sim.blueprints],
     collection: [...sim.collection],
     biomesSeen: sim.biomesSeen,
+    deepRecords: [...sim.deepRecords],
+    autoBuy: [...sim.autoBuy],
     settings,
   };
 }
@@ -242,6 +249,8 @@ export function parseSave(text: string | null): SaveData | null {
       ? d.collection.filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && isNumber(e[1]) && e[1] > 0)
       : [],
     biomesSeen: isNumber(d.biomesSeen) ? Math.floor(d.biomesSeen) : 0,
+    deepRecords: Array.isArray(d.deepRecords) ? d.deepRecords.map((x) => (isNumber(x) ? Math.floor(x) & 0xff : 0)) : [],
+    autoBuy: Array.isArray(d.autoBuy) ? d.autoBuy.filter((x): x is string => typeof x === 'string') : [],
     settings: d.settings,
   };
 }
@@ -275,7 +284,7 @@ export function restore(data: SaveData): Sim | null {
   sim.crew.galleries = sim.stats.galleries;
   for (const id of data.blueprints) if (isBlueprintId(id)) sim.blueprints.add(id);
   sim.cores = data.cores;
-  for (const [id, n] of data.collection) if (FOSSIL_IDS.includes(id)) sim.collection.set(id, Math.floor(n));
+  for (const [id, n] of data.collection) if (PIECE_IDS.includes(id)) sim.collection.set(id, Math.floor(n));
   if (data.slabHp) {
     data.slabHp.forEach((hp, b) => (sim.slabs.hp[b] = Math.max(0, Math.min(sim.slabs.max[b], hp))));
     sim.slabs.broken = data.slabsBroken;
@@ -285,6 +294,10 @@ export function restore(data: SaveData): Sim | null {
   // (a save from before slabs: the ground it covers has none, and Slabs treats those as broken)
   // biomes reached before biomes were announced are not announced again
   sim.biomesSeen = data.biomesSeen || (1 << (biomeIndexForRow(Math.max(0, world.deepestDug)) + 1)) - 1;
+  data.deepRecords.forEach((bits, b) => {
+    if (b < BIOME_COUNT) sim.deepRecords[b] = bits;
+  });
+  for (const id of data.autoBuy) if (GROUPS.some((g) => g.id === id)) sim.autoBuy.add(id as UpgradeGroup);
   sim.recompute();
   sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
   sim.explosives.freeThrow = data.freeThrow;

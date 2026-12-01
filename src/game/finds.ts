@@ -1,4 +1,5 @@
 import { BIOME_ROWS } from '../config';
+import { Find } from '../art/finds';
 import { CACHE_CASH, CACHE_CORES, FIND_RARITY_WEIGHTS, GEODE_GEMS } from './balance';
 
 /** How good a find is. Every rarity has its own color, beam and sound. */
@@ -40,22 +41,31 @@ export function geodeGems(rarity: RarityId): number {
   return GEODE_GEMS[rarity];
 }
 
-// ------------------------------------------------------------ fossils
+// ------------------------------------------------------- collections
 
-/** A fossil collection: one set per half of the Fossil Beds. */
-export interface FossilSet {
+/** A collection set: fossils, rune tablets or regalia. */
+export interface CollectionSet {
   /** Stable id: its name is `set.<id>` in the string table. */
   id: string;
-  /** Stable ids of its pieces: `fossil.<id>` and `fossil.<id>.text` in the string table. */
+  /** The kind of find that holds its pieces (art/finds.ts `Find`). */
+  find: number;
+  /** Stable ids of its pieces: `piece.<id>` and `piece.<id>.text` in the string table, `icon_piece_<id>`. */
   pieces: readonly string[];
 }
 
-export const FOSSIL_SETS: readonly FossilSet[] = [
-  { id: 'seaFloor', pieces: ['ammonite', 'trilobite', 'crinoid', 'sharkTooth'] },
-  { id: 'thunderLizard', pieces: ['skull', 'claw', 'vertebra', 'rib', 'femur', 'egg'] },
+export const COLLECTION_SETS: readonly CollectionSet[] = [
+  { id: 'seaFloor', find: Find.Fossil, pieces: ['ammonite', 'trilobite', 'crinoid', 'sharkTooth'] },
+  { id: 'thunderLizard', find: Find.Fossil, pieces: ['skull', 'claw', 'vertebra', 'rib', 'femur', 'egg'] },
+  { id: 'lostTablets', find: Find.Rune, pieces: ['sunTablet', 'moonTablet', 'starTablet', 'riverTablet', 'kingTablet'] },
+  { id: 'royalRegalia', find: Find.Relic, pieces: ['crown', 'scepter', 'signet', 'chalice', 'mask'] },
 ];
 
+/** The fossil sets: one per half of the Fossil Beds. */
+export const FOSSIL_SETS: readonly CollectionSet[] = COLLECTION_SETS.filter((s) => s.find === Find.Fossil);
+
 export const FOSSIL_IDS: readonly string[] = FOSSIL_SETS.flatMap((s) => s.pieces);
+/** Every piece of every set. */
+export const PIECE_IDS: readonly string[] = COLLECTION_SETS.flatMap((s) => s.pieces);
 
 /**
  * The piece a fossil tile holds: shells from the sea floor in the upper
@@ -67,6 +77,16 @@ export function fossilPiece(hash: number, row: number): string {
   return set.pieces[hash % set.pieces.length];
 }
 
-export function fossilSetOf(piece: string): FossilSet {
-  return FOSSIL_SETS.find((s) => s.pieces.includes(piece)) ?? FOSSIL_SETS[0];
+/**
+ * The piece a rune stone or a relic chest holds: the first of its set the
+ * collection lacks, so every one of them is news until the set is whole;
+ * after that a piece by `hash` (which sells).
+ */
+export function nextPiece(find: number, owned: ReadonlyMap<string, number>, hash: number): string {
+  const set = COLLECTION_SETS.find((s) => s.find === find) ?? COLLECTION_SETS[0];
+  return set.pieces.find((id) => (owned.get(id) ?? 0) === 0) ?? set.pieces[hash % set.pieces.length];
+}
+
+export function setOf(piece: string): CollectionSet {
+  return COLLECTION_SETS.find((s) => s.pieces.includes(piece)) ?? COLLECTION_SETS[0];
 }
