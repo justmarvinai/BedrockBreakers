@@ -579,9 +579,22 @@ function conveyor(): Pix {
 
 // ---------------------------------------------------------- the drones
 
-/** A mining drone: two rotors (blurred, in two frames), a dark body with an amber stripe, a lamp and a little drill. */
-function drone(frame: number): Pix {
-  const p = new Pix(13, 8);
+/** The drones' jobs, as the swarm's sprites tell them apart: the stripe's color and the tool under the lamp. */
+export const DRONE_LOOKS = {
+  /** Miner: amber stripe, a little drill bit. */
+  miner: { stripe: 0xc88a30 },
+  /** Sapper: red stripe, a long chisel (it goes for keystones). */
+  sapper: { stripe: 0xc0483a },
+  /** Hauler: green stripe, a two-pronged hook (it gathers gems). */
+  hauler: { stripe: 0x58a85a },
+  /** Breaker: steel-blue stripe, a broad ram (it goes for slabs). */
+  breaker: { stripe: 0x5a7ad0 },
+} as const;
+export type DroneLook = keyof typeof DRONE_LOOKS;
+
+/** A drone: two rotors (blurred, in two frames), a dark body with the stripe of its job, a lamp, and its job's tool. */
+function drone(frame: number, look: DroneLook): Pix {
+  const p = new Pix(13, 9);
   const blade = frame === 0 ? [0, 4] : [1, 3];
   for (const hub of [2, 10]) {
     p.rect(hub - 2 + blade[0], 0, blade[1] - blade[0] + 1, 1, steel[4], 0.85);
@@ -589,13 +602,30 @@ function drone(frame: number): Pix {
   }
   p.line(2, 2, 4, 3, steel[3], 1, 0.75);
   p.line(10, 2, 8, 3, steel[3], 1, 0.75);
-  p.rect(3, 3, 7, 3, steel[2], 0.75);
-  p.rect(3, 3, 7, 1, steel[3], 0.85);
-  p.rect(4, 4, 5, 1, 0xc88a30, 0.8);
+  // a Breaker is built heavier: a wider hull
+  const wide = look === 'breaker';
+  p.rect(wide ? 2 : 3, 3, wide ? 9 : 7, 3, steel[2], 0.75);
+  p.rect(wide ? 2 : 3, 3, wide ? 9 : 7, 1, steel[3], 0.85);
+  p.rect(4, 4, 5, 1, DRONE_LOOKS[look].stripe, 0.8);
   p.set(6, 6, 0xdff6ff, 0.8, 1);
   p.set(5, 6, steel[3], 0.7);
   p.set(7, 6, steel[3], 0.7);
-  p.set(6, 7, steel[4], 0.85);
+  if (look === 'miner') p.set(6, 7, steel[4], 0.85);
+  else if (look === 'sapper') {
+    // a chisel: long, its tip bright
+    p.set(6, 7, steel[4], 0.85);
+    p.set(6, 8, steel[5], 0.9);
+  } else if (look === 'hauler') {
+    // a hook with two prongs either side of the lamp
+    p.set(4, 7, steel[4], 0.8);
+    p.set(8, 7, steel[4], 0.8);
+    p.set(4, 8, steel[3], 0.75);
+    p.set(8, 8, steel[3], 0.75);
+  } else {
+    // a ram: a block of steel across the belly
+    p.rect(4, 7, 5, 1, steel[4], 0.9);
+    p.rect(4, 8, 5, 1, steel[3], 0.85);
+  }
   return p.padded(1).outline(OUTLINE);
 }
 
@@ -713,8 +743,10 @@ export function buildFactorySprites(atlas: AtlasBuilder): void {
   atlas.add('stack_top', stackTop());
   atlas.add('scaffold', scaffold());
   atlas.add('conveyor', conveyor());
-  atlas.add('drone_0', drone(0));
-  atlas.add('drone_1', drone(1));
+  for (const look of Object.keys(DRONE_LOOKS) as DroneLook[]) {
+    atlas.add(`drone_${look}_0`, drone(0, look));
+    atlas.add(`drone_${look}_1`, drone(1, look));
+  }
   atlas.add('ingot', ingotSprite());
 }
 

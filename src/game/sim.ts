@@ -43,6 +43,10 @@ import {
   COOL_HEAD_DRAIN,
   DEEP_CAVE_IN_FROM_BIOME,
   DEEP_CAVE_IN_TILES,
+  DRONE_LAMP_RADIUS,
+  HAUL_RADIUS,
+  SAPPER_LOOK_SECONDS,
+  SAPPER_ROWS,
   FLARE_COOLDOWN,
   FLARE_LIGHT_RADIUS,
   FLARE_SECONDS,
@@ -160,7 +164,7 @@ import { Biome, biomeIndexForRow } from './biomes';
 import { Collapse, type CaveIn, type CollapseHost } from './collapse';
 import { digTargets, type DigTarget } from './digging';
 import { Drill, type DrillHost } from './drill';
-import { Drones, type DroneHost } from './drones';
+import { Drones, type DroneHost, type DroneJob } from './drones';
 import { Explosives, type Blast } from './dynamite';
 import { FLOOR_IDS, Factory, droneShare, type FloorId } from './factory';
 import { newlyEarned, trophyCounts, type TrophyStat } from './achievements';
@@ -252,6 +256,8 @@ export interface SimInput {
   treeNode?: NodeId | null;
   /** Builds or upgrades a floor of the factory. */
   floor?: FloorId | null;
+  /** Puts one more drone on a job (delta 1, taken from the Miners) or one back to mining (-1). */
+  droneJob?: { job: DroneJob; delta: 1 | -1 } | null;
 }
 
 /** The Workshop abilities with a cooldown of their own. */
@@ -403,8 +409,14 @@ export type SimEvent =
   | { type: 'floor'; id: FloorId; level: number }
   /** The Smelter poured ingots. */
   | { type: 'ingot'; count: number }
-  /** A mining drone struck a tile (the tile's center). */
-  | { type: 'droneHit'; x: number; y: number; mat: MatId }
+  /** A mining drone struck a tile (the tile's center); `sapper`: a Sapper at its keystone. */
+  | { type: 'droneHit'; x: number; y: number; mat: MatId; sapper: boolean }
+  /** A Breaker struck a slab (or a rune lock): the tile's center. */
+  | { type: 'droneBreak'; x: number; y: number; slab: boolean }
+  /** A Hauler sent `count` loose gems to the cage from around (x, y). */
+  | { type: 'haul'; x: number; y: number; count: number }
+  /** The player moved a drone between jobs. */
+  | { type: 'droneJob'; job: DroneJob; delta: number }
   | MoleEvent;
 
 /** Records for the journal. */
@@ -523,6 +535,12 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
   readonly drones = new Drones();
   /** A drone's blow (from the pick's power, the Drone Bay and the Assembly Line). */
   droneDamage = 0;
+  /** The keystone the Sappers strike (-1: none), and the tick of its next search. */
+  private sapperCell = -1;
+  private sapperLook = 0;
+  /** The cells Breakers may strike, for the world as it was at `breakerVersion`. */
+  private breakerCells: readonly number[] = [];
+  private breakerVersion = -1;
   /** What outlasts a Tectonic Shift: shards, the tree, the cards, the museum, the trophies. */
   readonly legacy: Legacy;
   /** The Heart was broken in this run (Core Shards at the Shift). */
@@ -1037,6 +1055,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     if (input.blueprint) this.build(input.blueprint);
     if (input.treeNode) this.takeNode(input.treeNode);
     if (input.floor) this.buyFloor(input.floor);
+    if (input.droneJob && this.drones.assign(input.droneJob.job, input.droneJob.delta)) {
+      this.events.push({ type: 'droneJob', job: input.droneJob.job, delta: input.droneJob.delta });
+    }
     if (input.perk !== undefined && input.perk !== null) this.choosePerk(input.perk);
     if (input.swapContract !== undefined && input.swapContract !== null && this.contracts.swap(input.swapContract, this.contractHost())) {
       this.events.push({ type: 'contractNew', slot: input.swapContract });
@@ -1160,13 +1181,87 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     this.factory.feed(units);
   }
 
-  /** A mining drone's blow: what it breaks sends its gems straight to the cage. */
+  /** A drone's blow on rock: what it breaks sends its gems straight to the cage. */
   droneHit(col: number, row: number, damage: number): void {
     const mat = tileDef(this.world.tileAt(col, row)).material;
-    this.events.push({ type: 'droneHit', x: col * TILE + TILE / 2, y: row * TILE + TILE / 2, mat });
+    const sapper = this.sapperCell === row * this.world.cols + col;
+    this.events.push({ type: 'droneHit', x: col * TILE + TILE / 2, y: row * TILE + TILE / 2, mat, sapper });
     this.tagSpawns = true;
     this.hitTile(col, row, damage, 'drone');
     this.tagSpawns = false;
+  }
+
+  /** A Breaker's blow: a slab tile passes it to the slab's pool (by its rules), a rune lock takes it as rock. */
+  droneBreak(col: number, row: number, damage: number): void {
+    this.events.push({ type: 'droneBreak', x: col * TILE + TILE / 2, y: row * TILE + TILE / 2, slab: SLAB[this.world.tileAt(col, row)] > 0 });
+    this.hitTile(col, row, damage, 'drone');
+  }
+
+  /**
+   * The keystone the Sappers go for: the exposed one near the dig front that
+   * holds the most rock. The same one until it falls; a new search at most
+   * every SAPPER_LOOK_SECONDS (it weighs the support of the whole mine).
+   */
+  sapperTarget(): number {
+    const w = this.world;
+    const i = this.sapperCell;
+    if (i >= 0 && !(RIGID[w.tiles[i]] && !POOLED[w.tiles[i]])) this.sapperCell = -1;
+    if (this.ticks >= this.sapperLook) {
+      this.sapperLook = this.ticks + Math.round(SAPPER_LOOK_SECONDS / TICK_DT);
+      this.sapperCell = this.bestKeystone(Math.floor(w.cols / 2), w.deepestDug - SAPPER_ROWS / 2, w.cols, SAPPER_ROWS / 2, true);
+    }
+    return this.sapperCell;
+  }
+
+  /** The cells Breakers strike: a sealed slab's rune locks while it has any, else the plate's exposed tiles. Never the Heart. */
+  breakerTargets(): readonly number[] {
+    const w = this.world;
+    if (this.breakerVersion === w.version) return this.breakerCells;
+    this.breakerVersion = w.version;
+    const out: number[] = [];
+    const b = this.slabs.current;
+    if (b >= 0 && w.deepestDug >= slabTopRow(b) - 1) {
+      const top = slabTopRow(b);
+      const sealed = this.slabs.rule(b) === SlabRule.Sealed && this.slabs.locksLeft(b) > 0;
+      for (let c = 0; c < w.cols; c++) {
+        const t = w.tiles[top * w.cols + c];
+        const mine = sealed ? t === Tile.RuneLock : SLAB[t] === b + 1;
+        if (mine && w.isExposed(c, top)) out.push(top * w.cols + c);
+      }
+    }
+    this.breakerCells = out;
+    return out;
+  }
+
+  /** The loose gem nearest (x, y) that nothing brings in yet (not flying, not sent for), or null. */
+  strayGem(x: number, y: number): { x: number; y: number } | null {
+    const g = this.gems;
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < g.count; i++) {
+      if (g.tagged[i] || g.state[i] === GemState.Flying) continue;
+      const d = (g.x[i] - x) * (g.x[i] - x) + (g.y[i] - y) * (g.y[i] - y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best < 0 ? null : { x: g.x[best], y: g.y[best] };
+  }
+
+  /** A Hauler sends the loose gems within HAUL_RADIUS of (x, y) to the cage. */
+  haul(x: number, y: number): number {
+    const g = this.gems;
+    const r2 = HAUL_RADIUS * HAUL_RADIUS;
+    let n = 0;
+    for (let i = 0; i < g.count; i++) {
+      if (g.tagged[i] || g.state[i] === GemState.Flying) continue;
+      if ((g.x[i] - x) * (g.x[i] - x) + (g.y[i] - y) * (g.y[i] - y) > r2) continue;
+      g.tagged[i] = 1;
+      n++;
+    }
+    if (n > 0) this.events.push({ type: 'haul', x, y, count: n });
+    return n;
   }
 
   /** The Heart: the call-out when its chamber opens, and its beat. */
@@ -2420,6 +2515,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     }
     for (const f of this.flashes) if (near(f.x, f.y, f.radius)) return true;
     for (const m of this.crew.moles) if (near(m.x + 8, m.y + 5, MOLE_LAMP_RADIUS)) return true;
+    for (const d of this.drones.list) if (near(d.x, d.y, DRONE_LAMP_RADIUS)) return true;
     const cols = this.world.cols;
     for (const i of this.exposedCrystals()) {
       const c = i % cols;

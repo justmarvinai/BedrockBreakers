@@ -632,6 +632,34 @@ export class Fx {
     }
   }
 
+  /** A Sapper's chisel in a keystone: the drone's chips, and a spit of red sparks where the rock will give way. */
+  sapperHit(x: number, y: number, mat: MatId): void {
+    this.droneHit(x, y, mat);
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + rand(-1.2, 1.2);
+      const v = rand(60, 140);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rand(0.15, 0.3), 300, 1, 1, 0.45, 0.25, rand(1.8, 2.6), 2.2, 0.5);
+    }
+    this.light(x, y, 26, 1, 0.5, 0.3, 0.5, 0.08);
+  }
+
+  /** A Breaker's ram on a slab or a rune lock: a dull flash where it lands (the slab's own hit says the rest). */
+  droneBreak(x: number, y: number): void {
+    const steel = RAMPS.steel;
+    for (let i = 0; i < 2; i++) this.chips.spawn(x + rand(-3, 3), y + rand(-2, 2), rand(-50, 50), rand(-110, -40), rand(0.3, 0.5), 1, i === 0 ? steel[4] : steel[3]);
+    this.light(x, y, 30, 0.6, 0.7, 1, 0.6, 0.08);
+  }
+
+  /** A Hauler gathers the gems around it: green and gold motes rise as they are sent off. */
+  haul(x: number, y: number, count: number): void {
+    const n = Math.min(14, 4 + count * 2);
+    for (let i = 0; i < n; i++) {
+      const gold = i % 3 === 0;
+      this.particles.spawn(x + rand(-10, 10), y + rand(-4, 4), rand(-12, 12), rand(-70, -30), rand(0.35, 0.7), -20, 1, gold ? 1 : 0.55, gold ? 0.85 : 1, gold ? 0.4 : 0.6, rand(1.6, 2.4), 1.6, 0.6);
+    }
+    this.light(x, y, 34, 0.6, 1, 0.65, 0.7, 0.18);
+  }
+
   /** Steam rising: lava setting, something dropped into it, an overheated pick. */
   steam(x: number, y: number, amount = 1): void {
     for (let i = 0; i < Math.round(8 * amount); i++) {

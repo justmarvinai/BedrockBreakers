@@ -431,6 +431,24 @@ async function main() {
     floors = await page.evaluate(() => ({ ...window.__bb.game.sim.factory.levels }));
     assert.equal(floors.forge, 1, 'ingots build the Forge');
     assert.ok((await page.evaluate(() => window.__bb.game.sim.power)) > power, 'the Forge makes the pick stronger');
+    // the swarm: a Drone Bay of three drones, and one of them put on a job with the +
+    await page.evaluate(() => {
+      const sim = window.__bb.game.sim;
+      sim.factory.levels.droneBay = 5;
+      sim.recompute();
+    });
+    await page.waitForFunction(() => window.__bb.game.ui.rects.has('drone:hauler:more'), null, { timeout: 5000 });
+    await press('drone:hauler:more');
+    await page.waitForFunction(() => window.__bb.game.sim.drones.jobs.hauler === 1, null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.__bb.game.sim.drones.list.filter((d) => d.role === 'hauler').length), 1, 'the + puts a drone on a job');
+    await press('drone:hauler:less');
+    await page.waitForFunction(() => window.__bb.game.sim.drones.jobs.hauler === 0, null, { timeout: 5000 });
+    // (the swarm goes again: what it frees would be paid out at a later load and spoil the sums of the save step)
+    await page.evaluate(() => {
+      const sim = window.__bb.game.sim;
+      sim.factory.levels.droneBay = 0;
+      sim.recompute();
+    });
     assert.equal((await state()).glError, '', 'the factory renders without WebGL errors');
     await press('tab:shop');
 

@@ -962,11 +962,18 @@ export const REFINERY_STEP = 0.04;
 /** Floors stop here: the Forge at x3.5, the Refinery at x2 (uncapped lines run away once income soars). */
 export const FACTORY_MAX_LEVEL = 25;
 /** Mining drones: one with the Drone Bay and another every DRONE_EVERY levels, at most DRONE_MAX. */
-export const DRONE_EVERY = 5;
-export const DRONE_MAX = 5;
+export const DRONE_EVERY = 2;
+export const DRONE_MAX = 13;
 /** A drone strikes DRONE_HITS_PER_SECOND times a second with DRONE_SHARE of the pick's power, DRONE_STEP more per level. */
 export const DRONE_HITS_PER_SECOND = 2;
 export const DRONE_SHARE = 0.3;
 export const DRONE_STEP = 0.15;
 /** Pixels a second a drone flies. */
 export const DRONE_SPEED = 150;
+/** A Hauler sends the loose gems within this many pixels of the one it flew to to the cage. */
+export const HAUL_RADIUS = 28;
+/** Sappers look for the keystone that holds the most this often (a search weighs the whole mine's support), within this many rows above the dig front. */
+export const SAPPER_LOOK_SECONDS = 1;
+export const SAPPER_ROWS = 24;
+/** A drone's lamp: the Mirror Plate counts it like the rig's (pixels). */
+export const DRONE_LAMP_RADIUS = 36;

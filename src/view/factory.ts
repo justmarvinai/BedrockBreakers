@@ -302,7 +302,7 @@ export class FactoryView {
       if (y < top || y > bottom) return;
       // a hovering drone bobs; a digging one shakes with its bit
       const bob = d.digging ? Math.round(Math.sin(this.seconds * 40 + i) * 0.6) : Math.round(Math.sin(this.seconds * 4 + i * 1.3));
-      this.sprite(frame, `drone_${Math.floor(this.seconds * 24 + i) % 2}`, x - 7, y - 5 + bob);
+      this.sprite(frame, `drone_${d.role}_${Math.floor(this.seconds * 24 + i) % 2}`, x - 7, y - 5 + bob);
     });
   }
 

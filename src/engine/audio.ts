@@ -493,6 +493,24 @@ export class Audio {
     this.tone(740, 620, 0.04, 0.03, 'square');
   }
 
+  /** A Sapper's chisel in a keystone: a dry, lower click than a Miner's buzz. */
+  sapperHit(): void {
+    this.burst(2200, 5, 0.001, 0.035, 0.07);
+    this.tone(520, 380, 0.06, 0.04, 'triangle');
+  }
+
+  /** A Breaker's ram on a slab: a muffled thud. */
+  ram(): void {
+    this.burst(900, 2, 0.002, 0.07, 0.08, 'lowpass');
+    this.tone(150, 95, 0.12, 0.06, 'sine');
+  }
+
+  /** A Hauler sends gems off: a soft two-note pluck. */
+  haul(): void {
+    this.tone(880, 880, 0.08, 0.03, 'sine');
+    setTimeout(() => this.tone(1320, 1320, 0.1, 0.025, 'sine'), 45);
+  }
+
   /** The Forge's hammer lands, heard from the surface: a dull clank. */
   forgeClank(): void {
     this.burst(1800, 3, 0.001, 0.06, 0.07);

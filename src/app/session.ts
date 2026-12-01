@@ -47,6 +47,7 @@ import { clearSave, readSave, restore, serialize, setLastSlot, writeSave } from 
 import { shiftOffer, tectonicShift } from '../game/shift';
 import { treeNode, type NodeId } from '../game/tree';
 import { UPGRADES, upgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
+import type { DroneJob } from '../game/drones';
 import { Sim, type AbilityId, type BuyOrder, type SimEvent } from '../game/sim';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
 import { FIND, RIGID, SLAB_TILES, tileDef } from '../game/tiles';
@@ -207,6 +208,8 @@ export class Session {
   treeQueue: NodeId | null = null;
   /** A floor of the factory the interface asked to build or upgrade this tick. */
   floorQueue: FloorId | null = null;
+  /** A drone moved between mining and a job (the Factory tab's - and +). */
+  droneJobQueue: { job: DroneJob; delta: 1 | -1 } | null = null;
   /**
    * A Tectonic Shift under way: the ground heaves, then a card is chosen.
    * The run is paused meanwhile, and nothing is saved until a card is taken.
@@ -224,6 +227,7 @@ export class Session {
   private perkDelay = 0;
   private lastClack = 0;
   private lastDroneSound = 0;
+  private lastHaulSound = 0;
   /** A running average of sales: the yardstick for how big a cash number is drawn. */
   private usualSale = 0;
   /** How busy the mine is, 0..1: the music's layers come in with it. */
@@ -879,6 +883,7 @@ export class Session {
     this.swapQueue = null;
     this.treeQueue = null;
     this.floorQueue = null;
+    this.droneJobQueue = null;
     if (this.perkDelay > 0 && --this.perkDelay === 0) this.ui.openPerks();
     if (this.creditsDelay > 0 && --this.creditsDelay === 0) {
       this.credits = 0;
@@ -923,6 +928,7 @@ export class Session {
       swapContract: this.swapQueue,
       treeNode: this.treeQueue,
       floor: this.floorQueue,
+      droneJob: this.droneJobQueue,
       ...(this.bench ? this.bench.input() : {}),
     });
     this.react();
@@ -1257,10 +1263,31 @@ export class Session {
           break;
         case 'droneHit':
           if (this.inView(e.y)) {
-            fx.droneHit(e.x, e.y, e.mat);
+            if (e.sapper) fx.sapperHit(e.x, e.y, e.mat);
+            else fx.droneHit(e.x, e.y, e.mat);
+            // (a swarm strikes many times a second: one sound now and then is enough)
             if (this.ticks - this.lastDroneSound > 9) {
               this.lastDroneSound = this.ticks;
-              audio.droneHit();
+              if (e.sapper) audio.sapperHit();
+              else audio.droneHit();
+            }
+          }
+          break;
+        case 'droneBreak':
+          if (this.inView(e.y)) {
+            fx.droneBreak(e.x, e.y);
+            if (this.ticks - this.lastDroneSound > 9) {
+              this.lastDroneSound = this.ticks;
+              audio.ram();
+            }
+          }
+          break;
+        case 'haul':
+          if (this.inView(e.y)) {
+            fx.haul(e.x, e.y, e.count);
+            if (this.ticks - this.lastHaulSound > 12) {
+              this.lastHaulSound = this.ticks;
+              audio.haul();
             }
           }
           break;

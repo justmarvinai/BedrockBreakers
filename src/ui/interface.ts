@@ -25,6 +25,7 @@ import {
 } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
+import { DRONE_ROLES, type DroneRole } from '../game/drones';
 import { FLOORS, FLOOR_IDS, floorDef } from '../game/factory';
 import { COLLECTION_SETS, PIECE_IDS } from '../game/finds';
 import type { Contract, ContractKind } from '../game/contracts';
@@ -113,6 +114,9 @@ const ROW_GAP = 3;
 /** A shine sweeps over a price that can be paid: every SHINE_TICKS, taking SHINE_SWEEP of them. */
 const SHINE_TICKS = 170;
 const SHINE_SWEEP = 22;
+/** The swarm's jobs in the Factory tab: icons the shop already uses for the same ideas. */
+const SWARM_ICONS: Record<DroneRole, string> = { miner: 'drone', sapper: 'collapse', hauler: 'sack', breaker: 'slab' };
+
 /** Ticks a dock tab's page takes to slide into place. */
 const SLIDE_TICKS = 6;
 
@@ -1768,18 +1772,45 @@ export class Interface {
       this.push((c) => c.sprite(icon, bx - 6, ry + 1, afford ? COLORS.white : RAMPS.ui[6], afford ? 1 : 0.7));
     });
 
-    // the drones at work
-    const drones = sim.drones.list;
-    if (drones.length > 0) {
-      const dy = row + FLOOR_IDS.length * (ROW_H + ROW_GAP) + 4;
-      const busy = drones.filter((d) => d.digging).length;
-      const flying = drones.filter((d) => !d.digging && d.target >= 0).length;
-      const state = busy > 0 ? t('factory.drone.digging') : flying > 0 ? t('factory.drone.flying') : t('factory.drone.waiting');
+    // the swarm: every drone has a job; the ones without one mine
+    const drones = sim.drones;
+    if (drones.list.length > 0) this.swarm(x, row + FLOOR_IDS.length * (ROW_H + ROW_GAP) + 4, w);
+  }
+
+  /** The swarm's jobs: how many drones do each, and a - and + to move one between mining and a job. */
+  private swarm(x: number, top: number, w: number): void {
+    const s = this.session;
+    const drones = s.sim.drones;
+    const left = x + 10;
+    const right = x + w - 10;
+    const total = drones.list.length;
+    this.push((c) => {
+      c.text(t('swarm.title'), left, top, { font: 'bold', color: COLORS.gold });
+      c.text(t(total === 1 ? 'swarm.one' : 'swarm.count', total), right, top, { align: 'right', color: COLORS.dim });
+      c.rect(left, top + 10, w - 20, 1, RAMPS.ui[5]);
+    });
+    DRONE_ROLES.forEach((role, i) => {
+      const ry = top + 14 + i * 15;
+      if (ry + 14 > s.layout.dock.h - 4) return;
+      const n = drones.count(role);
+      const icon = SWARM_ICONS[role];
+      const hot = this.input.over(x + 6, ry, w - 12, 14);
+      if (hot) this.tip = t(`swarm.job.${role}.tip` as StringId);
       this.push((c) => {
-        c.text(t('factory.drones'), left, dy, { font: 'bold', color: COLORS.gold });
-        c.text(`${drones.length} x ${state}`, right, dy, { align: 'right', color: COLORS.dim });
+        if (hot) c.rect(x + 8, ry, w - 16, 14, COLORS.white, 0.04);
+        c.sprite(`icon_${icon}`, left - 2, ry - 1, n > 0 ? COLORS.white : RAMPS.ui[6], n > 0 ? 1 : 0.7);
+        c.text(t(`swarm.job.${role}` as StringId), left + 17, ry + 3, { color: n > 0 ? COLORS.cream : COLORS.faint });
       });
-    }
+      if (role === 'miner') {
+        this.push((c) => c.text(String(n), right, ry + 3, { align: 'right', color: COLORS.cream }));
+        return;
+      }
+      const job = role;
+      const bx = right - 44;
+      if (this.button(`drone:${job}:less`, bx, ry, 13, 13, '-', drones.jobs[job] > 0 ? 'normal' : 'off', t('swarm.less'))) s.droneJobQueue = { job, delta: -1 };
+      this.push((c) => c.text(String(n), bx + 22, ry + 3, { align: 'center', color: n > 0 ? COLORS.gold : COLORS.dim }));
+      if (this.button(`drone:${job}:more`, right - 13, ry, 13, 13, '+', drones.miners > 0 ? 'normal' : 'off', t('swarm.more'))) s.droneJobQueue = { job, delta: 1 };
+    });
   }
 
   /** The machines and helpers: what each is doing right now. */

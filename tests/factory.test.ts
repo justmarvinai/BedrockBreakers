@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { FACTORY_X, FLOOR_H, FLOOR_W, TICK_HZ } from '../src/config';
-import { FACTORY_MAX_LEVEL, HOPPER_SECONDS, SMELT_UNITS_PER_INGOT } from '../src/game/balance';
+import { DRONE_MAX, FACTORY_MAX_LEVEL, HOPPER_SECONDS, SMELT_UNITS_PER_INGOT } from '../src/game/balance';
+import { Drones, type DroneJob } from '../src/game/drones';
 import { Factory, dronesAt, droneShare, smeltRate } from '../src/game/factory';
 import { parseSave, restore, serialize } from '../src/game/save';
 import { Ore } from '../src/game/ores';
 import { Sim, type SimEvent, type SimInput } from '../src/game/sim';
 import { Tile } from '../src/game/tiles';
 import { World } from '../src/game/world';
+import { slabTopRow } from '../src/game/worldgen';
 
 const idle: SimInput = { pointer: null, pressed: false, down: false, buy: [] };
 
@@ -75,10 +77,110 @@ describe('the factory', () => {
     expect(smeltRate(5)).toBeCloseTo(2, 6);
   });
 
-  it('adds a drone every five levels of the Drone Bay, five at most', () => {
-    expect([0, 1, 5, 6, 11, 21, 25].map(dronesAt)).toEqual([0, 1, 1, 2, 3, 5, 5]);
+  it('adds a drone every two levels of the Drone Bay, a swarm of thirteen at most', () => {
+    expect([0, 1, 2, 3, 5, 11, 24, 25].map(dronesAt)).toEqual([0, 1, 1, 2, 3, 6, 12, 13]);
+    expect(dronesAt(FACTORY_MAX_LEVEL)).toBe(DRONE_MAX);
     expect(droneShare(0)).toBe(0);
     expect(droneShare(2)).toBeGreaterThan(droneShare(1));
+  });
+});
+
+describe('the swarm', () => {
+  it('hands drones out to jobs and back; the rest mine, and jobs never outnumber the drones', () => {
+    const d = new Drones();
+    d.setCount(5);
+    expect(d.miners).toBe(5);
+    expect(d.assign('sapper', 1)).toBe(true);
+    expect(d.assign('sapper', 1)).toBe(true);
+    expect(d.assign('hauler', 1)).toBe(true);
+    expect(d.count('miner')).toBe(2);
+    expect(d.list.map((x) => x.role)).toEqual(['sapper', 'sapper', 'hauler', 'miner', 'miner']);
+    expect(d.assign('breaker', 1)).toBe(true);
+    expect(d.assign('breaker', 1)).toBe(true);
+    expect(d.assign('breaker', 1)).toBe(false);
+    expect(d.assign('hauler', -1)).toBe(true);
+    expect(d.assign('hauler', -1)).toBe(false);
+    expect(d.miners).toBe(1);
+    // a smaller swarm gives up the last jobs first
+    d.setCount(2);
+    expect(d.jobs).toEqual({ sapper: 2, hauler: 0, breaker: 0 });
+    d.setCount(6);
+    expect(d.miners).toBe(4);
+    // (Breakers give way first, then Haulers, then Sappers)
+    d.setJobs({ hauler: 9, breaker: 1 });
+    expect(d.jobs).toEqual({ sapper: 0, hauler: 6, breaker: 0 });
+    expect(d.miners).toBe(0);
+  });
+
+  /** A run with a Drone Bay of `drones`, a pick that makes their blows count, and the swarm's first `job` on a job. */
+  function swarm(world: World, drones: number, job?: DroneJob): Sim {
+    const sim = new Sim(1, world);
+    sim.levels.pickPower = 15;
+    sim.factory.levels.droneBay = 1 + (drones - 1) * 2;
+    sim.recompute();
+    if (job) run(sim, 1, { ...idle, droneJob: { job, delta: 1 } });
+    return sim;
+  }
+
+  it('a Sapper strikes the keystone that holds the most rock, and the rock comes down', () => {
+    const w = mine(40);
+    // the rock left of the shaft stands on one tile of row 21
+    for (let c = 0; c <= 10; c++) if (c !== 5) w.damage(c, 21, Infinity);
+    w.changes.length = 0;
+    const sim = swarm(w, 1, 'sapper');
+    expect(sim.drones.list[0].role).toBe('sapper');
+    expect(sim.sapperTarget()).toBe(21 * 24 + 5);
+    const events = run(sim, 30 * TICK_HZ);
+    const hits = events.filter((e) => e.type === 'droneHit');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]).toMatchObject({ sapper: true, x: 5 * 16 + 8, y: 21 * 16 + 8 });
+    expect(events.some((e) => e.type === 'cavein' && e.tiles >= 100)).toBe(true);
+  });
+
+  it('a Hauler sends loose gems to the cage; with none left it digs', () => {
+    const sim = swarm(mine(40), 1, 'hauler');
+    // a pocket left of the shaft, far from the cage and its magnet, with gems in it
+    for (let c = 1; c <= 5; c++) for (const r of [18, 19, 20]) sim.world.damage(c, r, Infinity);
+    for (let k = 0; k < 6; k++) sim.gems.spawn(2 * 16 + k * 8, 19 * 16, 0, 0, Ore.Coal, 1, 0);
+    const events = run(sim, 20 * TICK_HZ);
+    const hauls = events.filter((e) => e.type === 'haul');
+    expect(hauls.length).toBeGreaterThan(0);
+    expect(hauls.reduce((n, e) => n + (e.type === 'haul' ? e.count : 0), 0)).toBeGreaterThanOrEqual(6);
+    expect(sim.strayGem(0, 0)).toBeNull();
+    // nothing left to haul: it strikes rock
+    expect(run(sim, 10 * TICK_HZ).some((e) => e.type === 'droneHit')).toBe(true);
+  });
+
+  it('a Breaker strikes the slab the dig has reached, and before that it digs; the drones light the Mirror Plate', () => {
+    const sim = new Sim(4);
+    const w = sim.world;
+    sim.levels.pickPower = 15;
+    sim.factory.levels.droneBay = 1;
+    sim.recompute();
+    run(sim, 1, { ...idle, droneJob: { job: 'breaker', delta: 1 } });
+    expect(sim.breakerTargets()).toEqual([]);
+    // the shaft comes down to the Hardpan
+    const top = slabTopRow(0);
+    for (let r = 0; r < top; r++) for (const c of [11, 12]) if (w.isSolid(c, r)) w.damage(c, r, Infinity);
+    const cells = sim.breakerTargets();
+    expect(cells.length).toBeGreaterThan(0);
+    for (const i of cells) expect(Math.floor(i / w.cols)).toBe(top);
+    const pool = sim.slabs.hp[0];
+    const events = run(sim, 40 * TICK_HZ);
+    expect(events.some((e) => e.type === 'droneBreak' && e.slab)).toBe(true);
+    expect(sim.slabs.hp[0]).toBeLessThan(pool);
+    const d = sim.drones.list[0];
+    expect(sim.litAt(d.x, d.y + 8)).toBe(true);
+  });
+
+  it('keeps the jobs in the save', () => {
+    const sim = swarm(mine(40), 5);
+    run(sim, 1, { ...idle, droneJob: { job: 'hauler', delta: 1 } });
+    run(sim, 1, { ...idle, droneJob: { job: 'breaker', delta: 1 } });
+    run(sim, 1, { ...idle, droneJob: { job: 'breaker', delta: 1 } });
+    const back = restore(parseSave(JSON.stringify(serialize(sim, undefined, 0)))!)!;
+    expect(back.drones.jobs).toEqual({ sapper: 0, hauler: 1, breaker: 2 });
+    expect(back.drones.miners).toBe(2);
   });
 });
 

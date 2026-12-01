@@ -7,6 +7,7 @@ import { oreDef } from './ores';
 import { achievementDef } from './achievements';
 import { BUFFS, CONTRACT_KINDS, type Contract } from './contracts';
 import { FACTORY_MAX_LEVEL, SMELT_UNITS_PER_INGOT } from './balance';
+import { isDroneJob, type DroneJob } from './drones';
 import { isFloorId } from './factory';
 import type { RarityId } from './finds';
 import { isPerkId, type PerkCard, type PerkId } from './perks';
@@ -142,13 +143,14 @@ export interface SaveData {
   settings?: SavedSettings;
 }
 
-/** The factory: floor levels (id, level), ingots in store and made this run, the Smelter's hopper and melt. */
+/** The factory: floor levels (id, level), ingots in store and made this run, the Smelter's hopper and melt, the drones' jobs (update 1). */
 export interface SavedFactory {
   levels: [string, number][];
   ingots: number;
   made: number;
   hopper: number;
   melt: number;
+  jobs?: Partial<Record<DroneJob, number>>;
 }
 
 export interface SavedLegacy {
@@ -274,6 +276,7 @@ function saveFactory(sim: Sim): SavedFactory {
     // the cage's ore counts as sold: into the hopper, as far as it holds
     hopper: f.built('smelter') ? Math.min(f.hopperSize, f.hopper + sim.cargoUnits) : 0,
     melt: f.melt,
+    jobs: { ...sim.drones.jobs },
   };
 }
 
@@ -292,7 +295,16 @@ function parseFactory(x: unknown): SavedFactory | undefined {
     made: Math.floor(count(d.made)),
     hopper: count(d.hopper),
     melt: count(d.melt),
+    jobs: parseJobs(d.jobs),
   };
+}
+
+/** The drones' jobs from a save: known jobs, whole counts (the swarm trims them to its size). */
+function parseJobs(x: unknown): Partial<Record<DroneJob, number>> {
+  const out: Partial<Record<DroneJob, number>> = {};
+  if (typeof x !== 'object' || x === null) return out;
+  for (const [k, v] of Object.entries(x)) if (isDroneJob(k) && isNumber(v) && v > 0) out[k] = Math.min(64, Math.floor(v));
+  return out;
 }
 
 function saveLegacy(lg: Legacy): SavedLegacy {
@@ -559,6 +571,7 @@ function build(data: SaveData): Sim | null {
     f.melt = Math.min(SMELT_UNITS_PER_INGOT, data.factory.melt);
   }
   sim.recompute();
+  if (data.factory?.jobs) sim.drones.setJobs(data.factory.jobs);
   sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
   sim.explosives.freeThrow = data.freeThrow;
   sim.lift.park(world);

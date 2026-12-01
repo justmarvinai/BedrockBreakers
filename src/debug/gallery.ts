@@ -549,10 +549,15 @@ export function mountGallery(root: HTMLElement): void {
   root.append(works);
   const parts = el('div', 'row');
   for (let f = 0; f < FIRE_FRAMES; f++) parts.append(view(sub(atlas, `smelter_fire_${f}`), 'color', 5, `fire ${f}`, true));
-  for (const name of ['hopper_ore', 'forge_ram', 'arm_0', 'arm_1', 'part_0', 'part_1', 'press_head', 'gauge_glow', 'beacon', 'ingot', 'drone_0', 'drone_1']) {
+  for (const name of ['hopper_ore', 'forge_ram', 'arm_0', 'arm_1', 'part_0', 'part_1', 'press_head', 'gauge_glow', 'beacon', 'ingot']) {
     parts.append(view(sub(atlas, name), 'color', 5, name, true));
   }
-  parts.append(view(sub(atlas, 'drone_0'), 'lit', 5, 'drone, lit', true));
+  // the swarm: one look per job, and the rotor's two frames
+  for (const job of ['miner', 'sapper', 'hauler', 'breaker']) {
+    parts.append(view(sub(atlas, `drone_${job}_0`), 'color', 5, job, true));
+    parts.append(view(sub(atlas, `drone_${job}_0`), 'lit', 5, `${job}, lit`, true));
+  }
+  parts.append(view(sub(atlas, 'drone_miner_1'), 'color', 5, 'rotor 2', true));
   root.append(parts);
 
   // cave-in pieces: wall covers, stand-in blocks, speed streaks, markers
