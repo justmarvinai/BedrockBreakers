@@ -19,9 +19,10 @@ export type ActionId =
   | 'pageUp'
   | 'pageDown'
   | 'home'
-  | 'mute';
+  | 'mute'
+  | 'dock';
 
-export const ACTIONS: readonly ActionId[] = ['dynamite', 'overdrive', 'flare', 'pillar', 'hammer', 'stress', 'lookUp', 'lookDown', 'pageUp', 'pageDown', 'home', 'mute'];
+export const ACTIONS: readonly ActionId[] = ['dynamite', 'overdrive', 'flare', 'pillar', 'hammer', 'stress', 'lookUp', 'lookDown', 'pageUp', 'pageDown', 'home', 'mute', 'dock'];
 
 /** Key codes (`KeyboardEvent.code`) for each action. */
 export type Bindings = Record<ActionId, string[]>;
@@ -39,6 +40,7 @@ export const DEFAULT_KEYS: Readonly<Bindings> = {
   pageDown: ['PageDown'],
   home: ['Home'],
   mute: ['KeyM'],
+  dock: ['Tab'],
 };
 
 /** Keys that are the game's own and cannot be bound: Escape (back, pause) and the developer keys. */
@@ -66,6 +68,8 @@ export interface Settings {
   pauseInMenus: boolean;
   /** The guided start's prompts. */
   prompts: boolean;
+  /** The dock (the panel on the right) is slid away: the mine fills the screen. */
+  dockHidden: boolean;
   keys: Bindings;
   /** First-time tips already shown (ids). They are the player's, not a run's. */
   tips: string[];
@@ -88,6 +92,7 @@ export function defaultSettings(): Settings {
     notation: 'letters',
     pauseInMenus: true,
     prompts: true,
+    dockHidden: false,
     keys: copyKeys(DEFAULT_KEYS),
     tips: [],
   };
@@ -125,6 +130,7 @@ export function parseSettings(raw: unknown): Settings {
   if (NOTATIONS.includes(d.notation as Notation)) s.notation = d.notation as Notation;
   s.pauseInMenus = flag(d.pauseInMenus, s.pauseInMenus);
   s.prompts = flag(d.prompts, s.prompts);
+  s.dockHidden = flag(d.dockHidden, s.dockHidden);
   if (typeof d.keys === 'object' && d.keys !== null) {
     for (const a of ACTIONS) {
       const list = (d.keys as Record<string, unknown>)[a];

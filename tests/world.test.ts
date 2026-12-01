@@ -53,6 +53,27 @@ describe('layout', () => {
     expect(computeLayout(2000, 360).dock.w).toBe(DOCK_MAX_W);
   });
 
+  it('slides the dock away: the play area takes its place and the shaft stays in its middle', () => {
+    for (const w of [640, 860, 1280]) {
+      const shown = computeLayout(w, 360);
+      const half = computeLayout(w, 360, shown.dock.w / 2);
+      const gone = computeLayout(w, 360, shown.dock.w);
+      expect(shown.hidden).toBe(0);
+      expect(gone.hidden).toBe(shown.dock.w);
+      // the dock keeps its width and moves off the right edge
+      expect(half.dock.w).toBe(shown.dock.w);
+      expect(gone.dock.x).toBe(w);
+      expect(gone.play.w).toBe(w - RAIL_W);
+      const left = gone.shaftX - gone.play.x;
+      const right = gone.play.x + gone.play.w - (gone.shaftX + SHAFT_W);
+      expect(Math.abs(left - right), `w=${w}`).toBeLessThanOrEqual(1);
+      expect(half.shaftX).toBeGreaterThanOrEqual(shown.shaftX);
+      expect(half.shaftX).toBeLessThanOrEqual(gone.shaftX);
+      // more than the whole dock is still the whole dock
+      expect(computeLayout(w, 360, 99999).dock.x).toBe(w);
+    }
+  });
+
   it('always shows the whole shaft', () => {
     for (const w of [600, 640, 683, 853, 860, 960, 1280]) {
       const l = computeLayout(w, 360);

@@ -524,6 +524,59 @@ export class Interface {
     return UPGRADES.some((u) => offered(u) && this.isNew(u.id));
   }
 
+  /** Something in the dock wants a look (a new line, a tab with news, a floor to build, a tree node to take). */
+  private dockNews(): boolean {
+    const sim = this.session.sim;
+    const lg = sim.legacy;
+    return (
+      this.anyNew() ||
+      this.workshopNew ||
+      this.factoryNew ||
+      this.museumNew ||
+      this.tectonicsNew ||
+      TREE.some((n) => canTake(n.id, lg.tree, lg.shards)) ||
+      FLOOR_IDS.some((id) => sim.factory.canBuy(id, sim.depth, sim.cash))
+    );
+  }
+
+  /**
+   * The drawer handle on the dock's left edge: it slides the dock away and
+   * back (so does Tab). It rides the edge, so with the dock away it waits at
+   * the edge of the screen, with a blinking dot when the dock has news.
+   */
+  private dockHandle(): void {
+    const s = this.session;
+    const { dock } = s.layout;
+    const hw = 11;
+    const hh = 34;
+    const hx = dock.x - hw + 2;
+    const hy = Math.floor(dock.h / 2) - Math.floor(hh / 2);
+    const hidden = s.dockHidden;
+    this.rects.set('dock:handle', { x: hx, y: hy, w: hw, h: hh });
+    const hot = this.input.over(hx, hy, hw, hh);
+    if (hot) {
+      this.blocksPointer = true;
+      this.tip = t(hidden ? 'dock.show' : 'dock.hide', s.keyName('dock'));
+      if (this.input.pressed) s.toggleDock();
+    }
+    const news = hidden && this.dockNews();
+    const blink = (s.ticks >> 4) % 2 === 0;
+    this.push((c) => {
+      // (it reaches under the dock's border, so it reads as part of the panel)
+      c.nine(hot ? 'ui_tab_on' : 'ui_tab', hx, hy, hw + 4, hh, 4);
+      const color = hot ? COLORS.gold : COLORS.cream;
+      const cx = hx + 3;
+      const cy = hy + Math.floor(hh / 2);
+      // a chevron: out of the way (it points right) or back in (left)
+      for (let k = 0; k < 4; k++) {
+        const dx = hidden ? 3 - k : k;
+        c.rect(cx + dx, cy - 4 + k, 2, 1, color);
+        c.rect(cx + dx, cy + 3 - k, 2, 1, color);
+      }
+      if (news) c.rect(hx + 3, hy + 4, 4, 4, blink ? COLORS.gold : COLORS.amber);
+    });
+  }
+
   // ------------------------------------------------------------ build
 
   build(session: Session): void {
@@ -581,7 +634,9 @@ export class Interface {
     this.input = full ? MUTED : live;
     this.trophyToast();
     this.onTop = false;
-    this.dock();
+    // the dock is built only while some of it is on screen; its handle always is
+    if (!session.dockGone) this.dock();
+    this.dockHandle();
     this.input = session.input;
     if (!this.input.down && !this.input.released) this.pressedId = '';
   }

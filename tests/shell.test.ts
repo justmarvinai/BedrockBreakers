@@ -89,6 +89,16 @@ describe('settings', () => {
     expect(parseSettings({ keys: { home: ['Escape', 'F3', 'KeyH'] } }).keys.home).toEqual(['KeyH']);
   });
 
+  it('remember a hidden dock, and Tab slides it', () => {
+    expect(defaultSettings().dockHidden).toBe(false);
+    expect(parseSettings({ dockHidden: true }).dockHidden).toBe(true);
+    expect(parseSettings({ dockHidden: 'yes' }).dockHidden).toBe(false);
+    expect(ACTIONS).toContain('dock');
+    expect(DEFAULT_KEYS.dock).toEqual(['Tab']);
+    // settings stored before the dock could hide get the key too
+    expect(parseSettings({ keys: { dynamite: ['KeyQ'] } }).keys.dock).toEqual(['Tab']);
+  });
+
   it('are kept apart from the slots, taken over once from an old save', () => {
     const store = new MemoryStore();
     const old = { quality: 'low', banded: true, softGlow: false, scale: 3, shake: 1, muted: true, effects: 0.5, music: 0.25, ambience: 1 };

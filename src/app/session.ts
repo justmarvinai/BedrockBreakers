@@ -88,7 +88,7 @@ import {
   upgradeName,
 } from '../ui/strings';
 import { Tutorial } from '../ui/tutorial';
-import { computeLayout, inside, type Layout } from '../ui/layout';
+import { computeLayout, dockWidth, inside, type Layout } from '../ui/layout';
 import { Assets } from '../view/assets';
 import { Backdrop } from '../view/backdrop';
 import { FactoryView } from '../view/factory';
@@ -181,6 +181,8 @@ export class Session {
   /** How far the shaft is moved right of its place between the panels (under the title, to the middle). */
   private titleX = 0;
   private wideColumns = false;
+  /** How many pixels of the dock are slid off the right edge (it slides away while `settings.dockHidden`). */
+  private dockSlide = 0;
   /** Set by boot; lets effects freeze the simulation for a moment. */
   loop: LoopHandle | null = null;
   /** Where the game is saved. Null: this run is not saved (seeded runs, the effects lab). */
@@ -366,6 +368,8 @@ export class Session {
       this.setNotation(s.notation);
       this.settings.pauseInMenus = s.pauseInMenus;
       this.settings.prompts = s.prompts;
+      this.settings.dockHidden = s.dockHidden;
+      this.slideDock(true);
       this.settings.keys = copyKeys(s.keys);
       this.settings.tips = [...s.tips];
     } finally {
@@ -554,7 +558,9 @@ export class Session {
 
   resize(): void {
     const d = this.display;
-    this.layout = computeLayout(d.w, d.h);
+    // a hidden dock stays hidden at any size (its width depends on the window's)
+    if (this.settings.dockHidden) this.dockSlide = dockWidth(d.w);
+    this.layout = computeLayout(d.w, d.h, this.dockSlide);
     this.frame.resize(d.w, d.h, d.scale, d.deviceW, d.deviceH);
     this.syncColumns();
     this.camera.snap(d.h);
@@ -562,19 +568,65 @@ export class Session {
 
   /**
    * Only the ground that can be seen between the rail and the dock is baked.
-   * Under the title (and while the shaft slides back) the whole width shows,
-   * the shaft in the middle: the ground beside it too.
+   * Under the title, with the dock slid away and while either slides, more
+   * of the width shows: the ground beside the shaft too. One range covers
+   * every place the shaft can stand (between the panels, in the middle of
+   * the play area, in the middle of the screen), so sliding re-bakes once.
    */
   private syncColumns(): void {
     if (this.wideColumns) {
-      const side = Math.ceil((this.display.w - SHAFT_W) / 2 / TILE) + 1;
-      this.terrain.setColumns(-side, this.world.cols - 1 + side);
+      const d = this.display;
+      const places = [computeLayout(d.w, d.h).shaftX, computeLayout(d.w, d.h, d.w).shaftX, Math.floor((d.w - SHAFT_W) / 2)];
+      const lo = Math.min(...places);
+      const hi = Math.max(...places);
+      this.terrain.setColumns(Math.floor(-hi / TILE) - 1, Math.floor((d.w - lo) / TILE) + 1);
       return;
     }
     const { play, shaftX } = this.layout;
     const c0 = Math.floor((play.x - shaftX) / TILE) - 2;
     const c1 = Math.floor((play.x + play.w - shaftX) / TILE) + 2;
     this.terrain.setColumns(c0, c1);
+  }
+
+  /** Is the dock slid away (the mine fills the screen)? */
+  get dockHidden(): boolean {
+    return this.settings.dockHidden;
+  }
+
+  /** Is the dock off the screen right now (hidden and done sliding)? */
+  get dockGone(): boolean {
+    return this.layout.hidden >= this.layout.dock.w;
+  }
+
+  /** Slides the dock away or brings it back (Tab, or the handle on its edge). The choice is the player's: it is kept. */
+  toggleDock(): void {
+    this.settings.dockHidden = !this.settings.dockHidden;
+    this.storeSettings();
+    this.audio.click();
+    this.tipSeen('dock');
+  }
+
+  /**
+   * Moves the dock toward where the setting wants it, easing out, in whole
+   * pixels; the play area grows into its place and the shaft stays in the
+   * middle of the play area.
+   */
+  private slideDock(instant: boolean): void {
+    const d = this.display;
+    const want = this.settings.dockHidden ? dockWidth(d.w) : 0;
+    const gap = want - this.dockSlide;
+    if (gap === 0 && this.layout.hidden === want) return;
+    this.dockSlide = instant || Math.abs(gap) <= 1 ? want : this.dockSlide + (Math.round(gap * 0.3) || Math.sign(gap));
+    this.layout = computeLayout(d.w, d.h, this.dockSlide);
+    this.syncWide();
+  }
+
+  /** The whole width is baked while the title is up, while the dock is away, and while either slides. */
+  private syncWide(): void {
+    const wide = this.menus.hidesInterface || this.titleX !== 0 || this.dockSlide > 0;
+    if (wide === this.wideColumns) return;
+    this.wideColumns = wide;
+    this.syncColumns();
   }
 
   /** Depth of the dig front in meters. */
@@ -733,11 +785,7 @@ export class Session {
     const d = want - this.titleX;
     this.titleX = instant || Math.abs(d) <= 1 ? want : this.titleX + (Math.round(d * 0.2) || Math.sign(d));
     // the whole width is baked from the moment the title opens until the shaft is back between the panels
-    const wide = title || this.titleX !== 0;
-    if (wide !== this.wideColumns) {
-      this.wideColumns = wide;
-      this.syncColumns();
-    }
+    this.syncWide();
   }
 
   /** Rolls the credits (from the title; after the Heart they come by themselves). */
@@ -816,6 +864,7 @@ export class Session {
     const input = this.input;
     if (input.gesture) this.audio.unlock();
     this.slideTitle(false);
+    this.slideDock(false);
 
     if (!this.menus.listening) this.keys();
     // Escape: back in a menu, or the pause menu, unless something else takes it (aiming, a panel)
@@ -1003,6 +1052,8 @@ export class Session {
   private keys(): void {
     const input = this.input;
     if (this.pressedKey('mute')) this.setMuted(!this.settings.muted);
+    // (under a menu the dock is not on screen to slide)
+    if (this.pressedKey('dock') && !this.menus.isOpen) this.toggleDock();
     if (input.keyPressed('F3')) this.showOverlay = !this.showOverlay;
     if (input.keyPressed('F4')) this.frame.debugView = (this.frame.debugView + 1) % Frame.DEBUG_VIEWS.length;
     if (!this.debug) return;
@@ -2377,7 +2428,8 @@ export class Session {
   /** The guided start points at an interface control (a tab, a price): an arrow beside it, nudging toward it. */
   private drawControlPointer(): void {
     const id = this.tutorial.control;
-    const r = id ? this.ui.rects.get(id) : undefined;
+    // with the dock slid away, the way to a control in it is the handle that brings it back
+    const r = id ? (this.ui.rects.get(id) ?? (this.settings.dockHidden ? this.ui.rects.get('dock:handle') : undefined)) : undefined;
     if (!r) return;
     const bob = Math.round(Math.sin(this.seconds * 6) * 2);
     this.canvas.sprite('point_right', r.x - 14 + bob, r.y + Math.floor(r.h / 2) - 5);

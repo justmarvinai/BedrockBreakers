@@ -67,6 +67,8 @@ export class Input {
       { passive: false },
     );
     window.addEventListener('keydown', (e) => {
+      // Tab is a game key (the dock): it must not walk the browser's focus away from the game
+      if (e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
       this.gesture = true;
       this.keys.add(e.code);

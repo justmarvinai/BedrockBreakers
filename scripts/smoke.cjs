@@ -602,6 +602,21 @@ async function main() {
     assert.ok((await page.evaluate(() => window.__bb.game.sim.sinceSwing)) > 0.15, 'clicks on the interface do not reach the ground');
     assert.equal(await menu(), null, 'and open nothing');
 
+    // ---- the dock slides away with Tab (the mine fills the screen) and comes back with its handle
+    step = 'dock';
+    const shaftBefore = await page.evaluate(() => window.__bb.game.layout.shaftX);
+    await key('Tab');
+    await page.waitForFunction(() => window.__bb.game.layout.hidden >= window.__bb.game.layout.dock.w, null, { timeout: 5000 });
+    s = await page.evaluate(() => ({ tabs: window.__bb.game.ui.rects.has('tab:shop'), hidden: window.__bb.game.settings.dockHidden, shaftX: window.__bb.game.layout.shaftX, play: window.__bb.game.layout.play.w }));
+    assert.equal(s.tabs, false, 'with the dock away its controls are gone');
+    assert.equal(s.hidden, true, 'and the choice is kept in the settings');
+    assert.ok(s.shaftX > shaftBefore, 'the shaft moves to the middle of the wider play area');
+    assert.equal((await state()).glError, '', 'the wide view renders without WebGL errors');
+    await press('dock:handle');
+    await page.waitForFunction(() => window.__bb.game.layout.hidden === 0, null, { timeout: 5000 });
+    assert.ok(await has('tab:shop'), 'the handle brings the dock back');
+    assert.equal(await page.evaluate(() => window.__bb.game.settings.dockHidden), false);
+
     // ---- any window size: whole-number scale, canvas fills the window
     step = 'resize';
     for (const [w, h, vw, vh, scale] of [
