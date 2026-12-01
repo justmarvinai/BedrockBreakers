@@ -5,9 +5,11 @@ import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS } from '../src/game/achievements';
 import {
   BUFF_MULT,
   CONTRACTS_FROM_M,
+  CONTRACT_INCOME_SECONDS,
   CONTRACT_REFILL_SECONDS,
   CONTRACT_SWAP_SECONDS,
   GOLDEN_TILES,
+  LEVEL_MIN_SECONDS,
   PERK_POINTS,
   PERK_STEP,
   REGALIA_ORE,
@@ -77,7 +79,7 @@ describe('levels and perks', () => {
     sim.cheatPower = 1e9;
     const need = xpToNext(0);
     const events: SimEvent[] = [];
-    for (let k = 0; k < 60 && sim.perks.level === 0; k++) {
+    for (let k = 0; k < Math.ceil(need / tileDef(Tile.Rock).hp) + 20 && sim.perks.level === 0; k++) {
       sim.world.setTile(14, 12, Tile.Rock);
       events.push(...click(sim, 14, 12));
     }
@@ -99,7 +101,13 @@ describe('levels and perks', () => {
   it('a perk taken again adds its points; the curve of levels grows', () => {
     const perks = new Perks();
     const rng = mulberry32(5);
-    expect(perks.addXp(xpToNext(0) + xpToNext(1) + 1, rng, () => true)).toBe(2);
+    perks.addXp(xpToNext(0) + xpToNext(1) + 1);
+    // one level at a time: the second waits until LEVEL_MIN_SECONDS have passed
+    expect(perks.levelUp(0, rng, () => true)).toBe(true);
+    expect(perks.levelUp(60, rng, () => true)).toBe(false);
+    expect(perks.levelUp(LEVEL_MIN_SECONDS * TICK_HZ, rng, () => true)).toBe(true);
+    expect(perks.levelUp(LEVEL_MIN_SECONDS * TICK_HZ * 2, rng, () => true)).toBe(false);
+    expect(perks.level).toBe(2);
     expect(perks.offers).toHaveLength(2);
     perks.offers[0][0] = { id: 'heavyHands', rarity: 0 };
     perks.offers[1][2] = { id: 'heavyHands', rarity: 3 };
@@ -130,10 +138,24 @@ describe('levels and perks', () => {
     fin.perks.points.set('finisher', 5);
     fin.world.setTile(14, 12, Tile.Rock);
     const max = fin.world.maxHpAt(14, 12);
-    fin.world.damage(14, 12, max * 0.7);
+    // five points: 5 % + 5 x FINISHER step of its HP (20 %); this one has 15 % left
+    fin.world.damage(14, 12, max * 0.85);
     fin.cheatPower = 1e-6;
     const broke = ofType(click(fin, 14, 12), 'break');
     expect(broke.length).toBe(1);
+
+    // ... with what the tile had left, not more: the Iron Pick carries a share of the blow on into
+    // the tile behind, and a slab there must not take an endless blow (it used to break at once)
+    const iron = shaftTo(95);
+    iron.perks.points.set('finisher', 5);
+    iron.blueprints.add('ironPick');
+    iron.recompute();
+    iron.world.setTile(11, 96, Tile.Rock);
+    iron.world.damage(11, 96, iron.world.maxHpAt(11, 96) * 0.8);
+    iron.cheatPower = 1e-6;
+    const pool = iron.slabs.hp[0];
+    expect(ofType(click(iron, 11, 96), 'break').length).toBe(1);
+    expect(iron.slabs.hp[0]).toBeGreaterThan(pool * 0.99);
 
     // Windfall pays more for depth flags; Scrap Dealer pays for rubble
     const wind = new Sim(2);
@@ -223,7 +245,7 @@ describe('contracts', () => {
     biome,
     slabTop: 97,
     ores: (b) => oresOfBiome(b) as readonly [number, number],
-    tileWorth: () => 3,
+    reward: () => 30,
     rewardMult: 1,
     random: mulberry32(9),
   });
@@ -296,6 +318,28 @@ describe('contracts', () => {
     }
     // too close to the slab: no depth goal at all
     for (let k = 0; k < 40; k++) expect(c.make(host(92)).kind).not.toBe('depth');
+  });
+
+  it("pay a share of recent income, at least a few tiles' worth; their own pay is not income", () => {
+    const sim = shaftTo(CONTRACTS_FROM_M);
+    const board = (sim as unknown as { contractHost(): ContractHost }).contractHost();
+    const floor = board.reward();
+    expect(floor).toBeGreaterThan(0);
+    sim.incomeRate = 1000;
+    expect(board.reward()).toBeCloseTo(Math.max(floor, CONTRACT_INCOME_SECONDS * 1000));
+    run(sim, 2);
+    const c = sim.contracts.slots.find((x) => x !== null)!;
+    c.kind = 'depth';
+    c.target = sim.depth;
+    c.progress = 0;
+    const before = sim.earned;
+    const rate = sim.incomeRate;
+    run(sim, 1);
+    expect(sim.earned - before).toBeCloseTo(c.cash);
+    expect(sim.incomeRate).toBeLessThan(rate);
+    // an empty slot waits before it gets a new contract
+    const empty = sim.contracts.slots.indexOf(null);
+    expect(sim.contracts.wait[empty]).toBeGreaterThan(60 * TICK_HZ);
   });
 });
 

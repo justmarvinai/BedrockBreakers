@@ -213,11 +213,23 @@ export const AUTO_BUY_SECONDS = 0.5;
  * Level n -> n + 1 needs XP_BASE x XP_GROWTH^n. A broken slab gives
  * SLAB_XP_TILES rock tiles' worth.
  */
-export const XP_BASE = 20;
-export const XP_GROWTH = 1.35;
+export const XP_BASE = 400;
+export const XP_GROWTH = 1.135;
+/**
+ * At most one level-up per this long. XP that comes in a flood (machines
+ * in a new biome, a slab) gives its levels one by one instead of a pile of
+ * perk choices at once.
+ */
+export const LEVEL_MIN_SECONDS = 60;
 export const SLAB_XP_TILES = 120;
 /** Field Notes: XP x(1 + this x level). */
 export const FIELD_NOTES_STEP = 0.1;
+/**
+ * Field Notes and the Contract Board stop at this level: uncapped, a cheap
+ * multiplier is bought up as income soars, and XP or contract pay runs away
+ * (a bot had both at x8 by the Crystal Caves).
+ */
+export const LEDGER_MAX_LEVEL = 20;
 /** Points a perk card adds by its rarity (common, rare, epic, legendary). */
 export const PERK_POINTS: readonly number[] = [1, 2, 3, 5];
 /** Level-ups beyond this many unanswered perk choices give no more choices. */
@@ -227,42 +239,42 @@ export const MAX_PENDING_PERKS = 9;
  * shares unless the name says otherwise.
  */
 export const PERK_STEP: Readonly<Record<string, number>> = {
-  secondWind: 2, // a sure crit every 12 - this x points swings (at least every 3rd)
-  followThrough: 0.2, // chance a pick break gives the swing back
-  deepBite: 0.15, // pick damage on the two rows of the dig front
-  stoneReader: 0.15, // pick damage on damaged tiles
-  ricochet: 0.08, // chance a swing ricochets to another tile for half
-  heavyHands: 0.08, // pick damage
-  buildUp: 0.1, // most extra pick damage after 5 s of holding
-  finisher: 0.05, // a pick hit breaks a tile below 5 % + this of its HP (at most 35 %)
-  twinPicks: 0.1, // chance a swing strikes twice
-  greasedCables: 0.1, // lift speed
-  spareBit: 0.12, // drill damage
-  moleWhistle: 0.1, // mole speed and claws
-  tightSchedule: 0.08, // less Overdrive cooldown (at most 60 %)
-  doubleShift: 0.15, // longer Overdrive
-  shortFuse: 0.1, // faster charges
-  chainReaction: 0.1, // chance a throw keeps its charge (at most 60 %)
-  scrapDealer: 0.04, // cash per rubble tile broken, in tiles' worth
-  nightCrew: 0.15, // drill and moles while the pick has rested 3 s
-  keystoneEye: 1.5, // tiles of keystone sense
-  undercut: 0.3, // falls of one or two rows hit harder
-  avalanche: 0.08, // cave-in bounty per chain link
-  hollowEarth: 0.06, // added shatter chance of falling rock
-  dustDevil: 0.05, // ore a cave-in frees is worth more (and flies to the lift)
-  shatterpoint: 0.3, // pick damage on a keystone
-  deadWeight: 0.1, // impact of falling rock
-  roofFall: 0.5, // bounty of the first big cave-in each minute
-  plateHammer: 0.2, // falling rock on slabs
-  fatVeins: 0.06, // ore value
-  appraiser: 0.05, // sale price
-  geodeSense: 0.15, // chance a find rolls its rarity twice
-  pocketChange: 0.02, // cash per plain tile broken, in tiles' worth
-  curator: 10, // cash per new collection piece, in tiles' worth (duplicates: +50 % a point)
-  luckySeven: 0.02, // Prospector's Luck chance
-  hoarder: 0.12, // a sale, scaled by how full the cage was
-  windfall: 0.4, // depth flags
-  bonanza: 0.025, // chance a sale pays x3 (at most 25 %)
+  secondWind: 1, // a sure crit every 12 - this x points swings (at least every 3rd)
+  followThrough: 0.1, // chance a pick break gives the swing back
+  deepBite: 0.06, // pick damage on the two rows of the dig front
+  stoneReader: 0.06, // pick damage on damaged tiles
+  ricochet: 0.05, // chance a swing ricochets to another tile for half
+  heavyHands: 0.04, // pick damage
+  buildUp: 0.05, // most extra pick damage after 5 s of holding
+  finisher: 0.03, // a pick hit breaks a tile below 5 % + this of its HP (at most 35 %)
+  twinPicks: 0.05, // chance a swing strikes twice
+  greasedCables: 0.06, // lift speed
+  spareBit: 0.06, // drill damage
+  moleWhistle: 0.06, // mole speed and claws
+  tightSchedule: 0.05, // less Overdrive cooldown (at most 60 %)
+  doubleShift: 0.1, // longer Overdrive
+  shortFuse: 0.06, // faster charges
+  chainReaction: 0.06, // chance a throw keeps its charge (at most 60 %)
+  scrapDealer: 0.03, // cash per rubble tile broken, in tiles' worth
+  nightCrew: 0.08, // drill and moles while the pick has rested 3 s
+  keystoneEye: 1, // tiles of keystone sense
+  undercut: 0.15, // falls of one or two rows hit harder
+  avalanche: 0.05, // cave-in bounty per chain link
+  hollowEarth: 0.04, // added shatter chance of falling rock
+  dustDevil: 0.04, // ore a cave-in frees is worth more (and flies to the lift)
+  shatterpoint: 0.2, // pick damage on a keystone
+  deadWeight: 0.05, // impact of falling rock
+  roofFall: 0.3, // bounty of the first big cave-in each minute
+  plateHammer: 0.1, // falling rock on slabs
+  fatVeins: 0.03, // ore value
+  appraiser: 0.03, // sale price
+  geodeSense: 0.1, // chance a find rolls its rarity twice
+  pocketChange: 0.01, // cash per plain tile broken, in tiles' worth
+  curator: 8, // cash per new collection piece, in tiles' worth (duplicates: +50 % a point)
+  luckySeven: 0.01, // Prospector's Luck chance
+  hoarder: 0.06, // a sale, scaled by how full the cage was
+  windfall: 0.25, // depth flags
+  bonanza: 0.015, // chance a sale pays x3 (at most 25 %)
 };
 /** Second Wind: a sure crit every this many swings, less the perk's value, but never more often than every MIN. */
 export const SECOND_WIND_BASE = 12;
@@ -298,16 +310,25 @@ export const HEART_SHARDS = 1.1;
 
 /** Contracts open at this depth (after the tutorial's ground). Three slots, four with the Fourth Contract. */
 export const CONTRACTS_FROM_M = 25;
-/** A new contract fills an empty slot after this long; a slot can be swapped once per this long. */
-export const CONTRACT_REFILL_SECONDS = 8;
+/** A new contract fills an empty slot after this long; one contract can be swapped once per this long. */
+export const CONTRACT_REFILL_SECONDS = 150;
 export const CONTRACT_SWAP_SECONDS = 45;
-/** A contract pays this many tiles' worth of the common ore at the dig front (more for the harder kinds). */
-export const CONTRACT_REWARD_TILES = 50;
+/**
+ * A contract pays this many seconds of the mine's recent income (more for
+ * the harder kinds), never less than CONTRACT_MIN_TILES tiles' worth of the
+ * common ore at the dig front. Measured in income, a reward means the same
+ * at every depth; a fixed number of tiles was worth minutes at first and
+ * nothing later.
+ */
+export const CONTRACT_INCOME_SECONDS = 8;
+export const CONTRACT_MIN_TILES = 10;
+/** Recent income: an average of the cash coming in over about this long (contract payouts left out). */
+export const INCOME_WINDOW_SECONDS = 180;
 /** Contract Board: rewards x(1 + this x level). */
-export const CONTRACT_BOARD_STEP = 0.1;
+export const CONTRACT_BOARD_STEP = 0.05;
 /** Chances a contract pays a Plate Core, or a buff, on top of its cash. */
-export const CONTRACT_CORE_CHANCE = 0.15;
-export const CONTRACT_BUFF_CHANCE = 0.3;
+export const CONTRACT_CORE_CHANCE = 0.05;
+export const CONTRACT_BUFF_CHANCE = 0.15;
 /** A buff lasts this long; it doubles pick damage, ore value, lift speed or Collapse Power. */
 export const BUFF_SECONDS = 60;
 export const BUFF_MULT = 2;

@@ -9,6 +9,9 @@ import {
   CART_SPEED,
   CONTRACTS_FROM_M,
   CONTRACT_BOARD_STEP,
+  CONTRACT_INCOME_SECONDS,
+  CONTRACT_MIN_TILES,
+  INCOME_WINDOW_SECONDS,
   EVENTS_FROM_M,
   FIELD_NOTES_STEP,
   GEM_RAIN_EVERY,
@@ -347,7 +350,7 @@ export type SimEvent =
   | { type: 'abilityReady'; id: AbilityId }
   /** The Rubble Chute pulled a rubble tile apart into the cage. */
   | { type: 'chute'; x: number; y: number }
-  /** XP was gained (x, y: where, for a number), and levels with it. */
+  /** The miner reached a level (a perk offer waits). */
   | { type: 'levelUp'; level: number }
   | { type: 'perk'; id: PerkId; rarity: RarityId; points: number }
   /** A museum piece came out of a cache, a geode, a crystal, a lava pocket or star diamond. */
@@ -364,7 +367,7 @@ export type SimEvent =
   | { type: 'goldenHit'; x: number; y: number; value: number }
   /** The lost cart was hit (a chest), or rolled away. */
   | { type: 'cart'; hit: boolean; x: number; y: number }
-  /** Perks that pay on their own: Scrap Dealer, Pocket Change, a Bonanza sale. */
+  /** Bonanza: a sale paid three times (`amount`: what it paid). */
   | { type: 'bonanza'; amount: number }
   | MoleEvent;
 
@@ -491,6 +494,10 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   /** Lifetime cash earned from sales and rewards. */
   earned = 0;
   levels: Levels = freshLevels();
+  /** Cash per second coming in lately, contract payouts left out (contracts pay in it). Saved. */
+  incomeRate = 0;
+  /** What contracts paid this tick. */
+  private contractCash = 0;
   stats: Stats = freshStats();
   ticks = 0;
   /** Trips the cage has sold (Bonus Trip counts them). */
@@ -818,6 +825,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   /** Advances the game by one tick (1/60 s). */
   step(input: SimInput): void {
     this.events.length = 0;
+    const earnedBefore = this.earned;
+    this.contractCash = 0;
     this.ticks++;
     this.sinceSwing += TICK_DT;
     this.crackBudget = CRACK_BUDGET;
@@ -890,9 +899,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       this.events.push({ type: 'unlock', id: u.id });
     }
     this.stats.ticks++;
+    // a level-up deals a perk offer; one at a time, however much XP came in
+    if (this.perks.levelUp(this.ticks, this.metaRng, (def) => this.perkUsable(def))) this.events.push({ type: 'levelUp', level: this.perks.level });
     this.updateContracts();
     this.updateEvents();
     if (this.ticks % ACHIEVEMENT_CHECK_TICKS === 0) this.checkAchievements();
+    // recent income, without what contracts paid (they are measured in it)
+    const gained = this.earned - earnedBefore - this.contractCash;
+    this.incomeRate += (gained / TICK_DT - this.incomeRate) * (TICK_DT / INCOME_WINDOW_SECONDS);
   }
 
   // -------------------------------------------------------------- meta
@@ -904,10 +918,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.events.push({ type: 'overdrive', on: true });
   }
 
-  /** XP for the miner's level. Every level gained deals a perk offer. */
+  /** XP for the miner's level (the level-up itself waits for the end of the tick; see step). */
   private gainXp(amount: number): void {
-    const levels = this.perks.addXp(amount * this.xpMult, this.metaRng, (def) => this.perkUsable(def));
-    if (levels > 0) this.events.push({ type: 'levelUp', level: this.perks.level });
+    this.perks.addXp(amount * this.xpMult);
   }
 
   /** Is a perk worth offering now (does the thing it improves exist)? */
@@ -945,7 +958,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       biome,
       slabTop: slab >= 0 ? slabTopRow(slab) * METERS_PER_TILE : w.rows * METERS_PER_TILE,
       ores: (b) => oresOfBiome(b) as readonly [number, number],
-      tileWorth: () => this.tileWorth(front),
+      reward: () => Math.max(CONTRACT_MIN_TILES * this.tileWorth(front), CONTRACT_INCOME_SECONDS * this.incomeRate),
       rewardMult: this.contractMult,
       random: this.metaRng,
     };
@@ -968,6 +981,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       const contract = this.contracts.collect(slot);
       if (!contract) continue;
       this.pay(contract.cash);
+      this.contractCash += contract.cash;
       this.cores += contract.cores;
       this.stats.cores += contract.cores;
       this.stats.contracts++;
@@ -1278,9 +1292,10 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
           this.stats.doubleCrits++;
         }
       }
-      // Finisher: a tile with little HP left breaks outright
+      // Finisher: a tile with little HP left breaks outright. The blow is what it had left, never
+      // infinite: Crackle and the Iron Pick pass a share of it on, into slabs as well
       if (pk.pts('finisher') > 0 && !SLAB[tile] && w.isSolid(t.col, t.row) && w.hpAt(t.col, t.row) <= w.maxHpAt(t.col, t.row) * Math.min(0.35, 0.05 + pk.value('finisher'))) {
-        damage = Infinity;
+        damage = Math.max(damage, w.hpAt(t.col, t.row));
       }
       // sparks fly from where the pick actually landed
       const center = t.col === hover.col && t.row === hover.row;
@@ -1838,7 +1853,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         const d = Math.hypot((c + 0.5) * TILE - b.x, (r + 0.5) * TILE - b.y) / TILE;
         if (d > b.radius) continue;
         let damage = b.damage * (1 - ((1 - BLAST_RIM) * d) / b.radius);
-        if (keystones && support.load[r * w.cols + c] >= CAVE_IN_MIN_TILES) damage = breaker ? Infinity : damage * shaped;
+        // (a slab is ground to the support solver and carries everything: it is never a keystone)
+        if (keystones && !SLAB[w.tiles[r * w.cols + c]] && support.load[r * w.cols + c] >= CAVE_IN_MIN_TILES) damage = breaker ? Infinity : damage * shaped;
         hits.push([c, r, damage]);
       }
     }

@@ -1,4 +1,5 @@
-import { MAX_PENDING_PERKS, PERK_POINTS, PERK_STEP, XP_BASE, XP_GROWTH } from './balance';
+import { LEVEL_MIN_SECONDS, MAX_PENDING_PERKS, PERK_POINTS, PERK_STEP, XP_BASE, XP_GROWTH } from './balance';
+import { TICK_DT } from '../config';
 import { rollRarity, type RarityId } from './finds';
 
 /**
@@ -102,14 +103,23 @@ export interface PerkCard {
   rarity: RarityId;
 }
 
+const LEVEL_MIN_TICKS = Math.round(LEVEL_MIN_SECONDS / TICK_DT);
+
 export class Perks {
   level = 0;
-  /** XP toward the next level. */
+  /** XP toward the next level (it can be more than the level needs while a level-up waits its turn). */
   xp = 0;
+  /** Tick of the last level-up. */
+  levelAt = -Infinity;
   /** Points of every perk taken (missing = 0). */
   readonly points = new Map<PerkId, number>();
   /** Choices waiting, oldest first: three cards each. */
   readonly offers: PerkCard[][] = [];
+
+  /** XP the next level needs. */
+  get need(): number {
+    return xpToNext(this.level);
+  }
 
   /** Points of a perk. */
   pts(id: PerkId): number {
@@ -122,22 +132,23 @@ export class Perks {
     return p ? p * PERK_STEP[id] : 0;
   }
 
+  addXp(amount: number): void {
+    if (amount > 0) this.xp += amount;
+  }
+
   /**
-   * Adds XP. Every level gained makes an offer of three cards (perks the
-   * game can use now, by `usable`). Returns the levels gained.
+   * A level-up, if the XP is there and the last one was at least
+   * LEVEL_MIN_SECONDS ago. It deals an offer of three cards (perks the game
+   * can use now, by `usable`). Returns whether a level was gained.
    */
-  addXp(amount: number, random: () => number, usable: (def: PerkDef) => boolean): number {
-    if (!(amount > 0)) return 0;
-    this.xp += amount;
-    let gained = 0;
-    // a huge chunk of XP (a slab) can give several levels at once
-    while (this.xp >= xpToNext(this.level) && gained < 50) {
-      this.xp -= xpToNext(this.level);
-      this.level++;
-      gained++;
-      if (this.offers.length < MAX_PENDING_PERKS) this.offers.push(this.deal(random, usable));
-    }
-    return gained;
+  levelUp(tick: number, random: () => number, usable: (def: PerkDef) => boolean): boolean {
+    const need = xpToNext(this.level);
+    if (this.xp < need || tick - this.levelAt < LEVEL_MIN_TICKS) return false;
+    this.xp -= need;
+    this.level++;
+    this.levelAt = tick;
+    if (this.offers.length < MAX_PENDING_PERKS) this.offers.push(this.deal(random, usable));
+    return true;
   }
 
   /** Three different perks, each with a rarity of its own. */

@@ -3,7 +3,6 @@ import {
   CONTRACT_BUFF_CHANCE,
   CONTRACT_CORE_CHANCE,
   CONTRACT_REFILL_SECONDS,
-  CONTRACT_REWARD_TILES,
   CONTRACT_SWAP_SECONDS,
 } from './balance';
 import { TICK_DT } from '../config';
@@ -42,14 +41,14 @@ export interface ContractHost {
   readonly slabTop: number;
   /** The biome's common and rare ore. */
   ores(biome: number): readonly [number, number];
-  /** Cash for one tile of the common ore at the dig front (with its value line). */
-  tileWorth(): number;
+  /** What a plain contract pays now (a share of recent income; see CONTRACT_INCOME_SECONDS). */
+  reward(): number;
   /** Contract Board: a factor on every reward. */
   readonly rewardMult: number;
   random(): number;
 }
 
-// how a kind is weighted, how much it pays (factor on CONTRACT_REWARD_TILES)
+// how a kind is weighted, how much it pays (factor on the host's reward)
 const WEIGHT: Record<ContractKind, number> = { deliver: 30, depth: 20, caveIn: 20, handsOff: 15, finds: 15 };
 const PAY: Record<ContractKind, number> = { deliver: 1, depth: 1, caveIn: 1.2, handsOff: 1, finds: 1.1 };
 /** Biomes with finds enough for a "finds" contract (Topsoil has few caches, the Core none). */
@@ -184,7 +183,7 @@ export class Contracts {
         target = b === 3 ? 4 : 2;
         break;
     }
-    const cash = CONTRACT_REWARD_TILES * pay * host.tileWorth() * host.rewardMult;
+    const cash = pay * host.reward() * host.rewardMult;
     const cores = host.random() < CONTRACT_CORE_CHANCE ? 1 : 0;
     const buff = host.random() < CONTRACT_BUFF_CHANCE ? BUFFS[Math.floor(host.random() * BUFFS.length)] : null;
     // a depth goal starts where the mine is

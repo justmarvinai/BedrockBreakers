@@ -51,7 +51,8 @@ export interface SavedSettings {
  * `collection` and `biomesSeen`. Added in milestone 6: `deepRecords` and
  * `autoBuy`. Lava, heat, flares and cooldowns are not stored: lava that was
  * still molten is simply gone. Added in milestone 7: `perkLevel`, `perkXp`,
- * `perks`, `perkOffers`, `achievements`, `contracts` and `contractsDone`.
+ * `perks`, `perkOffers`, `achievements`, `contracts`, `contractWait`,
+ * `contractsDone` and `incomeRate`.
  * Buffs and random events are not stored: they end with the session.
  */
 export interface SaveData {
@@ -103,9 +104,12 @@ export interface SaveData {
   perkOffers: [string, number][][];
   /** Achievements earned (ids). */
   achievements: string[];
-  /** The contracts in their slots (null: empty), and how many were done. */
+  /** The contracts in their slots (null: empty), ticks until each empty one refills, and how many were done. */
   contracts: (Contract | null)[];
+  contractWait: number[];
   contractsDone: number;
+  /** Recent income per second (contracts pay in it). */
+  incomeRate: number;
   settings?: SavedSettings;
 }
 
@@ -197,7 +201,9 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     perkOffers: sim.perks.offers.map((o) => o.map((c): [string, number] => [c.id, c.rarity])),
     achievements: [...sim.achievements],
     contracts: sim.contracts.slots.map((c) => (c ? { ...c } : null)),
+    contractWait: [...sim.contracts.wait],
     contractsDone: sim.contracts.done,
+    incomeRate: sim.incomeRate,
     settings,
   };
 }
@@ -285,7 +291,9 @@ export function parseSave(text: string | null): SaveData | null {
       : [],
     achievements: Array.isArray(d.achievements) ? d.achievements.filter((x): x is string => typeof x === 'string') : [],
     contracts: Array.isArray(d.contracts) ? d.contracts.map(parseContract) : [],
+    contractWait: Array.isArray(d.contractWait) ? d.contractWait.map((x) => (isNumber(x) ? Math.max(0, Math.floor(x)) : 0)) : [],
     contractsDone: isNumber(d.contractsDone) ? Math.max(0, Math.floor(d.contractsDone)) : 0,
+    incomeRate: isNumber(d.incomeRate) ? Math.max(0, d.incomeRate) : 0,
     settings: d.settings,
   };
 }
@@ -353,7 +361,9 @@ export function restore(data: SaveData): Sim | null {
   for (const id of data.achievements) if (achievementDef(id)) sim.achievements.add(id);
   sim.contracts.setSlots(sim.blueprints.has('fourthContract') ? 4 : 3);
   data.contracts.slice(0, sim.contracts.slots.length).forEach((c, i) => (sim.contracts.slots[i] = c));
+  data.contractWait.slice(0, sim.contracts.wait.length).forEach((w, i) => (sim.contracts.wait[i] = w));
   sim.contracts.done = data.contractsDone;
+  sim.incomeRate = data.incomeRate;
   sim.recompute();
   sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
   sim.explosives.freeThrow = data.freeThrow;

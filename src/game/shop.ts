@@ -9,6 +9,7 @@ import {
   FUSE_FACTORY_MAX_LEVEL,
   HEADCOUNT_MAX_LEVEL,
   LANTERN_MAX_LEVEL,
+  LEDGER_MAX_LEVEL,
   LEGS_MAX_LEVEL,
   LONG_ECHO_MAX_LEVEL,
   LOOSE_GROUND_MAX_LEVEL,
@@ -307,9 +308,9 @@ export const UPGRADES: readonly UpgradeDef[] = [
     ['heatShield', 'heat', valueLineCost(4), 30, depth(400), (l) => Math.pow(0.95, l), [at(25, 'coolHead')]],
   ]),
   ...group('ledger', [
-    ['fieldNotes', 'notes', 500, Infinity, depth(50), (l) => 1 + FIELD_NOTES_STEP * l, []],
+    ['fieldNotes', 'notes', 500, LEDGER_MAX_LEVEL, depth(50), (l) => 1 + FIELD_NOTES_STEP * l, []],
     ['nightShift', 'moon', 2000, 25, later('offline'), (l) => Math.min(1, 0.5 + 0.02 * l), []],
-    ['contractBoard', 'scroll', 1000, Infinity, depth(CONTRACTS_FROM_M), (l) => 1 + CONTRACT_BOARD_STEP * l, []],
+    ['contractBoard', 'scroll', 1000, LEDGER_MAX_LEVEL, depth(CONTRACTS_FROM_M), (l) => 1 + CONTRACT_BOARD_STEP * l, []],
   ]),
 ];
 
