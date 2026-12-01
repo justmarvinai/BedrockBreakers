@@ -166,8 +166,9 @@ function relic(lx: number, ly: number, h: number): boolean {
   if (y === 4 && (lx < 3 || lx > 12)) return false;
   const body = RAMPS.ruin;
   const gold = RAMPS.brass;
-  if (y === 4 || lx === 2 || lx === 13 || y === 12) return out(gold[y === 4 ? 4 : 3], 0.8);
-  if (y === 7) return out(gold[2], 0.7);
+  // the brass catches what little light there is: a relic should be found
+  if (y === 4 || lx === 2 || lx === 13 || y === 12) return out(gold[y === 4 ? 4 : 3], 0.8, y === 4 ? 0.5 : 0.25);
+  if (y === 7) return out(gold[2], 0.7, 0.2);
   if ((lx === 7 || lx === 8) && (y === 8 || y === 9)) return out(RAMPS.rune[y === 8 ? 5 : 4], 0.9, 0.8);
   return out(body[y < 7 ? 5 : (lx + y) % 4 === 0 ? 4 : 3], 0.72);
 }

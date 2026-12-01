@@ -5,14 +5,26 @@
  * (docs/RENDERING.md, sections 6 and 9).
  */
 import { Mat, type MatId } from '../art/materials';
-import { RAMPS, RARITY_COLORS, rgb01 } from '../art/ramps';
+import { COLORS, RAMPS, RARITY_COLORS, rgb01 } from '../art/ramps';
 import { boot } from '../app/boot';
 import { TILE } from '../config';
 import { BIOMES } from '../game/biomes';
 import { ORES } from '../game/ores';
 import { BLUEPRINTS } from '../game/workshop';
 import { QUALITY_ORDER } from '../render/quality';
-import { biomeName, biomeText, blueprintName, blueprintText, pieceName, rarityName, setName, slabName, t } from '../ui/strings';
+import {
+  biomeName,
+  biomeText,
+  blueprintName,
+  blueprintText,
+  phaseName,
+  pieceName,
+  rarityName,
+  setName,
+  slabName,
+  slabRule,
+  t,
+} from '../ui/strings';
 
 export function mountFxLab(root: HTMLElement): void {
   const game = boot(root, { persist: false });
@@ -334,12 +346,105 @@ export function mountFxLab(root: HTMLElement): void {
     game.sim.blueprints.clear();
     game.sim.recompute();
   });
-  for (let b = 0; b < 4; b++) {
+  for (let b = 0; b < BIOMES.length; b++) {
     button(slabs, `Biome banner: ${biomeName(BIOMES[b].id)}`, () => {
       game.floaters.showBanner(biomeName(BIOMES[b].id), `${t('biome.depth', b * 100)}   ${biomeText(BIOMES[b].id)}`, BIOMES[b].color, 3.8);
       game.audio.sting(b);
     });
   }
+
+  const deep = section('Magma, Ruins, Core and the Workshop');
+  const cell = (): [number, number] => {
+    const [x, y] = at();
+    return [Math.floor(x / TILE), Math.floor(y / TILE)];
+  };
+  button(deep, 'A lava pocket bursts', () => {
+    const [c, r] = cell();
+    game.sim.lava.pour(c, r, 3);
+    game.fx.lavaSpill(...at(), false);
+    game.audio.lava();
+    game.floaters.add(t('lava.spill'), at()[0], at()[1] - 14, RAMPS.lava[5], true);
+  });
+  button(deep, 'Lava seeps up (Basalt Cap)', () => {
+    game.fx.lavaSpill(...at(), true);
+    game.audio.lava();
+  });
+  button(deep, 'Steam', () => {
+    game.fx.steam(...at(), 1);
+    game.audio.steam(1);
+  });
+  button(deep, 'The pick overheats', () => {
+    game.sim.heat.add(2);
+    game.fx.overheat(...at());
+    game.audio.overheat();
+    game.floaters.add(t('heat.over'), at()[0], at()[1] - 16, COLORS.bad, true, true);
+  });
+  button(deep, 'An arch gives way', () => {
+    game.fx.archFall(...at(), 20);
+    game.audio.arch();
+    game.floaters.add(t('arch.fall'), at()[0], at()[1] - 14, COLORS.gold, true, true);
+  });
+  button(deep, 'Rune stone', () => {
+    game.fx.rune(...at());
+    game.audio.rune();
+    game.floaters.showBanner(t('find.rune', pieceName('starTablet')), t('find.fossil.set', setName('lostTablets'), 3, 5), RAMPS.rune[4]);
+  });
+  button(deep, 'Relic chest', () => {
+    game.fx.chest(...at(), 3);
+    game.fx.cores(...at(), 1);
+    game.audio.relic();
+    game.floaters.showBanner(t('find.relic', pieceName('crown')), t('find.fossil.set', setName('royalRegalia'), 1, 5), COLORS.gold);
+  });
+  button(deep, 'A rune lock breaks', () => {
+    game.fx.lockBreak(...at(), false);
+    game.audio.lockBreak(false);
+    game.floaters.add(t('lock.broken', 2), at()[0], at()[1] - 16, RAMPS.rune[4], true, true);
+  });
+  button(deep, 'The last rune lock', () => {
+    game.fx.lockBreak(...at(), true);
+    game.audio.lockBreak(true);
+    game.floaters.shout(t('lock.last').toUpperCase(), slabName('sealed'), RAMPS.rune[4]);
+  });
+  button(deep, 'The Bedrock changes its rule', () => {
+    game.fx.phase(...at());
+    game.audio.phase();
+    game.floaters.showBanner(t('slab.phase', phaseName(1)), slabRule('bone'), BIOMES[6].color, 2.6);
+  });
+  button(deep, 'Core rock grows back', () => {
+    game.fx.coreGrow(...at());
+    game.audio.regrow();
+  });
+  button(deep, 'Heartbeat', () => {
+    game.audio.heartbeat(1);
+    game.fx.ripple(...at(), 300, 1.6);
+  });
+  button(deep, 'Plate Core from a deep cave-in', () => {
+    game.fx.cores(...at(), 1);
+    game.audio.cores();
+    game.floaters.add(t('deepCore.text', 60, biomeName('magma')), at()[0], at()[1] - 30, RAMPS.plateCore[4], true, true);
+  });
+  button(deep, 'Flare', () => {
+    const [x, y] = at();
+    game.sim.flares.push({ x, y, prevY: y, vy: 0, ticks: 20 * 60 });
+    game.fx.flareLit(x, y);
+    game.audio.flare();
+  });
+  button(deep, 'Pillar charge', () => {
+    game.fx.pillar(...at());
+    game.audio.pillar();
+    game.loop?.hitStop(0.04);
+  });
+  button(deep, 'Seismic Hammer', () => {
+    game.fx.hammer(...at());
+    game.audio.hammer();
+    game.loop?.hitStop(0.1);
+  });
+  button(deep, 'Every Workshop blueprint', () => {
+    for (const bp of BLUEPRINTS) game.sim.blueprints.add(bp.id);
+    game.sim.cores += 10;
+    game.sim.recompute();
+    game.audio.anvil();
+  });
 
   const quality = section('Quality');
   for (const q of QUALITY_ORDER) button(quality, q, () => game.setQuality(q));

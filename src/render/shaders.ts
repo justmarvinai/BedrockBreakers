@@ -241,6 +241,25 @@ void main() {
   o = vec4(d / dist * (k * vTint.x), 0.0, 1.0);
 }`;
 
+/**
+ * Heat haze written into the distortion buffer: the picture inside a
+ * rectangle wavers sideways, most at its bottom (over the heat), fading
+ * toward its top and its sides. The post pass rounds it to whole pixels.
+ *   src  x, y top-left in target pixels, z width, w height
+ *   tint x strength in pixels
+ */
+export const FS_HAZE =
+  HEAD +
+  `uniform float uTime;
+out vec4 o;
+void main() {
+  vec2 p = gl_FragCoord.xy - vSrc.xy;
+  float k = clamp(p.y / vSrc.w, 0.0, 1.0);
+  float side = clamp(min(p.x, vSrc.z - p.x) / 6.0, 0.0, 1.0);
+  float wave = sin(gl_FragCoord.y * 0.7 - uTime * 5.0 + sin(gl_FragCoord.x * 0.13 + uTime * 0.8) * 1.7);
+  o = vec4(wave * vTint.x * k * k * side, 0.0, 0.0, 1.0);
+}`;
+
 /** Distortion, bloom, tone curve, grade, vignette and flash: the finished art-resolution image. */
 export const FS_POST =
   HEAD +

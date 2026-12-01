@@ -8,6 +8,7 @@
  * artifacts/art.png, and fix what reads poorly (docs/ART_GUIDE.md).
  */
 import { AtlasBuilder, type Atlas } from '../art/atlas';
+import { LAVA_FRAMES, buildDeepSprites } from '../art/deep';
 import { TerrainBaker, type BakeSource } from '../art/bake';
 import { Find } from '../art/finds';
 import { FONTS, buildFonts, glyphName, resolveChar, type FontName } from '../art/font';
@@ -330,6 +331,7 @@ export function mountGallery(root: HTMLElement): void {
 
   const builder = new AtlasBuilder();
   buildSprites(builder, ORES);
+  buildDeepSprites(builder);
   buildFonts(builder);
   buildUiKit(builder);
   const atlas = builder.build(1024);
@@ -493,6 +495,12 @@ export function mountGallery(root: HTMLElement): void {
   for (const name of ['dynamite', 'mole_charge', 'scorch_0', 'scorch_1']) kit.append(view(sub(atlas, name), 'color', 4, name, true));
   for (let tier = 1; tier < CAGE_TIERS; tier++) kit.append(view(sub(atlas, `cage_front_t${tier}`), 'color', 3, `cage tier ${tier}`, true));
   root.append(kit);
+  // milestone 6: molten lava (its frames, and as it looks lit) and the flare
+  const deep = el('div', 'row');
+  for (let f = 0; f < LAVA_FRAMES; f++) deep.append(view(sub(atlas, `lava_top_${f}`), 'color', 5, `lava top ${f}`, true));
+  for (let f = 0; f < LAVA_FRAMES; f++) deep.append(view(sub(atlas, `lava_${f}`), 'color', 5, `lava ${f}`, true));
+  deep.append(view(sub(atlas, 'lava_top_0'), 'emissive', 5, 'lava glow', true), view(sub(atlas, 'flare'), 'color', 6, 'flare', true));
+  root.append(deep);
 
   // cave-in pieces: wall covers, stand-in blocks, speed streaks, markers
   const pieces = el('div', 'row');

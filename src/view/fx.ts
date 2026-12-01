@@ -411,6 +411,20 @@ export class Fx {
         this.particles.spawn(x, y, rand(-2, 2), rand(-5, -1), rand(3, 6), 0, 1, r, g, b, 0.55, 0.2, 0.9);
         return;
       }
+      case 4:
+        // the Magma: embers drifting up through hot air
+        this.particles.spawn(x, y, rand(-4, 4), rand(-16, -6), rand(2, 4), -3, 1, 1, rand(0.42, 0.62), 0.14, rand(1.2, 2), 0.3, 0.9);
+        return;
+      case 5:
+        // the Ruins: pale green spores, very slow
+        this.particles.spawn(x, y, rand(-3, 3), rand(-2, 2), rand(5, 9), 0, 1, 0.62, 0.95, 0.66, 0.4, 0.15, 0.5);
+        return;
+      case 6: {
+        // the Core: pink motes that swell and fade
+        const [r, g, b] = rgb01(RAMPS.corePink[4]);
+        this.particles.spawn(x, y, rand(-2, 2), rand(-6, -2), rand(3, 6), 0, 1, r, g, b, 0.7, 0.2, 0.8, 2);
+        return;
+      }
       default:
         this.particles.spawn(x, y, rand(-3, 3), rand(-4, 2), rand(4, 8), 0, 1, 1, 0.92, 0.75, 0.22, 0.2, 0.6);
     }
@@ -553,6 +567,118 @@ export class Fx {
       const a = (i / (10 * count)) * 6.283 * 2;
       this.particles.spawn(x, y, Math.cos(a) * 50, -60 - i * 2, rand(0.6, 1.1), -20, 1, r, g, b, rand(2.4, 3.4), 1.2, 0.5);
     }
+  }
+
+  // ---------------------------------------------------- milestone 6
+
+  /** Lava bursts out of a pocket (or seeps up through the Basalt Cap): molten drops, a hot light, steam. */
+  lavaSpill(x: number, y: number, seep: boolean): void {
+    const [r, g, b] = rgb01(RAMPS.lava[4]);
+    for (let i = 0; i < (seep ? 10 : 22); i++) {
+      const a = -Math.PI / 2 + rand(-1.3, 1.3);
+      const v = rand(60, seep ? 120 : 210);
+      this.particles.spawn(x + rand(-4, 4), y, Math.cos(a) * v, Math.sin(a) * v, rand(0.4, 0.9), 420, Math.random() < 0.4 ? 2 : 1, r, g * rand(0.8, 1.1), b, rand(2.4, 3.6), 1, 0.4);
+    }
+    this.steam(x, y - 4, seep ? 0.6 : 1);
+    this.light(x, y, seep ? 80 : 120, 1, 0.5, 0.16, seep ? 1.4 : 2.2, 0.6);
+    this.trauma = Math.min(1, this.trauma + (seep ? 0.1 : 0.2));
+  }
+
+  /** Steam rising: lava setting, something dropped into it, an overheated pick. */
+  steam(x: number, y: number, amount = 1): void {
+    for (let i = 0; i < Math.round(8 * amount); i++) {
+      const g = rand(0.62, 0.8);
+      this.particles.spawn(x + rand(-6, 6), y + rand(-3, 3), rand(-10, 10), rand(-46, -20), rand(0.6, 1.3), -20, 2, g, g, g * 1.04, 0.3, 1.2, 0, 2.6);
+    }
+  }
+
+  /** The pick overheats: red sparks and a burst of steam at its head. */
+  overheat(x: number, y: number): void {
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(40, 140);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.2, 0.5), 260, 1, 1, rand(0.2, 0.35), 0.1, rand(2, 3), 2, 0.6);
+    }
+    this.steam(x, y, 1.4);
+    this.light(x, y, 60, 1, 0.3, 0.12, 1.6, 0.4);
+  }
+
+  /** An arch comes down: dust and stone chips along its whole span. */
+  archFall(x: number, y: number, stones: number): void {
+    for (let i = 0; i < Math.min(5, 1 + Math.floor(stones / 4)); i++) this.puff(x + rand(-40, 40), y + rand(0, 50), Mat.Masonry, 1.4);
+    this.trauma = Math.min(1, this.trauma + 0.35);
+  }
+
+  /** A rune stone opens: its glyph's light rises in green sparks, and the cave lights up green for a moment. */
+  rune(x: number, y: number): void {
+    const [r, g, b] = rgb01(RAMPS.rune[4]);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * 6.283;
+      this.particles.spawn(x + Math.cos(a) * 4, y + Math.sin(a) * 4, Math.cos(a) * 40, Math.sin(a) * 40 - 40, rand(0.7, 1.3), -30, 1, r, g, b, rand(2.4, 3.4), 1.4, 0.5);
+    }
+    this.light(x, y, 110, r, g, b, 2, 1.2);
+    this.rings.push({ x, y, age: 0, life: 0.45, reach: 70, strength: 3 });
+  }
+
+  /** A rune lock breaks: a green ring and stone chips; the last one breaks the whole seal. */
+  lockBreak(x: number, y: number, last: boolean): void {
+    this.rune(x, y);
+    this.breakTile(x, y, Mat.Masonry);
+    if (!last) return;
+    this.flash = Math.max(this.flash, 0.5 * this.flashScale);
+    this.rings.push({ x, y, age: 0, life: 0.6, reach: 200, strength: 5 });
+    this.trauma = Math.min(1, this.trauma + 0.6);
+  }
+
+  /** Core rock grows back: pink motes drawn into the cell, a soft glow. */
+  coreGrow(x: number, y: number): void {
+    const [r, g, b] = rgb01(RAMPS.corePink[4]);
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * 6.283;
+      const d = rand(8, 14);
+      this.particles.spawn(x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 2.4, -Math.sin(a) * d * 2.4, 0.4, 0, 1, r, g, b, rand(1.6, 2.4), 0.6, 0.4);
+    }
+    this.light(x, y, 40, r, g, b, 0.9, 0.5);
+  }
+
+  /** The Bedrock takes on its next rule: a ring through the plate and a flash in its color. */
+  phase(x: number, y: number): void {
+    const [r, g, b] = rgb01(RAMPS.corePink[3]);
+    this.rings.push({ x, y, age: 0, life: 0.7, reach: 260, strength: 5 });
+    this.light(x, y, 200, r, g, b, 2.4, 0.8);
+    this.chroma = Math.max(this.chroma, 2 * this.flashScale);
+    this.trauma = Math.min(1, this.trauma + 0.5);
+  }
+
+  /** A soft ripple through the picture (the Core's heartbeat). */
+  ripple(x: number, y: number, reach: number, strength: number): void {
+    this.rings.push({ x, y, age: 0, life: 0.9, reach, strength });
+  }
+
+  /** A flare catches: a shower of sparks. */
+  flareLit(x: number, y: number): void {
+    this.sparks(x, y, 24, 160, 40);
+    this.light(x, y, 70, 1, 0.5, 0.4, 1.6, 0.3);
+  }
+
+  /** A pillar charge goes off on its prop. */
+  pillar(x: number, y: number): void {
+    this.blast(x, y, 0.45);
+  }
+
+  /** The Seismic Hammer: the whole view jumps, rings spread, dust everywhere. */
+  hammer(x: number, y: number): void {
+    this.trauma = 1;
+    this.flash = Math.max(this.flash, 0.35 * this.flashScale);
+    this.chroma = Math.max(this.chroma, 4 * this.flashScale);
+    this.rings.push({ x, y, age: 0, life: 0.7, reach: 320, strength: 8 });
+    this.rings.push({ x, y, age: -0.15, life: 0.8, reach: 420, strength: 4 });
+    for (let i = 0; i < 6; i++) this.puff(x + rand(-160, 160), y + rand(-90, 90), Mat.Rock, 1.2);
+  }
+
+  /** The Rubble Chute takes a tile: a puff of grit at the bottom of the shaft. */
+  chute(x: number, y: number, mat: MatId): void {
+    this.puff(x, y, mat, 0.5);
   }
 
   /** One simulation tick. */

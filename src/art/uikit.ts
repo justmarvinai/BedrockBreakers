@@ -5,6 +5,7 @@
  * painted highlights: it is not lit by the world. See ART_GUIDE.md section 5.
  */
 import type { AtlasBuilder } from './atlas';
+import { DEEP_ICONS, DEEP_PIECES } from './deep';
 import { Pix } from './pix';
 import { RAMPS, type Color } from './ramps';
 
@@ -623,6 +624,8 @@ const MORE_ICONS: Record<string, (p: Pix) => void> = {
 };
 for (let t = 0; t < PICK_TIERS.length; t++) MORE_ICONS[`pick_t${t + 1}`] = tierPick(t);
 for (const [name, draw] of Object.entries(PIECE_ICONS)) MORE_ICONS[`piece_${name}`] = draw;
+for (const [name, draw] of Object.entries(DEEP_PIECES)) MORE_ICONS[`piece_${name}`] = draw;
+Object.assign(MORE_ICONS, DEEP_ICONS);
 Object.assign(ICONS, MORE_ICONS);
 
 export const ICON_NAMES = Object.keys(ICONS);

@@ -13,6 +13,7 @@ import {
   FS_PRESENT,
   FS_RESOLVE,
   FS_RING,
+  FS_HAZE,
   FS_SPRITE,
   FS_UP,
   VS_QUAD,
@@ -73,6 +74,14 @@ interface Ring {
   strength: number;
 }
 
+interface Haze {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  strength: number;
+}
+
 const BLOOM_LEVELS = 5;
 
 /**
@@ -120,6 +129,7 @@ export class Frame {
   private readonly pSprite: Program;
   private readonly pBlob: Program;
   private readonly pRing: Program;
+  private readonly pHaze: Program;
   private readonly pPost: Program;
   private readonly pPresent: Program;
 
@@ -134,6 +144,9 @@ export class Frame {
 
   private readonly blobs: Blob[] = [];
   private readonly rings: Ring[] = [];
+  private readonly hazes: Haze[] = [];
+  /** Seconds of game time, for animated passes (heat haze). */
+  time = 0;
   private boundColor: WebGLTexture | null = null;
   private boundAux: WebGLTexture | null = null;
   private active: Program | null = null;
@@ -154,6 +167,7 @@ export class Frame {
     this.pSprite = make('sprite', FS_SPRITE);
     this.pBlob = make('blob', FS_BLOB);
     this.pRing = make('ring', FS_RING);
+    this.pHaze = make('haze', FS_HAZE);
     this.pPost = make('post', FS_POST);
     this.pPresent = make('present', FS_PRESENT);
 
@@ -249,6 +263,7 @@ export class Frame {
     this.originY = iy - MARGIN + Math.round(shakeY);
     this.blobs.length = 0;
     this.rings.length = 0;
+    this.hazes.length = 0;
 
     this.gbuffer.bind();
     gl.clearBufferfv(gl.COLOR, 0, [0.03, 0.03, 0.05, 1]);
@@ -342,6 +357,16 @@ export class Frame {
     this.rings.push({ x, y, radius, width, strength });
   }
 
+  /** Heat haze over a rectangle (world pixels), strongest at its bottom. Ignored below Medium quality. */
+  haze(x: number, y: number, w: number, h: number, strength: number): void {
+    this.hazes.push({ x, y, w, h, strength });
+  }
+
+  /** Is anything written into the distortion buffer this frame? */
+  private get distorting(): boolean {
+    return (this.rings.length > 0 || this.hazes.length > 0) && this.quality.distortion && this.hdr;
+  }
+
   /**
    * Starts drawing unlit things on top of the lit scene. Returns with the
    * scene bound; the caller picks a blend mode via `effectBlend`.
@@ -383,16 +408,27 @@ export class Frame {
     // distortion sources
     this.distort.bind();
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
-    if (this.rings.length > 0 && this.quality.distortion && this.hdr) {
+    if (this.distorting) {
       this.blend('add');
-      this.use(this.pRing, this.tw, this.th);
-      for (const r of this.rings) {
-        const x = r.x - this.originX;
-        const y = r.y - this.originY;
-        const reach = r.radius + r.width;
-        this.batch.quad(x - reach, y - reach, reach * 2, reach * 2, x, y, r.radius, r.width, r.strength, 0, 0, 0);
+      if (this.rings.length > 0) {
+        this.use(this.pRing, this.tw, this.th);
+        for (const r of this.rings) {
+          const x = r.x - this.originX;
+          const y = r.y - this.originY;
+          const reach = r.radius + r.width;
+          this.batch.quad(x - reach, y - reach, reach * 2, reach * 2, x, y, r.radius, r.width, r.strength, 0, 0, 0);
+        }
+        this.batch.flush();
       }
-      this.batch.flush();
+      if (this.hazes.length > 0) {
+        this.use(this.pHaze, this.tw, this.th).f1('uTime', this.time);
+        for (const h of this.hazes) {
+          const x = Math.round(h.x - this.originX);
+          const y = Math.round(h.y - this.originY);
+          this.batch.quad(x, y, h.w, h.h, x, y, h.w, h.h, h.strength, 0, 0, 0);
+        }
+        this.batch.flush();
+      }
     }
   }
 
@@ -438,7 +474,7 @@ export class Frame {
       .tex('uDistort', 2, this.distort.tex)
       .f2('uSize', this.tw, this.th)
       .f1('uBloomGain', this.softGlow ? 0 : bloomGain)
-      .f1('uUseDistort', this.rings.length > 0 && this.quality.distortion && this.hdr ? 1 : 0)
+      .f1('uUseDistort', this.distorting ? 1 : 0)
       .f1('uChroma', post.chroma)
       .f1('uVignette', post.vignette)
       .f1('uFlash', post.flash)

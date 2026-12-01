@@ -3,14 +3,15 @@ import { measure } from '../art/font';
 import { BIOME_COUNT, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
-import { OVERDRIVE_COOLDOWN, SLAB_REGROW_AFTER } from '../game/balance';
+import { FLARE_COOLDOWN, HAMMER_COOLDOWN, OVERDRIVE_COOLDOWN, PILLAR_COOLDOWN, SLAB_REGROW_AFTER } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
 import { COLLECTION_SETS } from '../game/finds';
 import { MoleAct, type Mole } from '../game/moles';
 import { GROUPS, UPGRADES, bulkCost, nextMilestone, offered, type UpgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
-import { BLUEPRINTS, canBuild } from '../game/workshop';
+import { BLUEPRINTS, BLUEPRINT_GROUPS, canBuild, type BlueprintGroup } from '../game/workshop';
+import type { AbilityId } from '../game/sim';
 import { slabTopRow } from '../game/worldgen';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { wrapText, type UICanvas } from './canvas';
@@ -26,6 +27,7 @@ import {
   pieceText,
   groupName,
   moleName,
+  phaseName,
   setName,
   slabName,
   slabRule,
@@ -66,6 +68,16 @@ const ROW_H = 30;
 const ROW_GAP = 3;
 /** Most lines one shop group has: the footer sits under that many rows, whatever the group. */
 const MOST_ROWS = 7;
+/** The Workshop's groups: the icon on each group's button. */
+const WORKSHOP_ICONS: Record<BlueprintGroup, string> = { picks: 'pick', machines: 'conveyor', abilities: 'seismic', comfort: 'lens' };
+/** The Workshop abilities on the ability bar: key, icon, cooldown in seconds. */
+const COOLDOWN_ABILITIES: readonly { id: AbilityId; key: number; icon: string; seconds: number; tip: StringId }[] = [
+  { id: 'flare', key: 3, icon: 'flare', seconds: FLARE_COOLDOWN, tip: 'ability.flare.tip' },
+  { id: 'pillar', key: 4, icon: 'pillar', seconds: PILLAR_COOLDOWN, tip: 'ability.pillar.tip' },
+  { id: 'hammer', key: 5, icon: 'seismic', seconds: HAMMER_COOLDOWN, tip: 'ability.hammer.tip' },
+];
+/** The slab whose rule each of The Bedrock's phases borrows. */
+const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
 
 interface Toast {
   text: string;
@@ -86,6 +98,8 @@ export class Interface {
   /** The Workshop tab appeared and has not been opened yet (it gets a mark). */
   private workshopNew = false;
   private workshopShown = false;
+  /** The Workshop group on show. */
+  private workshopGroup: BlueprintGroup = 'picks';
   /** The boss bar's white chip: HP as it was a moment ago, catching up with the real value. */
   private readonly bossChip = new Float64Array(BIOME_COUNT).fill(-1);
   /** Which group of the shop is open. */
@@ -329,9 +343,12 @@ export class Interface {
     const s = this.session;
     const sim = s.sim;
     const { play } = s.layout;
-    const have: ('dynamite' | 'overdrive')[] = [];
+    const have: ('dynamite' | 'overdrive' | AbilityId)[] = [];
     if (sim.hasDynamite) have.push('dynamite');
     if (sim.drill.installed) have.push('overdrive');
+    if (sim.blueprints.has('flare')) have.push('flare');
+    if (sim.blueprints.has('pillarCharges')) have.push('pillar');
+    if (sim.blueprints.has('seismicHammer')) have.push('hammer');
     this.barRoom = have.length > 0 ? BAR_ROOM : 0;
     const size = ABILITY_SIZE;
     const gap = 6;
@@ -344,7 +361,34 @@ export class Interface {
       const hot = this.input.over(x, y, size, size);
       if (hot) this.blocksPointer = true;
       if (kind === 'dynamite') this.dynamiteButton(x, y, size, hot);
-      else this.overdriveButton(x, y, size, hot);
+      else if (kind === 'overdrive') this.overdriveButton(x, y, size, hot);
+      else this.cooldownButton(kind, x, y, size, hot);
+    });
+  }
+
+  /** A Workshop ability: its icon, its key, and the dark part shrinking while it recharges. */
+  private cooldownButton(id: AbilityId, x: number, y: number, size: number, hot: boolean): void {
+    const s = this.session;
+    const sim = s.sim;
+    const def = COOLDOWN_ABILITIES.find((a) => a.id === id) ?? COOLDOWN_ABILITIES[0];
+    const left = sim.cooldowns[id] / Math.round(def.seconds / TICK_DT);
+    const ready = left <= 0;
+    const aiming = s.aim === id;
+    if (hot) {
+      this.tip = t(def.tip);
+      if (!ready) this.tip += ' ' + t('ability.wait', Math.ceil(sim.cooldowns[id] * TICK_DT));
+    }
+    if (hot && this.input.pressed) {
+      if (id === 'hammer') s.requestHammer();
+      else s.toggleAim(id);
+    }
+    const sprite = aiming ? 'ui_btn_on' : !ready ? 'ui_btn_off' : hot ? 'ui_btn_hover' : 'ui_btn';
+    this.push((c) => {
+      c.rect(x + 2, y + 2, size, size, COLORS.ink, 0.4);
+      c.nine(sprite, x, y, size, size, 4);
+      c.sprite(`icon_${def.icon}`, x + 5, y + 5, ready ? COLORS.white : RAMPS.ui[6], ready ? 1 : 0.8);
+      if (left > 0) c.rect(x + 2, y + 2, size - 4, Math.round((size - 4) * left), COLORS.ink, 0.5);
+      c.text(String(def.key), x + 3, y + 2, { color: aiming ? COLORS.ink : COLORS.dim });
     });
   }
 
@@ -435,7 +479,9 @@ export class Interface {
 
     // one hint at a time, for whatever the player has not found out yet
     let hint = '';
-    if (s.aim) hint = t('hint.aim');
+    if (s.aim === 'dynamite') hint = t('hint.aim');
+    else if (s.aim) hint = t('hint.aimOther');
+    else if (sim.heat.overheated) hint = t('hint.heat');
     else if (prompt) hint = '';
     else if (s.stressView) hint = t('stress.on');
     else if (sim.world.tilesBroken < 6) hint = t('hint.dig');
@@ -518,7 +564,7 @@ export class Interface {
   }
 
   /** What the boss bar shows this tick, or null when no slab is near the view. */
-  private bossBar(): { b: number; hp: number; max: number; chip: number; regrowing: boolean } | null {
+  private bossBar(): { b: number; hp: number; max: number; chip: number; regrowing: boolean; locks: number; phase: number } | null {
     const s = this.session;
     const slabs = s.sim.slabs;
     const b = slabs.current;
@@ -534,12 +580,20 @@ export class Interface {
     if (chip < hp) chip = hp; // it grew back (or the bar just appeared)
     else chip += (hp - chip) * 0.06;
     this.bossChip[b] = chip;
-    const regrowing = SLAB_DEFS[b].rule === SlabRule.Regrows && slabs.idle[b] * TICK_DT >= SLAB_REGROW_AFTER && hp < slabs.max[b];
-    return { b, hp, max: slabs.max[b], chip, regrowing };
+    const rule = slabs.rule(b);
+    const regrowing = rule === SlabRule.Regrows && slabs.idle[b] * TICK_DT >= SLAB_REGROW_AFTER && hp < slabs.max[b];
+    const locks = rule === SlabRule.Sealed ? slabs.locksLeft(b) : 0;
+    const phase = SLAB_DEFS[b].rule === SlabRule.Phases ? slabs.phase(b) : -1;
+    return { b, hp, max: slabs.max[b], chip, regrowing, locks, phase };
   }
 
   /** The slab's boss bar: its name, its pool with the white chip of what it just lost, its rule. */
-  private drawBoss(c: UICanvas, boss: { b: number; hp: number; max: number; chip: number; regrowing: boolean }, cx: number, bw: number): void {
+  private drawBoss(
+    c: UICanvas,
+    boss: { b: number; hp: number; max: number; chip: number; regrowing: boolean; locks: number; phase: number },
+    cx: number,
+    bw: number,
+  ): void {
     const def = SLAB_DEFS[boss.b];
     const color = BIOMES[boss.b].color;
     const bx = cx - Math.floor(bw / 2);
@@ -556,7 +610,12 @@ export class Interface {
     c.rect(bx + 1, by + 12, fill, 4, color);
     c.rect(bx + 1, by + 12, fill, 1, COLORS.white, 0.3);
     if (boss.regrowing && (this.session.ticks >> 3) % 2 === 0) c.rect(bx + fill - 2, by + 12, 3, 4, COLORS.good);
-    c.text(slabRule(def.id), cx, by + 20, { align: 'center', color: COLORS.dim });
+    // The Bedrock: lines where its rule changes, and the rule it has now
+    if (boss.phase >= 0) for (let k = 1; k < 5; k++) c.rect(bx + 1 + Math.round(inner * (1 - k / 5)), by + 11, 1, 6, COLORS.ink);
+    let rule = boss.phase >= 0 ? `${phaseName(boss.phase)}: ${slabRule(SLAB_DEFS[PHASE_SLABS[boss.phase]].id)}` : slabRule(def.id);
+    if (boss.locks > 0) rule = t('boss.locks', boss.locks);
+    const blink = boss.locks > 0 && (this.session.ticks >> 4) % 2 === 0;
+    c.text(rule, cx, by + 20, { align: 'center', color: boss.locks > 0 ? (blink ? RAMPS.rune[5] : RAMPS.rune[4]) : COLORS.dim });
   }
 
   /** Is there ore lying around that nothing is going to collect by itself soon? */
@@ -696,6 +755,13 @@ export class Interface {
       BULK.map(() => t('shop.bulk.tip')),
     );
     if (picked >= 0) this.bulk = BULK[picked];
+    // the Auto-Buyer's switch for this group
+    if (sim.blueprints.has('autoBuyer')) {
+      const on = sim.autoBuy.has(this.group);
+      if (this.button(`auto:${this.group}`, x + w - 7 - bulkW - 40, headY, 36, 13, t('shop.auto'), on ? 'on' : 'normal', t('shop.auto.tip'))) {
+        s.autoBuyQueue = this.group;
+      }
+    }
     const rowsY = headY + 17;
 
     this.linesOf(this.group).forEach((u, i) => this.shopRow(u, x, rowsY + i * (ROW_H + ROW_GAP), w));
@@ -808,7 +874,7 @@ export class Interface {
     }
   }
 
-  /** The Workshop: pick blueprints bought once with Plate Cores. */
+  /** The Workshop: blueprints bought once with Plate Cores, in four groups. */
   private workshopTab(x: number, y: number, w: number): void {
     const s = this.session;
     const sim = s.sim;
@@ -820,12 +886,42 @@ export class Interface {
       c.text(t('workshop.cores', cores), left + 17, y + 4, { font: 'bold', color: COLORS.gold });
       intro.forEach((line, i) => c.text(line, left, y + 20 + i * 10, { color: COLORS.faint }));
     });
-    const rowsY = y + 20 + intro.length * 10 + 18;
-    this.push((c) => {
-      c.text(t('workshop.picks'), left, rowsY - 13, { font: 'bold', color: COLORS.dim });
-      c.rect(left, rowsY - 3, w - 20, 1, RAMPS.ui[5]);
+    if (this.input.over(left - 2, y, w - 16, 16)) this.tip = t('workshop.intro.more');
+
+    // the groups: an icon each, like the shop's
+    const gy = y + 20 + intro.length * 10 + 4;
+    const gap = 2;
+    const bw = 24;
+    const total = BLUEPRINT_GROUPS.length * bw + (BLUEPRINT_GROUPS.length - 1) * gap;
+    const gx = x + Math.floor((w - total) / 2);
+    BLUEPRINT_GROUPS.forEach((g, i) => {
+      const bx = gx + i * (bw + gap);
+      const on = this.workshopGroup === g;
+      const hot = this.input.over(bx, gy, bw, 20);
+      this.rects.set(`workshop:${g}`, { x: bx, y: gy, w: bw, h: 20 });
+      const list = BLUEPRINTS.filter((b) => b.group === g);
+      const afford = list.some((b) => canBuild(b.id, sim.blueprints) && cores >= b.cost);
+      if (hot) this.tip = t(`workshop.group.${g}`);
+      if (hot && this.input.pressed && !on) {
+        this.workshopGroup = g;
+        s.audio.click();
+      }
+      this.push((c) => {
+        c.nine(on ? 'ui_tab_on' : 'ui_tab', bx, gy, bw, 20, 4);
+        c.sprite(`icon_${WORKSHOP_ICONS[g]}`, bx + Math.floor((bw - 16) / 2), gy + 2, on || hot ? COLORS.white : COLORS.muted);
+        if (afford && !on) c.rect(bx + bw - 5, gy + 15, 3, 3, COLORS.good);
+      });
     });
-    BLUEPRINTS.forEach((bp, i) => {
+    const headY = gy + 24;
+    const group = this.workshopGroup;
+    const list = BLUEPRINTS.filter((b) => b.group === group);
+    const built = list.filter((b) => sim.blueprints.has(b.id)).length;
+    this.push((c) => {
+      c.text(t(`workshop.group.${group}`), left, headY + 3, { font: 'bold', color: COLORS.gold });
+      c.text(`${built}/${list.length}`, x + w - 10, headY + 3, { align: 'right', color: COLORS.dim });
+    });
+    const rowsY = headY + 17;
+    list.forEach((bp, i) => {
       const ry = rowsY + i * (ROW_H + ROW_GAP);
       const owned = sim.blueprints.has(bp.id);
       const ready = !owned && canBuild(bp.id, sim.blueprints);
@@ -844,7 +940,7 @@ export class Interface {
         if (pulse > 0) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.gold, 0.35 * pulse);
         c.nine('ui_slot', x + 10, ry + 5, 20, 20, 4);
         const lit = owned || ready;
-        c.sprite(`icon_pick_t${bp.tier}`, x + 12, ry + 7, lit ? COLORS.white : RAMPS.ui[5], lit ? 1 : 0.7);
+        c.sprite(`icon_${bp.icon}`, x + 12, ry + 7, lit ? COLORS.white : RAMPS.ui[5], lit ? 1 : 0.7);
         c.text(name, x + 35, ry + 5, { font: 'bold', color: owned ? COLORS.gold : lit ? COLORS.cream : COLORS.faint });
         // the line under the name runs the whole width: the button sits beside the name
         c.text(short, x + 35, ry + 17, { color: lit ? COLORS.dim : COLORS.faint });

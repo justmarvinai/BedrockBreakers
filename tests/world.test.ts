@@ -320,10 +320,13 @@ describe('light grid', () => {
     expect(g.caveAt(15, 11)).toBe(0);
   });
 
-  it('dims the work light toward the Crystal Caves', () => {
+  it('dims the work light toward the Crystal Caves, and brings some back below them', () => {
     expect(caveLight(0)).toBeGreaterThan(caveLight(200));
     expect(caveLight(200)).toBeGreaterThan(caveLight(300));
-    expect(caveLight(300)).toBeGreaterThan(caveLight(400));
-    expect(caveLight(400)).toBe(caveLight(650));
+    expect(caveLight(300)).toBeGreaterThan(caveLight(350));
+    expect(caveLight(350)).toBe(caveLight(390));
+    expect(caveLight(450)).toBeGreaterThan(caveLight(350));
+    expect(caveLight(450)).toBeLessThan(caveLight(200));
+    expect(caveLight(450)).toBe(caveLight(650));
   });
 });

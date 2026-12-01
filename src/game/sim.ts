@@ -1127,9 +1127,10 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
   /**
    * The keystone near (col, row) that holds the most rock: the exposed or
-   * buried tile whose removal drops the most. -1 when there is none.
+   * buried tile whose removal drops the most. -1 when there is none. (The
+   * view asks it too, to show where a pillar charge would go.)
    */
-  private bestKeystone(col: number, row: number, reachCols: number, reachRows: number, exposed: boolean): number {
+  bestKeystone(col: number, row: number, reachCols: number, reachRows: number, exposed: boolean): number {
     const w = this.world;
     const support = this.collapse.support;
     support.stress();

@@ -60,8 +60,8 @@ async function main() {
           preview: game.sim.preview.tiles,
           falling: game.sim.collapse.bodies.count,
           trembling: game.sim.collapse.unstableCount,
-          // rubble tiles are ids 20-39 (finds start at 40, slabs at 50)
-          rubble: game.sim.world.tiles.reduce((n, t) => n + (t >= 20 && t < 40 ? 1 : 0), 0),
+          // the Topsoil only: the Ruins' rooms are generated full of rubble
+          rubble: game.sim.world.countLoose(0, 99),
           boss: game.ui.bossShown,
           slab: { current: game.sim.slabs.current, hp: game.sim.slabs.hp[0], met: game.sim.slabs.met },
           cores: game.sim.cores,
@@ -357,10 +357,61 @@ async function main() {
     assert.equal(s.glError, '', 'a slab breaking renders without WebGL errors');
     await press('tab:workshop');
     assert.equal((await state()).tab, 'workshop', 'the Workshop tab opens');
+    const coresBefore = (await state()).cores;
     await press('blueprint:copperPick');
     s = await state();
     assert.equal(s.tier, 1, 'Plate Cores build the Copper Pick');
-    assert.equal(s.cores, (await page.evaluate(() => window.__bb.game.sim.stats.cores)) - 2, 'for two of them');
+    assert.equal(coresBefore - s.cores, 3, 'for three of them');
+    await press('tab:shop');
+
+    // ---- the deep biomes: the shaft is cut into the Magma (a debug edit); then real input
+    // breaks a lava pocket, holds the pick on hot rock until it overheats, builds the Flare
+    // in the Workshop's Abilities group and throws one with key 3
+    step = 'deep';
+    await page.evaluate(() => {
+      const g = window.__bb.game;
+      const sim = g.sim;
+      const w = g.world;
+      for (let b = 0; b < 4; b++) if (!sim.slabs.isBroken(b)) sim.slabs.breakSlab(b);
+      for (let r = 0; r <= 430; r++) for (const c of [10, 11, 12]) if (w.isSolid(c, r)) w.damage(c, r, Infinity);
+      // a lava pocket beside the shaft, plain basalt on the other side
+      w.setTile(13, 424, 46);
+      w.setTile(9, 420, 60);
+      sim.cheatPower = 1e30;
+      g.refresh();
+    });
+    await page.waitForTimeout(600);
+    [x, y] = await cell(13, 424);
+    await moveTo(x, y);
+    await page.waitForTimeout(150);
+    await click();
+    await page.waitForFunction(() => window.__bb.game.sim.lava.count > 0, null, { timeout: 5000 });
+    assert.ok(await page.evaluate(() => window.__bb.game.sim.heat.level > 0), 'breaking a lava pocket by pick heats the pick');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cheatPower = 1;
+    });
+    [x, y] = await cell(9, 420);
+    await moveTo(x, y);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    await page.waitForFunction(() => window.__bb.game.sim.heat.overheated, null, { timeout: 30000 });
+    await page.mouse.up();
+    const swung = await page.evaluate(() => window.__bb.game.sim.sinceSwing);
+    await click();
+    assert.ok((await page.evaluate(() => window.__bb.game.sim.sinceSwing)) > swung, 'an overheated pick does not strike');
+    assert.equal((await state()).glError, '', 'lava and heat render without WebGL errors');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cores += 2;
+    });
+    await press('tab:workshop');
+    await press('workshop:abilities');
+    await press('blueprint:flare');
+    assert.ok(await page.evaluate(() => window.__bb.game.sim.blueprints.has('flare')), 'the Flare is built in the Abilities group');
+    [x, y] = await cell(11, 418);
+    await moveTo(x, y);
+    await page.waitForTimeout(150);
+    await key('Digit3');
+    await page.waitForFunction(() => window.__bb.game.sim.flares.length === 1, null, { timeout: 5000 });
     await press('tab:shop');
     await page.evaluate(() => {
       window.__bb.game.sim.cheatPower = 64;
@@ -509,6 +560,11 @@ async function main() {
       await page.locator('.lab button', { hasText: 'Dynamite at the pointer' }).click();
       await page.waitForTimeout(1800);
       assert.equal((await state()).glError, '', 'machines and dynamite render without WebGL errors');
+      for (const label of ['A lava pocket bursts', 'The pick overheats', 'Rune stone', 'Relic chest', 'The last rune lock', 'The Bedrock changes its rule', 'Flare', 'Seismic Hammer', 'Every Workshop blueprint']) {
+        await page.locator('.lab button', { hasText: label }).first().click();
+      }
+      await page.waitForTimeout(1200);
+      assert.equal((await state()).glError, '', 'the effects of the deep biomes render without WebGL errors');
     }
 
     assert.deepEqual(errors, [], 'no console or page errors');

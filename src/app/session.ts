@@ -12,8 +12,20 @@ import { createTexture, updateTexture } from '../engine/gl/target';
 import type { Input } from '../engine/input';
 import type { LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
-import { CAVE_IN_MIN_TILES, CRYSTAL_LIGHT, DYNAMITE_FUSE, FLAG_EVERY_M, SLAB_REGROW_AFTER, flagReward, lanternRadius } from '../game/balance';
-import { BIOMES, biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
+import {
+  CAVE_IN_MIN_TILES,
+  CRYSTAL_LIGHT,
+  DYNAMITE_FUSE,
+  FLAG_EVERY_M,
+  FLARE_LIGHT_RADIUS,
+  PILLAR_REACH,
+  SLAB_LIT_SHARE,
+  SLAB_REGROW_AFTER,
+  flagReward,
+  lanternRadius,
+  magnitude,
+} from '../game/balance';
+import { BIOMES, Biome, biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
 import { setOf } from '../game/finds';
 import type { DigTarget } from '../game/digging';
 import { formatCash, formatNumber } from '../game/format';
@@ -22,8 +34,8 @@ import { MoleAct } from '../game/moles';
 import { LightGrid } from '../game/lightGrid';
 import { oreDef } from '../game/ores';
 import { clearSave, serialize, writeSave } from '../game/save';
-import { UPGRADES, upgradeDef, type UpgradeId } from '../game/shop';
-import { Sim, type BuyOrder, type SimEvent } from '../game/sim';
+import { UPGRADES, upgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
+import { Sim, type AbilityId, type BuyOrder, type SimEvent } from '../game/sim';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
 import { FIND, RIGID, SLAB_TILES, tileDef } from '../game/tiles';
 import { CRIT_FLASH_RADIUS, CRIT_FLASH_SECONDS, type BlueprintId } from '../game/workshop';
@@ -42,10 +54,12 @@ import {
   blueprintText,
   extraName,
   extraText,
+  phaseName,
   pieceName,
   rarityName,
   setName,
   slabName,
+  slabRule,
   t,
   upgradeName,
 } from '../ui/strings';
@@ -57,6 +71,7 @@ import { Camera } from '../view/camera';
 import { DebrisView } from '../view/debris';
 import { EntityView } from '../view/entities';
 import { dustColor, Fx } from '../view/fx';
+import { DeepView } from '../view/deep';
 import { MachineView } from '../view/machines';
 import { TerrainView } from '../view/terrain';
 
@@ -67,7 +82,14 @@ const AUTOSAVE_TICKS = 10 * TICK_HZ;
  */
 const IMMEDIATE_REDRAWS = 6;
 /** What a break of each cause looks like: redrawn at once, or left to the deferred re-bake with the cave-ins. */
-const DEFERRED = new Set(['shatter', 'impact', 'blast']);
+const DEFERRED = new Set(['shatter', 'impact', 'blast', 'arch']);
+
+/** Abilities that are aimed at a point, and their keys. */
+export type Aimed = 'dynamite' | 'flare' | 'pillar';
+const AIMED: readonly Aimed[] = ['dynamite', 'flare', 'pillar'];
+const AIM_KEYS: Record<Aimed, number> = { dynamite: 1, flare: 3, pillar: 4 };
+/** The slab whose rule each of The Bedrock's phases borrows. */
+const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
 
 export interface Settings {
   quality: QualityName | 'auto';
@@ -100,6 +122,7 @@ export class Session {
   private readonly backdrop: Backdrop;
   private readonly entities: EntityView;
   private readonly machines: MachineView;
+  private readonly deep: DeepView;
   private debris: DebrisView;
   readonly tutorial = new Tutorial();
   layout: Layout;
@@ -128,7 +151,16 @@ export class Session {
   private lastSlabSound = 0;
   private lastBlockNote = 0;
   /** Aiming a throw: the next click on the shaft throws dynamite there. */
-  aim: 'dynamite' | null = null;
+  aim: Aimed | null = null;
+  /** The Seismic Hammer was asked for (its button or key 5), and the Auto-Buyer group to switch this tick. */
+  private hammerQueued = false;
+  autoBuyQueue: UpgradeGroup | null = null;
+  private lastSizzle = 0;
+  private lastSteam = 0;
+  private lastGrow = 0;
+  private lastChute = 0;
+  /** The cell a pillar charge would blow, while one is aimed (-1: none). */
+  private pillarAim = -1;
   /** The press that threw is still held: it must not start digging. */
   private holdOff = false;
   /** The interface or a key asked for an Overdrive this tick. */
@@ -178,6 +210,7 @@ export class Session {
     this.backdrop = new Backdrop(this.assets);
     this.entities = new EntityView(this.assets);
     this.machines = new MachineView(this.assets);
+    this.deep = new DeepView(this.assets);
     this.debris = new DebrisView(this.assets, sim.world.cols, sim.world.rows);
     this.fx = new Fx(this.frame);
     this.layout = computeLayout(display.w, display.h);
@@ -363,12 +396,14 @@ export class Session {
     this.keys();
     this.buyQueue.length = 0;
     this.overdriveQueued = false;
+    this.hammerQueued = false;
     this.blueprintQueue = null;
+    this.autoBuyQueue = null;
     this.ui.build(this);
     // the ability bar lies on the play area: the pointer over it is not over the ground
     const inPlay = input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
     const pointer = inPlay ? { x: input.x + this.camX, y: input.y + this.camera.y } : null;
-    const throwAt = this.abilityKeys(pointer);
+    const aimed = this.abilityKeys(pointer);
     this.stressView = inPlay && (input.keyDown('ShiftLeft') || input.keyDown('ShiftRight'));
     if (this.stressView) this.usedStress = true;
     this.camera.update(this.display.h, inPlay ? input.wheel : 0);
@@ -382,11 +417,21 @@ export class Session {
       pressed: digs && input.pressed,
       down: digs && input.down,
       buy: this.buyQueue,
-      throwAt,
+      throwAt: aimed.dynamite,
       overdrive: this.overdriveQueued,
       blueprint: this.blueprintQueue,
+      flareAt: aimed.flare,
+      pillarAt: aimed.pillar,
+      hammer: this.hammerQueued,
+      autoBuy: this.autoBuyQueue,
     });
     this.react();
+    if (this.deep.update(sim, this.fx, this.camera.y, this.display.h)) {
+      // the heart of the world beats: louder and a wider ripple the deeper the view
+      const depth = Math.min(1, Math.max(0.3, (this.camera.y / TILE - Biome.Core * 100) / 90));
+      this.audio.heartbeat(depth);
+      this.fx.ripple(this.layout.play.x + this.layout.play.w / 2 + this.camX, this.camera.y + this.display.h, this.display.h * 0.9, 1.6 * depth);
+    }
     this.tutorial.update(sim);
     if (this.stressView || sim.stressRange > 0 || sim.extras.has('fallNumbers')) sim.collapse.support.stress();
 
@@ -405,43 +450,69 @@ export class Session {
   }
 
   /**
-   * Dynamite and Overdrive from the keyboard, and the aimed throw. Key 1
-   * throws straight at the pointer when it is over the shaft; anywhere else
-   * it starts aiming, like the button. Returns where to throw this tick.
+   * The abilities from the keyboard, and aimed ones. Keys 1 (dynamite), 3
+   * (flare) and 4 (pillar charge) act straight at the pointer when it is
+   * over the shaft; anywhere else they start aiming, like their buttons.
+   * Key 2 is Overdrive, key 5 the Seismic Hammer. Returns where each aimed
+   * ability goes off this tick.
    */
-  private abilityKeys(pointer: { x: number; y: number } | null): { x: number; y: number } | null {
+  private abilityKeys(pointer: { x: number; y: number } | null): Record<Aimed, { x: number; y: number } | null> {
     const input = this.input;
-    const sim = this.sim;
-    if (this.aim && !sim.hasDynamite) this.aim = null;
+    const out: Record<Aimed, { x: number; y: number } | null> = { dynamite: null, flare: null, pillar: null };
+    if (this.aim && !this.owns(this.aim)) this.aim = null;
     if (input.keyPressed('Digit2') || input.keyPressed('Numpad2')) this.requestOverdrive();
-    if (input.keyPressed('Digit1') || input.keyPressed('Numpad1')) {
-      if (!sim.hasDynamite) return null;
+    if (input.keyPressed('Digit5') || input.keyPressed('Numpad5')) this.requestHammer();
+    for (const kind of AIMED) {
+      const digit = AIM_KEYS[kind];
+      if (!input.keyPressed(`Digit${digit}`) && !input.keyPressed(`Numpad${digit}`)) continue;
+      if (!this.owns(kind)) continue;
       if (!pointer) {
-        this.toggleAim();
-        return null;
+        this.toggleAim(kind);
+        continue;
       }
       this.aim = null;
-      if (sim.explosives.ready) return pointer;
-      this.audio.deny();
-      return null;
+      if (this.abilityReady(kind)) out[kind] = pointer;
+      else this.audio.deny();
     }
-    if (!this.aim) return null;
+    if (!this.aim) return out;
     if (input.rightPressed || input.keyPressed('Escape')) {
       this.aim = null;
-      return null;
+      return out;
     }
     if (input.pressed && pointer) {
+      out[this.aim] = pointer;
       this.aim = null;
       this.holdOff = true;
-      return pointer;
     }
-    return null;
+    return out;
   }
 
-  /** Starts or stops aiming a throw (the dynamite button, or key 1 away from the shaft). */
-  toggleAim(): void {
-    if (this.aim) this.aim = null;
-    else if (this.sim.hasDynamite && this.sim.explosives.ready) this.aim = 'dynamite';
+  /** Does the player have this aimed ability? */
+  owns(kind: Aimed): boolean {
+    const sim = this.sim;
+    if (kind === 'dynamite') return sim.hasDynamite;
+    return sim.blueprints.has(kind === 'flare' ? 'flare' : 'pillarCharges');
+  }
+
+  /** Can it be used right now? */
+  abilityReady(kind: Aimed): boolean {
+    const sim = this.sim;
+    if (kind === 'dynamite') return sim.explosives.ready;
+    return sim.cooldowns[kind as AbilityId] === 0;
+  }
+
+  /** Starts or stops aiming (an ability's button, or its key with the pointer away from the shaft). */
+  toggleAim(kind: Aimed = 'dynamite'): void {
+    if (this.aim === kind) this.aim = null;
+    else if (this.owns(kind) && this.abilityReady(kind)) this.aim = kind;
+    else this.audio.deny();
+  }
+
+  /** Asks for the Seismic Hammer (its button or key 5). */
+  requestHammer(): void {
+    const sim = this.sim;
+    if (!sim.blueprints.has('seismicHammer')) return;
+    if (sim.cooldowns.hammer === 0) this.hammerQueued = true;
     else this.audio.deny();
   }
 
@@ -498,7 +569,8 @@ export class Session {
     let slabX = 0;
     let slabY = 0;
     let slabHeavy = false;
-    let blocked: 'armor' | 'unlit' | null = null;
+    let blocked: 'armor' | 'unlit' | 'sealed' | null = null;
+    let steam = 0;
     this.byHand.length = 0;
     for (const e of sim.events) {
       switch (e.type) {
@@ -686,9 +758,11 @@ export class Session {
         }
         case 'slabHit': {
           const heavy = e.cause === 'impact' || e.cause === 'blast';
-          if (e.blocked === 'unlit') {
-            if (slabFx++ < 4) fx.deflect(e.x, e.y, true);
-            blocked = 'unlit';
+          if (e.blocked === 'unlit' || e.blocked === 'sealed') {
+            if (slabFx++ < 4) fx.deflect(e.x, e.y, e.blocked === 'unlit');
+            blocked = e.blocked;
+            slabX = e.x;
+            slabY = e.y;
             break;
           }
           if (slabFx++ < 6) {
@@ -704,6 +778,8 @@ export class Session {
         }
         case 'slabBreak': {
           const def = SLAB_DEFS[e.biome];
+          // the last plate: what lies under it is for a later day, but it can be heard
+          if (e.biome === BIOME_COUNT - 1) this.floaters.showBanner(t('finale.title'), t('finale.sub'), RAMPS.corePink[4], 4);
           const top = slabTopRow(e.biome);
           const x0 = (e.cols[0] ?? sim.lift.col0) * TILE;
           const x1 = ((e.cols[e.cols.length - 1] ?? sim.lift.col0 + 1) + 1) * TILE;
@@ -744,7 +820,102 @@ export class Session {
         case 'moleDeliver':
           if (this.inView(e.y)) audio.pickup(0);
           break;
+        // ---- milestone 6
+        case 'overheat': {
+          const p = this.hover ? { x: this.hover.col * TILE + 8, y: this.hover.row * TILE + 8 } : { x: lift.centerX, y: lift.y };
+          if (e.on) {
+            fx.overheat(p.x, p.y);
+            audio.overheat();
+            this.floaters.add(t('heat.over'), p.x, p.y - 16, COLORS.bad, true, true);
+          } else {
+            audio.cooled();
+            this.floaters.add(t('heat.cool'), p.x, p.y - 14, COLORS.cyan, true);
+          }
+          break;
+        }
+        case 'tooHot':
+          if (this.ticks - this.lastSizzle > 20) {
+            this.lastSizzle = this.ticks;
+            fx.steam(e.x, e.y, 0.5);
+            audio.sizzle();
+          }
+          break;
+        case 'lavaSpill':
+          fx.lavaSpill(e.x, e.y, e.seep);
+          if (this.inView(e.y)) audio.lava();
+          this.floaters.add(t(e.seep ? 'lava.seep' : 'lava.spill'), e.x, e.y - 14, RAMPS.lava[5], true);
+          break;
+        case 'lavaCool':
+        case 'lavaQuench':
+          if (steam++ < 4 && this.inView(e.row * TILE)) fx.steam(e.col * TILE + 8, e.row * TILE + 6, e.type === 'lavaQuench' ? 1 : 0.5);
+          break;
+        case 'archFall':
+          fx.archFall(e.x, e.y, e.stones);
+          audio.arch();
+          this.floaters.add(t('arch.fall'), e.x, e.y - 14, COLORS.gold, true, true);
+          break;
+        case 'lockBroken':
+          fx.lockBreak(e.x, e.y, e.left === 0);
+          audio.lockBreak(e.left === 0);
+          if (e.left > 0) this.floaters.add(t('lock.broken', e.left), e.x, e.y - 16, RAMPS.rune[4], true, true);
+          else this.floaters.shout(t('lock.last').toUpperCase(), slabName(SLAB_DEFS[e.biome].id), RAMPS.rune[4]);
+          break;
+        case 'slabPhase': {
+          const y = slabTopRow(e.biome) * TILE;
+          fx.phase(lift.centerX, y);
+          audio.phase();
+          this.floaters.showBanner(t('slab.phase', phaseName(e.phase)), slabRule(SLAB_DEFS[PHASE_SLABS[e.phase] ?? 6].id), BIOMES[e.biome].color, 2.6);
+          break;
+        }
+        case 'regrow':
+          if (this.inView(e.row * TILE, 0)) {
+            fx.coreGrow(e.col * TILE + 8, e.row * TILE + 8);
+            if (this.ticks - this.lastGrow > 30) {
+              this.lastGrow = this.ticks;
+              audio.regrow();
+            }
+          }
+          break;
+        case 'deepCore':
+          fx.cores(e.x, e.y, 1);
+          audio.cores();
+          this.floaters.add(t('deepCore.text', e.tiles, biomeName(BIOMES[e.biome].id)), e.x, e.y - 30, RAMPS.plateCore[4], true, true);
+          break;
+        case 'flare':
+          fx.flareLit(e.x, e.y);
+          audio.flare();
+          break;
+        case 'pillar':
+          fx.pillar(e.x, e.y);
+          audio.pillar();
+          this.loop?.hitStop(0.04);
+          break;
+        case 'hammer':
+          fx.hammer(e.x, e.y);
+          audio.hammer();
+          this.loop?.hitStop(0.1);
+          break;
+        case 'mortar':
+          audio.mortar();
+          break;
+        case 'abilityReady': {
+          audio.ding();
+          const r = this.ui.rects.get(`ability:${e.id}`);
+          if (r) this.floaters.add(t('ability.ready'), r.x + Math.floor(r.w / 2), r.y - 6, COLORS.gold, false);
+          break;
+        }
+        case 'chute':
+          if (this.ticks - this.lastChute > 8) {
+            this.lastChute = this.ticks;
+            fx.chute(e.x, e.y, tileDef(this.world.tileAt(Math.floor(e.x / TILE), Math.floor(e.y / TILE))).material);
+            if (this.inView(e.y)) audio.chute();
+          }
+          break;
       }
+    }
+    if (steam > 0 && this.ticks - this.lastSteam > 10) {
+      this.lastSteam = this.ticks;
+      audio.steam(Math.min(1, 0.3 + steam * 0.15));
     }
     if (hardest >= 0) audio.dig(hardest);
     if (broke) audio.crumble(hardest);
@@ -763,7 +934,8 @@ export class Session {
     if (blocked && this.ticks - this.lastBlockNote > 90) {
       this.lastBlockNote = this.ticks;
       audio.deflect(blocked === 'unlit');
-      this.floaters.add(t(blocked === 'unlit' ? 'slab.unlit' : 'slab.armor'), slabX || sim.lift.centerX, (slabY || sim.lift.y) - 24, COLORS.cyan, true);
+      const note = blocked === 'unlit' ? 'slab.unlit' : blocked === 'sealed' ? 'lock.sealed' : 'slab.armor';
+      this.floaters.add(t(note), slabX || sim.lift.centerX, (slabY || sim.lift.y) - 24, blocked === 'sealed' ? RAMPS.rune[4] : COLORS.cyan, true);
     }
     if (impacts > 0) this.crashed(impactX / impacts, impactY / impacts);
     if (opened.length > 0) this.opened(opened);
@@ -838,7 +1010,33 @@ export class Session {
         audio.crystal();
         break;
       }
+      case Find.Rune:
+        fx.rune(e.x, e.y);
+        audio.rune();
+        if (e.piece) this.pieceFound(e.piece, e.duplicate, e.cash, e.x, e.y, 'find.rune', RAMPS.rune[4]);
+        break;
+      case Find.Relic:
+        fx.chest(e.x, e.y, e.rarity);
+        fx.coins(e.x, e.y - 6, e.cash);
+        fx.cores(e.x, e.y, e.cores);
+        audio.relic();
+        this.floaters.add(t('hud.gain', formatCash(e.cash + 1e-6)), e.x, e.y - 6, COLORS.gold, true);
+        this.floaters.add(t(e.cores === 1 ? 'find.core' : 'find.cores', e.cores), e.x, e.y - 46, RAMPS.plateCore[4], true);
+        if (e.piece) this.pieceFound(e.piece, e.duplicate, 0, e.x, e.y, 'find.relic', COLORS.gold);
+        this.cashPulse = 1;
+        break;
     }
+  }
+
+  /** A collection piece came out: a banner for a new one, a note for one that sold. */
+  private pieceFound(piece: string, duplicate: boolean, cash: number, x: number, y: number, key: 'find.rune' | 'find.relic', color: number): void {
+    if (duplicate) {
+      if (cash > 0) this.floaters.add(t('find.duplicate', pieceName(piece), formatCash(cash + 1e-6)), x, y - 26, COLORS.gold, true);
+      return;
+    }
+    const set = setOf(piece);
+    const have = set.pieces.filter((id) => (this.sim.collection.get(id) ?? 0) > 0).length;
+    this.floaters.showBanner(t(key, pieceName(piece)), t('find.fossil.set', setName(set.id), have, set.pieces.length), color);
   }
 
   /** New shop lines opened this tick: one toast for all of them. */
@@ -985,7 +1183,8 @@ export class Session {
     }
     const slab = this.sim.slabs.current;
     // the Mirror Plate glints where light falls on it: that is where it can be hurt
-    if (slab >= 0 && SLAB_DEFS[slab].rule === SlabRule.Mirror && this.sim.slabs.met & (1 << slab)) {
+    const rule = slab >= 0 ? this.sim.slabs.rule(slab) : -1;
+    if (rule === SlabRule.Mirror && this.sim.slabs.met & (1 << slab)) {
       const top = slabTopRow(slab);
       for (let i = 0; i < 3; i++) {
         const x = Math.random() * world.cols * TILE;
@@ -996,10 +1195,19 @@ export class Session {
       }
     }
     // a resting Granite Shelf grows back where you can see it
-    if (slab >= 0 && SLAB_DEFS[slab].rule === SlabRule.Regrows && this.ticks % 2 === 0) {
+    if (rule === SlabRule.Regrows && this.ticks % 2 === 0) {
       const slabs = this.sim.slabs;
       if (slabs.idle[slab] * TICK_DT >= SLAB_REGROW_AFTER && slabs.hp[slab] < slabs.max[slab]) {
         this.fx.regrow(Math.random() * world.cols * TILE, slabTopRow(slab) * TILE + 2);
+      }
+    }
+    // a venting plate breathes steam where it is open to the air
+    if (rule === SlabRule.Vents && this.sim.slabs.met & (1 << slab) && this.ticks % 7 === 0) {
+      const top = slabTopRow(slab);
+      const col = Math.floor(Math.random() * world.cols);
+      if (this.inView(top * TILE, 0) && world.isOpen(col, top - 1) && world.tileAt(col, top) === SLAB_TILES[slab]) {
+        this.fx.steam(col * TILE + 4 + Math.random() * 8, top * TILE - 1, 0.4);
+        if (Math.random() < 0.5) this.fx.embers(col * TILE + 8, top * TILE - 2);
       }
     }
     const sim = this.sim;
@@ -1079,6 +1287,7 @@ export class Session {
     }
 
     // ---- world
+    frame.time = this.seconds;
     frame.beginWorld(camX, camY, fx.shakeX, fx.shakeY);
     this.backdrop.draw(frame, camY, surfaceCamY, this.seconds, this.layout.play.x + this.layout.play.w * 0.8);
     this.terrain.draw(frame);
@@ -1102,6 +1311,7 @@ export class Session {
     // the lamp in the lift cage: the second light that is always there, and it travels
     this.entities.light(frame, sim, alpha, liftY, lights);
     this.crystalLights(camY, lights);
+    this.deep.lights(frame, sim, camY, display.h, lights);
     this.machines.light(frame, sim, alpha, lights);
     // the work lamp on the headframe
     lights.push({ x: SHAFT_W / 2 - 17, y: -44, radius: 64, r: 1, g: 0.8, b: 0.5, intensity: 0.5, height: 24, shadow: false });
@@ -1110,8 +1320,8 @@ export class Session {
 
     const midRow = Math.floor((camY + display.h * 0.5) / TILE);
     const look = this.lookAt((camY + display.h * 0.5) / TILE);
-    // the floor ambient fades toward the Crystal Caves, where darkness is the mechanic
-    const dim = Math.min(1, Math.max(0.35, 1 - (midRow - 250) / 80));
+    // the floor ambient fades toward the Crystal Caves, where darkness is the mechanic, and partly returns below them
+    const dim = midRow >= 395 ? Math.min(0.62, 0.35 + ((midRow - 395) / 20) * 0.27) : Math.min(1, Math.max(0.35, 1 - (midRow - 250) / 80));
     const env: Environment = { day: look.day, cave: look.cave, ambient: [0.25 * dim, 0.26 * dim, 0.33 * dim] };
     const grid = this.gridInfo();
     frame.resolve(grid, env);
@@ -1126,14 +1336,20 @@ export class Session {
     frame.external(() => fx.particles.draw(frame));
     const pointer = inPlay ? { x: input.x + camX, y: input.y + camY } : null;
     this.drawGroundMarks(pointer);
-    if (this.aim) this.drawBlastArea(pointer);
+    this.deep.drawSight(frame, sim);
+    if (this.aim === 'dynamite') this.drawBlastArea(pointer);
+    else if (this.aim === 'pillar') this.drawPillarTarget(pointer);
+    else if (this.aim === 'flare') this.drawFlareLanding(pointer);
     else this.drawSelection();
     frame.endEffects();
     // a quake tints the picture and pulls the vignette in, in a slow pulse
     const throb = sim.quaking ? 0.5 + Math.sin(this.seconds * 9) * 0.5 : 0;
+    const beat = this.deep.beat;
     const grade = sim.quaking
       ? ([look.grade[0] * (1.05 + throb * 0.07), look.grade[1] * (0.98 - throb * 0.03), look.grade[2] * (0.94 - throb * 0.04)] as const)
-      : look.grade;
+      : beat > 0
+        ? ([look.grade[0] * (1 + beat * 0.07), look.grade[1] * (1 + beat * 0.01), look.grade[2] * (1 + beat * 0.05)] as const)
+        : look.grade;
     frame.finish({ flash: fx.flash, chroma: fx.chroma + (sim.quaking ? 0.6 : 0), vignette: sim.quaking ? 0.72 : 0.5, grade });
 
     // ---- interface
@@ -1146,7 +1362,9 @@ export class Session {
     this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2), this.ui.bossShown ? BOSS_ROOM : 0);
     if (this.showOverlay) this.drawOverlay();
     if (input.inside) {
-      if (inPlay && this.aim) this.drawStick(input.x, input.y);
+      if (inPlay && this.aim === 'dynamite') this.drawStick(input.x, input.y);
+      else if (inPlay && this.aim === 'flare') this.canvas.sprite('flare', input.x - 1, input.y - 7 + Math.round(Math.sin(this.seconds * 8)));
+      else if (inPlay && this.aim === 'pillar') this.canvas.sprite('icon_pillar', input.x - 8, input.y - 8);
       else if (inPlay) this.drawPick(input.x, input.y);
       else this.canvas.sprite('cursor_arrow', input.x, input.y);
     }
@@ -1213,7 +1431,8 @@ export class Session {
     const oy = frame.originY;
 
     this.machines.draw(frame, this.sim, alpha, this.entities.ropeTop);
-    this.entities.drawLift(frame, this.sim, liftY);
+    this.entities.drawLift(frame, this.sim, liftY, alpha);
+    this.deep.drawWorld(frame, this.sim, alpha);
 
     const r0 = Math.max(0, Math.floor(oy / TILE));
     const r1 = Math.min(world.rows - 1, Math.floor((oy + frame.th) / TILE));
@@ -1329,7 +1548,8 @@ export class Session {
     const pulse = 0.5 + Math.sin(this.seconds * 7) * 0.5;
     const key = assets.rect('keystone');
     const hover = pointer ? this.hover : null;
-    const numbers = sim.extras.has('fallNumbers');
+    // Fall Numbers, and in the stress view the Stress Lens: what each keystone holds up
+    const numbers = sim.extras.has('fallNumbers') || (this.stressView && sim.blueprints.has('stressLens'));
     this.keystones.length = 0;
 
     // ---- stress view: what hangs on a single tile, and which tiles those are
@@ -1410,9 +1630,19 @@ export class Session {
       const row = (i - col) / cols;
       c.text(String(load[i]), col * TILE + 8 - camX, row * TILE - 2 - camY, { font: 'bold', outline: true, align: 'center', color: COLORS.gold });
     }
+    // a pillar charge being aimed: how much its prop holds up
+    if (inPlay && this.aim === 'pillar' && this.pillarAim >= 0) {
+      const pc = this.pillarAim % cols;
+      const pr = (this.pillarAim - pc) / cols;
+      c.text(t('pillar.holds', load[this.pillarAim]), pc * TILE + 8 - camX, pr * TILE - 4 - camY, { font: 'bold', outline: true, align: 'center', color: COLORS.bad });
+    }
+    if (inPlay) this.drawHeat();
     if (inPlay && sim.preview.tiles >= 2 && !this.aim) {
-      const text = t('cavein.preview', sim.preview.tiles);
       const big = sim.preview.tiles >= CAVE_IN_MIN_TILES;
+      // the Stress Lens says how big a quake it would be
+      const text = big && sim.blueprints.has('stressLens')
+        ? t('cavein.lens', sim.preview.tiles, magnitude(sim.preview.mass).toFixed(1))
+        : t('cavein.preview', sim.preview.tiles);
       c.text(text, this.input.x + 12, this.input.y + 8, { outline: true, font: big ? 'bold' : 'body', color: big ? COLORS.gold : COLORS.dim });
     }
   }
@@ -1463,6 +1693,62 @@ export class Session {
     }
     // where it will lie: a small mark when that is not under the pointer
     if (Math.abs(y - pointer.y) > TILE) this.mark(Math.round(x) - 2, Math.round(y) - 1, 5, 2, 1, 0.8, 0.4, 0.9);
+  }
+
+  /** While aiming a pillar charge: the tile it would blow (the same choice the charge makes). */
+  private drawPillarTarget(pointer: { x: number; y: number } | null): void {
+    this.pillarAim = -1;
+    if (!pointer) return;
+    const sim = this.sim;
+    const i = sim.bestKeystone(Math.floor(pointer.x / TILE), Math.floor(pointer.y / TILE), PILLAR_REACH, PILLAR_REACH, false);
+    if (i < 0) return;
+    this.pillarAim = i;
+    const cols = sim.world.cols;
+    const c = i % cols;
+    const r = (i - c) / cols;
+    const pulse = 0.5 + Math.sin(this.seconds * 9) * 0.5;
+    this.mark(c * TILE, r * TILE, TILE, TILE, 1, 0.3, 0.2, 0.25 + 0.3 * pulse);
+    this.mark(c * TILE, r * TILE, TILE, 1, 1, 0.5, 0.3, 0.9);
+    this.mark(c * TILE, r * TILE + TILE - 1, TILE, 1, 1, 0.5, 0.3, 0.9);
+    this.mark(c * TILE, r * TILE, 1, TILE, 1, 0.5, 0.3, 0.9);
+    this.mark(c * TILE + TILE - 1, r * TILE, 1, TILE, 1, 0.5, 0.3, 0.9);
+  }
+
+  /** While aiming a flare: where it will come to rest, and the ring of its light the Mirror Plate counts. */
+  private drawFlareLanding(pointer: { x: number; y: number } | null): void {
+    if (!pointer) return;
+    const w = this.sim.world;
+    const col = Math.floor(pointer.x / TILE);
+    let row = Math.floor(pointer.y / TILE);
+    let y = pointer.y;
+    if (!w.isSolid(col, row)) {
+      while (row + 1 < w.rows && !w.isSolid(col, row + 1)) row++;
+      y = (row + 1) * TILE - 3;
+    }
+    const radius = FLARE_LIGHT_RADIUS * SLAB_LIT_SHARE;
+    const spin = this.seconds * 0.6;
+    for (let k = 0; k < 28; k++) {
+      const a = spin + (k / 28) * Math.PI * 2;
+      this.mark(Math.round(pointer.x + Math.cos(a) * radius), Math.round(y - 6 + Math.sin(a) * radius), 1, 1, 1, 0.55, 0.45, 0.7);
+    }
+    this.mark(Math.round(pointer.x) - 2, Math.round(y) - 1, 5, 2, 1, 0.6, 0.45, 0.9);
+  }
+
+  /** The pick's heat, beside the pointer, while it is warm: a small thermometer that blinks when overheated. */
+  private drawHeat(): void {
+    const h = this.sim.heat;
+    if (h.level < 0.02 && !h.overheated) return;
+    const c = this.canvas;
+    const x = this.input.x + 13;
+    const y = this.input.y - 30;
+    const height = 22;
+    const fill = Math.round((height - 2) * h.level);
+    const hot = h.overheated;
+    const blink = hot && (this.ticks >> 3) % 2 === 0;
+    c.rect(x, y, 5, height, COLORS.ink, 0.85);
+    c.rect(x + 1, y + 1 + (height - 2 - fill), 3, fill, hot ? COLORS.bad : h.level > 0.7 ? RAMPS.lava[3] : RAMPS.lava[4]);
+    c.rect(x + 1, y + 1 + (height - 2 - fill), 1, fill, COLORS.white, 0.3);
+    if (hot) c.text('!', x + 2, y - 10, { font: 'bold', outline: true, align: 'center', color: blink ? COLORS.white : COLORS.bad });
   }
 
   /** The aiming cursor: a stick of dynamite with a sputtering fuse. */

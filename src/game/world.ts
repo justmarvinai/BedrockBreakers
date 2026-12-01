@@ -75,6 +75,17 @@ export class World {
     return this.tiles[row * this.cols + col];
   }
 
+  /**
+   * Rubble tiles in rows r0..r1 (tests and the smoke test count what
+   * cave-ins left; the Ruins' rooms are generated full of rubble).
+   */
+  countLoose(r0 = 0, r1 = this.rows - 1): number {
+    let n = 0;
+    const end = (Math.min(this.rows - 1, r1) + 1) * this.cols;
+    for (let i = Math.max(0, r0) * this.cols; i < end; i++) if (LOOSE[this.tiles[i]]) n++;
+    return n;
+  }
+
   isOpen(col: number, row: number): boolean {
     return this.tileAt(col, row) === Tile.Air;
   }

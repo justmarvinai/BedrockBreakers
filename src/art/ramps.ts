@@ -33,17 +33,17 @@ export const RAMPS = {
   crystalMagenta: r('3a1240', '6a1d6e', '9c2f98', 'cc58c0', 'f09ae0', 'ffe0f6'),
   // ---- Magma: charcoal basalt, dark maroon wall, lava
   magma: r('140f13', '211819', '302222', '412e2b', '553c35', '6b4b40', '85604f'),
-  magmaWall: r('16080a', '210c0e', '2e1112', '3c1717', '4c1d1c'),
+  magmaWall: r('22100f', '311616', '421d1c', '552624', '6a302c'),
   lava: r('3a0a04', '7a1a06', 'c03a0a', 'f06a10', 'ff9a28', 'ffd060', 'fff4c0'),
   slag: r('100c12', '1c161e', '2a212c', '3a2e3c', '4d3e4e', '635262'),
   // ---- Ancient Ruins: moss teal stone, deep teal wall, cut masonry, rune green
   ruin: r('102220', '18322d', '22433c', '2e554c', '3d685d', '4f7c6e', '689483'),
-  ruinWall: r('08130f', '0c1b17', '11241f', '172e28', '1e3932'),
+  ruinWall: r('0f1f1a', '152a24', '1c362f', '24433a', '2e5247'),
   masonry: r('1c2622', '293631', '374740', '485a51', '5c6e63', '738578', '8e9f8f'),
   rune: r('0c2a14', '17502a', '22803e', '3cb85a', '78e890', 'c8ffd4'),
   // ---- Core: plum-violet rock, void purple wall, hot pink light
   core: r('1c0b1e', '2c1132', '3e1946', '53235c', '6a2f72', '843d8a', 'a352a8'),
-  coreWall: r('0b050f', '130919', '1b0d23', '23112d', '2d1739'),
+  coreWall: r('251128', '321836', '402044', '4f2954', '5f3364'),
   corePink: r('4a0c2e', '8a1850', 'c82a6e', 'f04c8e', 'ff8ab8', 'ffd0e4', 'fff4fa'),
   // ---- Slabs
   hardpan: r('211915', '3a2c23', '574333', '755b42', '937553', 'b19268', 'c9ad80'),

@@ -18,16 +18,22 @@ const DAY_END_M = 300;
 /**
  * "Work light": every dug-out cell is lit a little so the mine you have
  * opened stays readable. It fades out toward the Crystal Caves, where
- * darkness becomes the biome's mechanic.
+ * darkness becomes the biome's mechanic, and comes partly back below them:
+ * the deep biomes glow from beneath (lava, runes, the Core).
  */
 const CAVE_LIGHT_TOP = 0.7;
 const CAVE_LIGHT_DEEP = 0.56;
 const CAVE_FADE_FROM_M = 270;
 const CAVE_FADE_TO_M = 330;
 const CAVE_LIGHT_DARK = 0.3;
+const CAVE_RISE_FROM_M = 395;
+const CAVE_RISE_TO_M = 415;
+const CAVE_LIGHT_BELOW = 0.46;
 
 /** Work-light level 0..1 for open cells at a depth in meters. */
 export function caveLight(depthM: number): number {
+  if (depthM >= CAVE_RISE_TO_M) return CAVE_LIGHT_BELOW;
+  if (depthM >= CAVE_RISE_FROM_M) return CAVE_LIGHT_DARK + ((CAVE_LIGHT_BELOW - CAVE_LIGHT_DARK) * (depthM - CAVE_RISE_FROM_M)) / (CAVE_RISE_TO_M - CAVE_RISE_FROM_M);
   if (depthM >= CAVE_FADE_TO_M) return CAVE_LIGHT_DARK;
   const base = CAVE_LIGHT_TOP + (CAVE_LIGHT_DEEP - CAVE_LIGHT_TOP) * Math.min(1, Math.max(0, depthM / CAVE_FADE_FROM_M));
   if (depthM <= CAVE_FADE_FROM_M) return base;

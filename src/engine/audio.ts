@@ -440,7 +440,123 @@ export class Audio {
     } else if (biome === 3 && roll < 1 / 120) {
       const f = [1175, 1319, 1568, 1760, 2093][Math.floor(Math.random() * 5)];
       this.tone(f, f, 1.6, 0.025, 'sine');
+    } else if (biome === 4 && roll < 1 / 90) {
+      // the Magma: a bubble pops somewhere, or the ground groans with heat
+      if (Math.random() < 0.7) this.tone(180 + Math.random() * 120, 60, 0.12, 0.05, 'sine');
+      else this.burst(70, 0.7, 0.4, 1.2, 0.12, 'lowpass');
+    } else if (biome === 5 && roll < 1 / 200) {
+      // the Ruins: wind through old halls, a far echo of stone
+      this.burst(700 + Math.random() * 300, 2.5, 0.5, 1.8, 0.05);
+      if (Math.random() < 0.4) setTimeout(() => this.tone(330, 320, 0.8, 0.02, 'triangle'), 300);
     }
+  }
+
+  /** Lava pours out of a broken pocket: a heavy gush and bubbles. */
+  lava(): void {
+    this.burst(220, 0.8, 0.01, 0.5, 0.6, 'lowpass');
+    this.burst(900, 1.2, 0.02, 0.35, 0.18);
+    for (let i = 0; i < 4; i++) setTimeout(() => this.tone(160 + Math.random() * 140, 70, 0.1, 0.12, 'sine'), 80 + i * 70);
+  }
+
+  /** Steam: lava cooling, a stone dropped into it, an overheated pick. */
+  steam(level = 1): void {
+    this.burst(5200, 0.7, 0.01, 0.35 * level + 0.1, 0.22 * level, 'highpass');
+  }
+
+  /** The pick overheats: a sizzle, and a falling whistle. */
+  overheat(): void {
+    this.burst(4800, 0.8, 0.005, 0.6, 0.35, 'highpass');
+    this.tone(1400, 520, 0.45, 0.08, 'square');
+  }
+
+  /** The pick is cool enough to strike again: a short bright ping. */
+  cooled(): void {
+    this.tone(1320, 1760, 0.12, 0.08, 'triangle');
+  }
+
+  /** A strike asked of an overheated pick: a little hiss. */
+  sizzle(): void {
+    this.burst(6000, 1, 0.003, 0.12, 0.18, 'highpass');
+  }
+
+  /** A keystone gives: a crack, then the arch's stones coming down. */
+  arch(): void {
+    this.burst(1600, 1.4, 0.001, 0.08, 0.5);
+    this.tone(140, 60, 0.4, 0.4);
+    for (let i = 0; i < 5; i++) setTimeout(() => this.burst(400 + Math.random() * 300, 1, 0.002, 0.12, 0.3, 'lowpass'), 90 + i * 70);
+  }
+
+  /** A rune stone opens: a cool, old chime. */
+  rune(): void {
+    [440, 523, 659, 880].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.8, 0.08, 'triangle'), i * 90));
+    setTimeout(() => this.tone(1760, 1740, 1.2, 0.03, 'sine'), 380);
+  }
+
+  /** A relic chest: a royal fanfare. */
+  relic(): void {
+    this.tone(220, 330, 0.18, 0.08, 'sawtooth');
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.35, 0.12, 'square'), 120 + i * 100));
+    setTimeout(() => {
+      this.tone(1047, 1047, 1.1, 0.1, 'triangle');
+      this.tone(1319, 1319, 1.1, 0.08, 'triangle');
+      this.tone(1568, 1568, 1.1, 0.06, 'triangle');
+    }, 560);
+  }
+
+  /** A rune lock breaks; the last one rings longer. */
+  lockBreak(last: boolean): void {
+    this.burst(900, 1.2, 0.001, 0.15, 0.6, 'lowpass');
+    this.tone(784, 392, 0.5, 0.1, 'triangle');
+    if (last) [392, 523, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.9, 0.1, 'triangle'), 200 + i * 110));
+  }
+
+  /** Core rock grows back: a soft, wet crunch. */
+  regrow(): void {
+    this.burst(300, 1.6, 0.05, 0.25, 0.12, 'lowpass');
+  }
+
+  /** The Bedrock changes its rule: a short low horn. */
+  phase(): void {
+    this.tone(98, 92, 0.8, 0.2, 'sawtooth');
+    this.tone(147, 139, 0.8, 0.1, 'sawtooth');
+    this.burst(80, 0.8, 0.1, 0.8, 0.3, 'lowpass');
+  }
+
+  /** The heart of the world, far below: two low thumps. */
+  heartbeat(level: number): void {
+    if (level <= 0) return;
+    this.tone(62, 40, 0.18, 0.35 * level);
+    setTimeout(() => this.tone(58, 38, 0.16, 0.25 * level), 230);
+  }
+
+  /** A flare is struck: a hiss that catches. */
+  flare(): void {
+    this.burst(2600, 0.7, 0.04, 0.5, 0.3);
+    this.tone(300, 900, 0.2, 0.05, 'sawtooth');
+  }
+
+  /** A pillar charge: a sharp, close blast. */
+  pillar(): void {
+    this.burst(600, 0.8, 0.002, 0.3, 0.8, 'lowpass');
+    this.tone(120, 40, 0.35, 0.6);
+  }
+
+  /** The Seismic Hammer: one enormous blow and the ground ringing after it. */
+  hammer(): void {
+    this.burst(90, 0.6, 0.002, 1.6, 1.3, 'lowpass');
+    this.tone(55, 22, 1.4, 0.9);
+    this.tone(220, 200, 1.2, 0.06, 'triangle');
+  }
+
+  /** The Auto-Mortar fires: a hollow thunk. */
+  mortar(): void {
+    this.tone(180, 90, 0.18, 0.4);
+    this.burst(800, 1, 0.002, 0.1, 0.25, 'lowpass');
+  }
+
+  /** The Rubble Chute takes a tile: a rattle down a tin chute. */
+  chute(): void {
+    for (let i = 0; i < 3; i++) setTimeout(() => this.burst(1800 + Math.random() * 800, 3, 0.001, 0.04, 0.12), i * 40);
   }
 
   /** A large explosion (effects lab now, dynamite later). */
