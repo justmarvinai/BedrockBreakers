@@ -680,6 +680,14 @@ const EN = {
   'display.shake.half': 'Half',
   'display.shake.full': 'Full',
   'display.sound': 'Sound',
+  'display.volume.effects': 'Effects',
+  'display.volume.music': 'Music',
+  'display.volume.ambience': 'Ambience',
+  'display.volume.effects.tip': 'Digging, cave-ins, the shop: every sound the game makes.',
+  'display.volume.music.tip': 'Music made for each biome; it grows busier with the mine.',
+  'display.volume.ambience.tip': 'The air of the place: wind, drips, birds, the hum of the deep.',
+  'display.volume.off': 'Off',
+  'display.volume.pct': '{0}%',
   'display.sound.on': 'On',
   'display.sound.off': 'Off',
   'display.sound.off.tip': 'Also the M key.',
@@ -1322,6 +1330,15 @@ const EN = {
   'floor.refinery': 'Refinery',
   'floor.refinery.text': 'Refines the ore before it is sold: every sale pays more.',
   'floor.refinery.effect': '+{0}% sale price',
+
+  // ?bench: the stress scene's result
+  'bench.title': 'Benchmark: {0} s of heavy play measured',
+  'bench.setup': 'Quality {0}, view {1}',
+  'bench.frame': 'Frame ms: avg {0}  median {1}  p95 {2}  p99 {3}  worst {4}',
+  'bench.gpu': 'GPU ms: avg {0}  p95 {1}  worst {2}',
+  'bench.noGpu': 'GPU time: this browser does not offer a timer',
+  'bench.load': 'Peak quads {0}, lights {1}; {2} cave-ins, {3} blasts',
+  'bench.note': 'Also in the console as JSON. Reload to play.',
 
   // shown instead of the game when the browser cannot run it
   'boot.noWebGL': 'This game needs WebGL2, which this browser or graphics driver does not provide.',

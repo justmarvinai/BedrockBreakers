@@ -291,10 +291,12 @@ export class Frame {
     const p = this.use(this.pLight, this.tw, this.th);
     p.tex('uNormal', 0, this.gbuffer.textures[1]).tex('uEmissive', 1, this.gbuffer.textures[2]);
     let shadowed = 0;
+    let drawn = 0;
     for (const l of list) {
       const x = l.x - this.originX;
       const y = l.y - this.originY;
       if (x + l.radius < 0 || y + l.radius < 0 || x - l.radius > this.tw || y - l.radius > this.th) continue;
+      if (++drawn > this.quality.maxLights) break;
       const steps = l.shadow && shadowed < this.quality.shadowLights ? this.quality.shadowSteps : 0;
       if (steps > 0) shadowed++;
       this.batch.quad(

@@ -329,7 +329,7 @@ export class FactoryView {
       if (f.built('refinery')) {
         const g = FACTORY_SPOTS.gauge;
         const [gr, gg, gb] = FACTORY_LIGHTS.gauge;
-        out.push({ x: FACTORY_X + g.x + 3, y: floorTop(4) + g.y + 8, radius: 20, r: gr, g: gg, b: gb, intensity: 0.35, height: 8, shadow: false });
+        out.push({ x: FACTORY_X + g.x + 3, y: floorTop(4) + g.y + 8, radius: 20, r: gr, g: gg, b: gb, intensity: 0.2, height: 8, shadow: false });
       }
       if (Math.floor(s / 0.7) % 2 === 0) {
         const b = FACTORY_SPOTS.beacon;

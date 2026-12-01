@@ -33,6 +33,10 @@ export interface SavedSettings {
   scale: number;
   shake: number;
   muted: boolean;
+  /** Mix levels (milestone 9; missing: the defaults). */
+  effects?: number;
+  music?: number;
+  ambience?: number;
 }
 
 /**

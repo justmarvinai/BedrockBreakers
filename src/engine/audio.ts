@@ -1,15 +1,52 @@
+import { Music } from './music';
+
+/** The three mixes the player sets apart: sound effects, music, ambience. */
+export type Bus = 'effects' | 'music' | 'ambience';
+
+/** Sounds playing at once; more are dropped (a crowd of them is only noise, and costs). */
+const MAX_VOICES = 40;
+
+/** Below this level the soft clipper passes sound untouched; above it a tanh knee bends it toward the ceiling. */
+const KNEE = 0.6;
+
+/**
+ * The soft clipper's curve over inputs of -2..2 (the shaper is fed half the
+ * signal, so +6 dBFS still lands on the curve): unity up to KNEE, then a
+ * tanh knee that never quite reaches full scale.
+ */
+function softClip(): Float32Array<ArrayBuffer> {
+  const n = 2049;
+  const curve = new Float32Array(n);
+  const room = 0.99 - KNEE;
+  for (let i = 0; i < n; i++) {
+    const v = ((i / (n - 1)) * 2 - 1) * 2;
+    const a = Math.abs(v);
+    curve[i] = Math.sign(v) * (a <= KNEE ? a : KNEE + room * Math.tanh((a - KNEE) / room));
+  }
+  return curve;
+}
+
 /**
  * Sound effects synthesised in code with WebAudio: no audio files.
  * Each sound is a short recipe of noise and tones through a filter and an
  * envelope, with a little random variation so repeats do not sound robotic.
  * The context is created on the first user gesture (a browser requirement).
+ *
+ * The mix: effects, music and ambience each have a bus with its own level;
+ * the buses meet in the master gain, which feeds a soft limiter, so a pile
+ * of sounds at once is squeezed rather than clipped.
  */
 export class Audio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private buses: Record<Bus, GainNode> | null = null;
+  private music: Music | null = null;
   private noise: AudioBuffer | null = null;
+  private voices = 0;
   muted = false;
   volume = 0.6;
+  /** Each bus's level, 0..1 (from the settings). */
+  readonly levels: Record<Bus, number> = { effects: 1, music: 0.5, ambience: 0.75 };
 
   /** Call from a user gesture (first click or key). Safe to call repeatedly. */
   unlock(): void {
@@ -19,10 +56,32 @@ export class Audio {
     }
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    this.ctx = new Ctor();
-    this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : this.volume;
-    this.master.connect(this.ctx.destination);
+    const ctx = new Ctor();
+    this.ctx = ctx;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.25;
+    // what is faster than the limiter is rounded off, never cut (measured: a pile-up of effects reached full scale without it)
+    const half = ctx.createGain();
+    half.gain.value = 0.5;
+    const clip = ctx.createWaveShaper();
+    clip.curve = softClip();
+    limiter.connect(half).connect(clip).connect(ctx.destination);
+    const master = ctx.createGain();
+    master.gain.value = this.muted ? 0 : this.volume;
+    master.connect(limiter);
+    this.master = master;
+    const bus = (b: Bus): GainNode => {
+      const g = ctx.createGain();
+      g.gain.value = this.levels[b];
+      g.connect(master);
+      return g;
+    };
+    this.buses = { effects: bus('effects'), music: bus('music'), ambience: bus('ambience') };
+    this.music = new Music(ctx, this.buses.music);
     // one second of white noise, reused by every percussive sound
     this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -44,9 +103,30 @@ export class Audio {
     if (this.master) this.master.gain.value = muted ? 0 : this.volume;
   }
 
-  private burst(freq: number, q: number, attack: number, decay: number, gain: number, type: BiquadFilterType = 'bandpass'): void {
+  /** Sets one bus's level (0..1), smoothly. */
+  setLevel(bus: Bus, level: number): void {
+    this.levels[bus] = level;
+    if (this.buses && this.ctx) this.buses[bus].gain.setTargetAtTime(level, this.ctx.currentTime, 0.05);
+  }
+
+  /** The music, every tick: the mood (the biome in view; 7 is the Abyss) and how busy the mine is (0..1). */
+  musicTick(mood: number, activity: number): void {
+    // (while the context is suspended its clock stands still, so nothing piles up)
+    if (!this.music || this.muted || this.levels.music <= 0) return;
+    this.music.update(mood, activity);
+  }
+
+  /** Room for one more sound? Counts it if so. */
+  private voice(node: AudioScheduledSourceNode): boolean {
+    if (this.voices >= MAX_VOICES) return false;
+    this.voices++;
+    node.onended = () => this.voices--;
+    return true;
+  }
+
+  private burst(freq: number, q: number, attack: number, decay: number, gain: number, type: BiquadFilterType = 'bandpass', bus: Bus = 'effects'): void {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noise || this.muted) return;
+    if (!ctx || !this.buses || !this.noise || this.muted) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -59,13 +139,14 @@ export class Audio {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-    src.connect(filter).connect(g).connect(this.master);
+    if (!this.voice(src)) return;
+    src.connect(filter).connect(g).connect(this.buses[bus]);
     src.start(t, Math.random() * 0.5, attack + decay + 0.05);
   }
 
-  private tone(freq: number, toFreq: number, decay: number, gain: number, type: OscillatorType = 'sine'): void {
+  private tone(freq: number, toFreq: number, decay: number, gain: number, type: OscillatorType = 'sine', bus: Bus = 'effects'): void {
     const ctx = this.ctx;
-    if (!ctx || !this.master || this.muted) return;
+    if (!ctx || !this.buses || this.muted) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     osc.type = type;
@@ -74,7 +155,8 @@ export class Audio {
     const g = ctx.createGain();
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-    osc.connect(g).connect(this.master);
+    if (!this.voice(osc)) return;
+    osc.connect(g).connect(this.buses[bus]);
     osc.start(t);
     osc.stop(t + decay + 0.02);
   }
@@ -266,13 +348,13 @@ export class Audio {
    */
   drill(level: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noise) return;
+    if (!ctx || !this.buses || !this.noise) return;
     if (Math.abs(level - this.drillLevel) < 0.01) return;
     this.drillLevel = level;
     if (!this.drillNodes) {
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      gain.connect(this.master);
+      gain.connect(this.buses.effects);
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.value = 52;
@@ -426,11 +508,11 @@ export class Audio {
    */
   ambience(biome: number, depthM: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noise || this.muted) return;
+    if (!ctx || !this.buses || !this.noise || this.muted) return;
     if (!this.bed) {
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      gain.connect(this.master);
+      gain.connect(this.buses.ambience);
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 400;
@@ -460,24 +542,24 @@ export class Audio {
     const roll = Math.random();
     if (biome === 0 && depthM < 12 && roll < 1 / 160) {
       const f = 2600 + Math.random() * 900;
-      this.tone(f, f * 1.25, 0.06, 0.03, 'sine');
-      setTimeout(() => this.tone(f * 1.1, f * 0.9, 0.08, 0.03, 'sine'), 90);
+      this.tone(f, f * 1.25, 0.06, 0.03, 'sine', 'ambience');
+      setTimeout(() => this.tone(f * 1.1, f * 0.9, 0.08, 0.03, 'sine', 'ambience'), 90);
     } else if (biome === 1 && roll < 1 / 100) {
       const f = 1700 + Math.random() * 900;
-      this.tone(f, f * 1.4, 0.09, 0.05, 'sine');
+      this.tone(f, f * 1.4, 0.09, 0.05, 'sine', 'ambience');
     } else if (biome === 2 && roll < 1 / 260) {
-      this.burst(600, 0.4, 0.6, 1.6, 0.12, 'lowpass');
+      this.burst(600, 0.4, 0.6, 1.6, 0.12, 'lowpass', 'ambience');
     } else if (biome === 3 && roll < 1 / 120) {
       const f = [1175, 1319, 1568, 1760, 2093][Math.floor(Math.random() * 5)];
-      this.tone(f, f, 1.6, 0.025, 'sine');
+      this.tone(f, f, 1.6, 0.025, 'sine', 'ambience');
     } else if (biome === 4 && roll < 1 / 90) {
       // the Magma: a bubble pops somewhere, or the ground groans with heat
-      if (Math.random() < 0.7) this.tone(180 + Math.random() * 120, 60, 0.12, 0.05, 'sine');
-      else this.burst(70, 0.7, 0.4, 1.2, 0.12, 'lowpass');
+      if (Math.random() < 0.7) this.tone(180 + Math.random() * 120, 60, 0.12, 0.05, 'sine', 'ambience');
+      else this.burst(70, 0.7, 0.4, 1.2, 0.12, 'lowpass', 'ambience');
     } else if (biome === 5 && roll < 1 / 200) {
       // the Ruins: wind through old halls, a far echo of stone
-      this.burst(700 + Math.random() * 300, 2.5, 0.5, 1.8, 0.05);
-      if (Math.random() < 0.4) setTimeout(() => this.tone(330, 320, 0.8, 0.02, 'triangle'), 300);
+      this.burst(700 + Math.random() * 300, 2.5, 0.5, 1.8, 0.05, 'bandpass', 'ambience');
+      if (Math.random() < 0.4) setTimeout(() => this.tone(330, 320, 0.8, 0.02, 'triangle', 'ambience'), 300);
     }
   }
 

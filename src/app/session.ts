@@ -5,7 +5,10 @@ import { oreAt } from '../art/ore';
 import { ABYSS_LOOK, BIOME_LOOKS, COLORS, RAMPS, RARITY_COLORS, rgb01, type BiomeLook } from '../art/ramps';
 import { CRACK_VARIANTS, PICK_ANGLES, PICK_PIVOT, PICK_STYLES, PICK_TIP } from '../art/sprites';
 import { ABYSS_TOP, BIOME_COUNT, FACTORY_X, FLOOR_H, FLOOR_W, METERS_PER_TILE, SHAFT_W, SLAB_ROWS, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
-import { Audio } from '../engine/audio';
+import { Audio, type Bus } from '../engine/audio';
+import { GpuTimer } from '../engine/gl/timer';
+import { FrameTimes } from '../engine/perf';
+import type { Bench } from '../debug/bench';
 import type { Display } from '../engine/display';
 import type { Device } from '../engine/gl/device';
 import { createTexture, updateTexture } from '../engine/gl/target';
@@ -54,7 +57,7 @@ import type { KeyValueStore } from '../platform/storage';
 import { Frame, type Environment, type GridInfo, type Light } from '../render/frame';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { UICanvas } from '../ui/canvas';
-import { Floaters } from '../ui/floaters';
+import { Floaters, type NumberSize } from '../ui/floaters';
 import { BOSS_ROOM, Interface } from '../ui/interface';
 import {
   biomeName,
@@ -117,6 +120,10 @@ const MUSEUM_X = 44;
 const PERK_DELAY = 36;
 /** The ground heaves this long before the Shift's cards are dealt. */
 const SHIFT_HEAVE_SECONDS = 1.6;
+/** Room above the factory's roof when the view is as high as it goes: the HUD at the top stays clear of it. */
+const SKY_ROOM = 72;
+/** How fast the music's sense of a busy mine fades (per tick: about 4 s to fall by two thirds). */
+const ACTIVITY_FADE = Math.exp(-TICK_DT / 4);
 /** Ticks between the Heart breaking and the credits. */
 const CREDITS_DELAY = Math.round(3.2 * TICK_HZ);
 
@@ -129,6 +136,10 @@ export interface Settings {
   /** 0..1 */
   shake: number;
   muted: boolean;
+  /** Levels of the three mixes, 0..1. */
+  effects: number;
+  music: number;
+  ambience: number;
 }
 
 /**
@@ -160,7 +171,7 @@ export class Session {
   private gridTex: WebGLTexture;
   private gridDirty = true;
 
-  readonly settings: Settings = { quality: 'auto', banded: false, softGlow: false, scale: 0, shake: 0.5, muted: false };
+  readonly settings: Settings = { quality: 'auto', banded: false, softGlow: false, scale: 0, shake: 0.5, muted: false, effects: 1, music: 0.5, ambience: 0.75 };
   /** Set by boot; lets effects freeze the simulation for a moment. */
   loop: LoopHandle | null = null;
   /** Where the game is saved. Null: this run is not saved (seeded runs, the effects lab). */
@@ -202,6 +213,10 @@ export class Session {
   private perkDelay = 0;
   private lastClack = 0;
   private lastDroneSound = 0;
+  /** A running average of sales: the yardstick for how big a cash number is drawn. */
+  private usualSale = 0;
+  /** How busy the mine is, 0..1: the music's layers come in with it. */
+  private activity = 0;
   private lastSlabNumber = 0;
   private lastSlabSound = 0;
   private lastBlockNote = 0;
@@ -248,6 +263,12 @@ export class Session {
   /** Smoothed time between rendered frames, in milliseconds. */
   frameMs = 16.7;
   showOverlay = false;
+  /** Frame times of the last five seconds and the GPU's time per frame (F3, `?bench`). */
+  private readonly frameTimes = new FrameTimes(300);
+  private readonly gpu: GpuTimer;
+  private lightsDrawn = 0;
+  /** `?bench`: the scripted stress scene, while it runs and with its result after. */
+  bench: Bench | null = null;
   private autoWindow = 0;
   private autoFrames = 0;
   private autoGood = 0;
@@ -260,6 +281,7 @@ export class Session {
     sim: Sim,
   ) {
     this.frame = new Frame(device);
+    this.gpu = new GpuTimer(device.gl);
     this.assets = new Assets(device.gl);
     this.canvas = new UICanvas(this.frame, this.assets);
     this.backdrop = new Backdrop(this.assets);
@@ -331,6 +353,12 @@ export class Session {
     this.settings.shake = amount;
     this.fx.shakeScale = amount;
     this.fx.flashScale = 0.4 + amount * 0.6;
+  }
+
+  /** The level of one mix (effects, music, ambience), 0..1. */
+  setVolume(bus: Bus, level: number): void {
+    this.settings[bus] = level;
+    this.audio.setLevel(bus, level);
   }
 
   setMuted(muted: boolean): void {
@@ -410,6 +438,7 @@ export class Session {
     this.entities.emptied();
     this.machines.clear();
     this.factory.clear();
+    this.usualSale = 0;
     this.aim = null;
     this.camera = new Camera(this.world);
     this.terrain.reset();
@@ -560,8 +589,8 @@ export class Session {
     const aimed = this.abilityKeys(pointer);
     this.stressView = inPlay && (input.keyDown('ShiftLeft') || input.keyDown('ShiftRight'));
     if (this.stressView) this.usedStress = true;
-    // the camera may rise above the surface view as far as the factory's tower reaches
-    this.camera.sky = Math.max(0, 16 - this.factory.top(this.sim) - Math.round(this.display.h * SURFACE_AT));
+    // the camera may rise above the surface view as far as the factory's tower reaches (its roof clear of the HUD)
+    this.camera.sky = Math.max(0, SKY_ROOM - this.factory.top(this.sim) - Math.round(this.display.h * SURFACE_AT));
     this.camera.update(this.display.h, this.scrollRows(inPlay));
 
     // a press that threw dynamite does not dig, even while it is held
@@ -584,6 +613,7 @@ export class Session {
       swapContract: this.swapQueue,
       treeNode: this.treeQueue,
       floor: this.floorQueue,
+      ...(this.bench ? this.bench.input() : {}),
     });
     this.react();
     if (this.deep.update(sim, this.fx, this.camera.y, this.display.h)) {
@@ -614,6 +644,7 @@ export class Session {
     if (this.factory.update(sim, this.fx, this.camera.y, this.display.h)) this.audio.forgeClank();
     this.ambient();
     this.machineFx();
+    this.musicTick();
     if (this.ticks - this.savedAtTick >= AUTOSAVE_TICKS) this.save();
   }
 
@@ -863,15 +894,19 @@ export class Session {
           this.entities.emptied();
           this.factory.sold(sim, e.gems);
           const text = t('hud.gain', formatCash(e.amount));
+          // a sale far above the usual is a big moment: a huge number and a punch of the counter
+          const size = this.numberSize(e.amount);
+          this.usualSale = this.usualSale > 0 ? this.usualSale * 0.85 + e.amount * 0.15 : e.amount;
+          if (size === 3) this.cashPulse = 1;
           fx.coins(lift.centerX, e.y - 14, e.amount);
           audio.sale();
           if (e.y - 70 - this.camera.y > 30 && this.inView(e.y, 0)) {
-            this.floaters.add(text, lift.centerX, e.y - 40, COLORS.gold, true, true);
+            this.floaters.add(text, lift.centerX, e.y - 40, COLORS.gold, true, Math.max(1, size) as NumberSize);
             if (e.bonus) this.floaters.add(t('sale.bonus'), lift.centerX, e.y - 62, COLORS.good, true);
           } else {
             // where it sold is out of view: show the number under the cash counter instead
             const { play } = this.layout;
-            this.floaters.add(text, play.x + Math.floor(play.w / 2), 50, COLORS.gold, false);
+            this.floaters.add(text, play.x + Math.floor(play.w / 2), 50, COLORS.gold, false, Math.min(2, size) as NumberSize);
             if (e.bonus) this.floaters.add(t('sale.bonus'), play.x + Math.floor(play.w / 2), 64, COLORS.good, false);
           }
           if (e.bonus) audio.lucky();
@@ -935,6 +970,7 @@ export class Session {
         }
         case 'cavein':
           this.caveIn(e);
+          this.activity = Math.min(1, this.activity + 0.25 + Math.min(0.4, e.tiles / 200));
           break;
         case 'impact':
           impacts++;
@@ -1323,7 +1359,7 @@ export class Session {
         audio.chest(e.rarity);
         // three lines, stacked so the big one in the middle does not cover the others
         this.floaters.add(t('find.cache', rarityName(e.rarity)), e.x, e.y - 26, color, true, e.rarity >= 2);
-        this.floaters.add(t('hud.gain', formatCash(e.cash + 1e-6)), e.x, e.y - 6, COLORS.gold, true);
+        this.floaters.add(t('hud.gain', formatCash(e.cash + 1e-6)), e.x, e.y - 6, COLORS.gold, true, Math.min(2, this.numberSize(e.cash)) as NumberSize);
         if (e.cores > 0) {
           fx.cores(e.x, e.y, e.cores);
           audio.cores();
@@ -1489,6 +1525,8 @@ export class Session {
         const mat = world.isSolid(col, row) ? tileDef(world.tileAt(col, row)).material : tileDef(world.tileAt(col0, row)).material;
         fx.grind(col * TILE + TILE / 2, y, mat, d.overdriving);
       }
+      // the reamer cuts the cage's way beside the rig
+      if (d.reamCol >= 0 && this.ticks % 4 === 0) fx.grind(d.reamCol * TILE + TILE / 2, (d.reamRow + 1) * TILE - 2, tileDef(world.tileAt(d.reamCol, d.reamRow)).material, false);
       // the drone fades with the distance from the middle of the view
       const mid = this.camera.y + this.display.h / 2;
       const near = Math.max(0, 1 - Math.abs(y - mid) / (this.display.h * 1.2));
@@ -1686,7 +1724,10 @@ export class Session {
     const { frame, display, device, assets, fx, input, sim } = this;
     const gl = device.gl;
     this.frameMs += (frameSeconds * 1000 - this.frameMs) * 0.08;
+    this.frameTimes.add(frameSeconds * 1000);
     this.autoQuality(frameSeconds);
+    this.gpu.begin();
+    const quadsBefore = frame.batch.drawn;
 
     const camY = this.camera.at(alpha);
     const camX = this.camX;
@@ -1745,6 +1786,7 @@ export class Session {
     lights.push({ x: SHAFT_W / 2 - 17, y: -44, radius: 64, r: 1, g: 0.8, b: 0.5, intensity: 0.5, height: 24, shadow: false });
     fx.emit(lights);
     frame.lights(lights);
+    this.lightsDrawn = lights.length;
 
     const midRow = Math.floor((camY + display.h * 0.5) / TILE);
     const look = this.lookAt((camY + display.h * 0.5) / TILE);
@@ -1791,6 +1833,7 @@ export class Session {
     this.ui.drawTop(this.canvas, input.x, input.y, display.w, display.h);
     this.drawControlPointer();
     if (this.showOverlay) this.drawOverlay();
+    if (this.bench?.report) this.drawBenchReport();
     if (input.inside) {
       // over the interface that lies on the play area (the ability bar, the perk cards), the plain arrow
       if (inPlay && this.ui.blocksPointer) this.canvas.sprite('cursor_arrow', input.x, input.y);
@@ -1801,6 +1844,8 @@ export class Session {
       else this.canvas.sprite('cursor_arrow', input.x, input.y);
     }
     frame.endUI();
+    this.gpu.end();
+    this.bench?.frame(frameSeconds * 1000, this.gpu.last, frame.batch.drawn - quadsBefore, this.lightsDrawn);
   }
 
   /**
@@ -2067,6 +2112,30 @@ export class Session {
     this.canvas.sprite('point_right', r.x - 14 + bob, r.y + Math.floor(r.h / 2) - 5);
   }
 
+  /**
+   * The music follows the mine: its mood is the biome in view, and how busy
+   * things are (digging, cave-ins, a quake, a boss on screen) brings in its
+   * melody and its pulse. The busyness rises fast and fades over seconds.
+   */
+  private musicTick(): void {
+    const sim = this.sim;
+    this.activity *= ACTIVITY_FADE;
+    if (this.byHand.length > 0 || this.sim.sinceSwing < 0.3) this.activity = Math.min(1, this.activity + 0.006);
+    let floor = 0;
+    if (sim.quaking) floor = 1;
+    else if (this.ui.bossShown) floor = 0.75;
+    const viewRow = Math.max(0, Math.floor((this.camera.y + this.display.h / 2) / TILE));
+    const mood = viewRow >= ABYSS_TOP ? 7 : biomeIndexForRow(Math.min(viewRow, ABYSS_TOP - 1));
+    this.audio.musicTick(mood, Math.max(floor, this.activity));
+  }
+
+  /** How loud a cash number is: by how it compares with a usual sale (the first sale is a big moment). */
+  private numberSize(amount: number): NumberSize {
+    if (this.usualSale <= 0) return 3;
+    const r = amount / this.usualSale;
+    return r < 0.15 ? 0 : r < 0.6 ? 1 : r < 2.5 ? 2 : 3;
+  }
+
   /** Interface-layer guidance that follows the world: tutorial arrows and the size of the fall under the pointer. */
   private drawGuides(camX: number, camY: number, inPlay: boolean): void {
     const c = this.canvas;
@@ -2219,13 +2288,42 @@ export class Session {
     if (Math.floor(this.seconds * 12) % 2 === 0) this.canvas.rect(x + 1, y - 9 + bob, 1, 1, COLORS.gold);
   }
 
+  /** `?bench` is over: its numbers in a panel over the play area (they are in the console as JSON too). */
+  private drawBenchReport(): void {
+    const r = this.bench?.report;
+    if (!r) return;
+    const c = this.canvas;
+    const { play } = this.layout;
+    const ms = (v: number): string => v.toFixed(1);
+    const lines = [
+      t('bench.title', r.seconds),
+      t('bench.setup', r.quality, r.view),
+      t('bench.frame', ms(r.frame.avg), ms(r.frame.p50), ms(r.frame.p95), ms(r.frame.p99), ms(r.frame.worst)),
+      r.gpu ? t('bench.gpu', ms(r.gpu.avg), ms(r.gpu.p95), ms(r.gpu.worst)) : t('bench.noGpu'),
+      t('bench.load', r.peakQuads, r.peakLights, r.caveIns, r.blasts),
+      r.renderer.slice(0, 60),
+      t('bench.note'),
+    ];
+    const w = Math.max(...lines.map((l) => c.textWidth(l))) + 24;
+    const h = lines.length * 12 + 14;
+    const x = play.x + Math.floor((play.w - w) / 2);
+    const y = play.y + Math.floor((play.h - h) / 2);
+    c.rect(x, y, w, h, COLORS.ink, 0.88);
+    c.rect(x, y, w, 1, COLORS.cyan, 0.8);
+    lines.forEach((line, i) => c.text(line, x + 12, y + 8 + i * 12, { font: i === 0 ? 'bold' : 'body', color: i === 0 ? COLORS.cyan : COLORS.cream }));
+  }
+
   /** F3: numbers for developers and for judging performance on real hardware. */
   private drawOverlay(): void {
     const c = this.canvas;
     const { play } = this.layout;
     const d = this.display;
+    const ft = this.frameTimes.summary();
     const lines = [
       `${Math.round(1000 / Math.max(1, this.frameMs))} fps  ${this.frameMs.toFixed(1)} ms`,
+      `last 5 s: avg ${ft.avg.toFixed(1)}  p95 ${ft.p95.toFixed(1)}  worst ${ft.worst.toFixed(1)} ms`,
+      this.gpu.available ? `gpu ${this.gpu.ms < 0 ? '...' : this.gpu.ms.toFixed(2) + ' ms'}` : 'gpu timer not offered by this browser',
+      `lights ${this.lightsDrawn}  particles ${this.frame.quality.particles}  ?bench for a stress test`,
       `view ${d.w}x${d.h} at ${d.scale}x`,
       `quality ${this.frame.quality.name}${this.settings.quality === 'auto' ? ' (auto)' : ''}`,
       `draw calls ${this.frame.batch.calls}  quads ${this.frame.batch.drawn}`,

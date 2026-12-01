@@ -443,7 +443,7 @@ function pressHead(): Pix {
 function gaugeGlow(): Pix {
   const g = FACTORY_SPOTS.gauge;
   const p = new Pix(g.w, g.h);
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) p.set(x, y, y < 3 ? brass[3] : x === 1 ? brass[5] : brass[4], 0.3, y < 3 ? 0.4 : 0.85);
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) p.set(x, y, y < 3 ? brass[3] : x === 1 ? brass[5] : brass[4], 0.3, y < 3 ? 0.25 : 0.5);
   return p;
 }
 

@@ -117,6 +117,19 @@ const BAR_ROOM = 36;
 export const BOSS_ROOM = 36;
 const ROW_H = 30;
 const ROW_GAP = 3;
+/** A shine sweeps over a price that can be paid: every SHINE_TICKS, taking SHINE_SWEEP of them. */
+const SHINE_TICKS = 170;
+const SHINE_SWEEP = 22;
+/** Ticks a dock tab's page takes to slide into place. */
+const SLIDE_TICKS = 6;
+
+/** The shine over a button: a slanted streak two pixels wide, inside its frame. */
+function drawShine(c: UICanvas, at: number, x: number, y: number, w: number, h: number): void {
+  for (let j = 2; j < h - 2; j++) {
+    const sx = at + ((h - j) >> 1);
+    if (sx >= x + 2 && sx < x + w - 3) c.rect(sx, y + j, 2, 1, COLORS.white, 0.3);
+  }
+}
 /** Most lines one shop group has: the footer sits under that many rows, whatever the group. */
 const MOST_ROWS = 7;
 /** The Workshop's groups: the icon on each group's button. */
@@ -272,6 +285,9 @@ export class Interface {
   private workshopShown = false;
   private factoryNew = false;
   private factoryShown = false;
+  /** The page on show and the ticks left of its slide into place. */
+  private slidTab: Tab = 'shop';
+  private slide = 0;
   /** The Workshop group on show. */
   private workshopGroup: BlueprintGroup = 'picks';
   /** The boss bar's white chip: HP as it was a moment ago, catching up with the real value. */
@@ -348,8 +364,10 @@ export class Interface {
       color = COLORS.white;
     } else if (down) sprite = 'ui_btn_down';
     else if (hot) sprite = 'ui_btn_hover';
+    const shine = style === 'go' ? this.shineAt(id, x, w, h) : null;
     this.push((c) => {
       c.nine(sprite, x, y, w, h, 4);
+      if (shine !== null) drawShine(c, shine, x, y, w, h);
       c.text(label, x + Math.floor(w / 2), y + Math.floor((h - 7) / 2) + (down ? 1 : 0), { align: 'center', color });
     });
     if (clicked) this.session.audio.click();
@@ -389,8 +407,10 @@ export class Interface {
       if (afford && this.heldTicks >= REPEAT_DELAY && (this.heldTicks - REPEAT_DELAY) % REPEAT_EVERY === 0) fire = true;
     }
     const sprite = !afford ? 'ui_btn_off' : hot ? 'ui_btn_go_hover' : 'ui_btn_go';
+    const shine = afford ? this.shineAt(id, x, w, h) : null;
     this.push((c) => {
       c.nine(sprite, x, y, w, h, 4);
+      if (shine !== null) drawShine(c, shine, x, y, w, h);
       // how close the money is, on a thin gauge under the button
       if (!afford) {
         c.rect(x + 1, y + h + 1, w - 2, 1, COLORS.ink, 0.9);
@@ -399,6 +419,18 @@ export class Interface {
       c.text(label, x + Math.floor(w / 2), y + Math.floor((h - 7) / 2) + (held && afford ? 1 : 0), { align: 'center', color: afford ? COLORS.white : COLORS.dim });
     });
     return fire;
+  }
+
+  /**
+   * A price that can be paid catches the eye now and then: a shine sweeps
+   * across it, each button at its own time. Returns where the sweep is this
+   * tick, or null.
+   */
+  private shineAt(id: string, x: number, w: number, h: number): number | null {
+    let seed = 0;
+    for (let i = 0; i < id.length; i++) seed = (seed * 31 + id.charCodeAt(i)) >>> 0;
+    const phase = (this.session.ticks + seed) % SHINE_TICKS;
+    return phase < SHINE_SWEEP ? x - h + Math.round((phase / SHINE_SWEEP) * (w + h)) : null;
   }
 
   /** Flashes a row (a shop line, a blueprint or a floor of the factory, when it was bought). */
@@ -1273,14 +1305,20 @@ export class Interface {
     const gx = x + w - 7 - gearW;
     tab('display', gx, gearW, (c, on, hot) => c.sprite('icon_gear', gx + 3, 8, on || hot ? COLORS.white : COLORS.muted), t('tab.display.tip'));
 
-    if (this.tab === 'shop') this.shopTab(x, 32, w);
-    else if (this.tab === 'factory') this.factoryTab(x, 32, w);
-    else if (this.tab === 'workshop') this.workshopTab(x, 32, w);
-    else if (this.tab === 'crew') this.crewTab(x, 32, w);
-    else if (this.tab === 'journal') this.journalTab(x, 32, w);
-    else if (this.tab === 'museum') this.museumTab(x, 32, w);
-    else if (this.tab === 'tectonics') this.tectonicsTab(x, 32, w);
-    else this.displayTab(x, 32, w);
+    // a new page slides up into place
+    if (this.tab !== this.slidTab) {
+      this.slidTab = this.tab;
+      this.slide = SLIDE_TICKS;
+    } else if (this.slide > 0) this.slide--;
+    const top = 32 + Math.round((this.slide / SLIDE_TICKS) ** 2 * 10);
+    if (this.tab === 'shop') this.shopTab(x, top, w);
+    else if (this.tab === 'factory') this.factoryTab(x, top, w);
+    else if (this.tab === 'workshop') this.workshopTab(x, top, w);
+    else if (this.tab === 'crew') this.crewTab(x, top, w);
+    else if (this.tab === 'journal') this.journalTab(x, top, w);
+    else if (this.tab === 'museum') this.museumTab(x, top, w);
+    else if (this.tab === 'tectonics') this.tectonicsTab(x, top, w);
+    else this.displayTab(x, top, w);
   }
 
   private shopTab(x: number, top: number, w: number): void {
@@ -2070,7 +2108,19 @@ export class Interface {
     label(t('display.sound'));
     const snd = this.choice('sound', left, row, inner, [t('display.sound.on'), t('display.sound.off')], set.muted ? 1 : 0, ['', t('display.sound.off.tip')]);
     if (snd >= 0) s.setMuted(snd === 1);
-    row += 21;
+    row += 17;
+    // the three mixes, each in quarters
+    const steps = [0, 0.25, 0.5, 0.75, 1];
+    const stepLabels = steps.map((v) => (v === 0 ? t('display.volume.off') : t('display.volume.pct', Math.round(v * 100))));
+    for (const bus of ['effects', 'music', 'ambience'] as const) {
+      const vy = row;
+      this.push((c) => c.text(t(`display.volume.${bus}`), left, vy + 3, { color: COLORS.dim }));
+      const at = steps.indexOf(set[bus]);
+      const v = this.choice(`volume:${bus}`, left + 52, row, inner - 52, stepLabels, at < 0 ? 2 : at, [t(`display.volume.${bus}.tip`)]);
+      if (v >= 0) s.setVolume(bus, steps[v]);
+      row += 15;
+    }
+    row += 6;
 
     label(t('display.save'));
     if (s.store) {

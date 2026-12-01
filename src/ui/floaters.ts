@@ -2,6 +2,12 @@ import { COLORS, type Color } from '../art/ramps';
 import { TICK_DT } from '../config';
 import type { UICanvas } from './canvas';
 
+/**
+ * How loud a number is: 0 a trickle (small, quick), 1 plain, 2 big (the
+ * display face), 3 huge (it drops in white on a dark plate and stays).
+ */
+export type NumberSize = 0 | 1 | 2 | 3;
+
 interface Floater {
   text: string;
   x: number;
@@ -9,10 +15,13 @@ interface Floater {
   color: Color;
   /** Anchored in the world (moves with the camera) or on the screen. */
   world: boolean;
-  big: boolean;
+  size: NumberSize;
   age: number;
   life: number;
 }
+
+const LIFE: Readonly<Record<NumberSize, number>> = { 0: 0.9, 1: 1.15, 2: 1.5, 3: 2.1 };
+const RISE: Readonly<Record<NumberSize, number>> = { 0: 14, 1: 22, 2: 30, 3: 34 };
 
 interface Banner {
   title: string;
@@ -47,9 +56,11 @@ export class Floaters {
   private readonly waiting: Banner[] = [];
   private shoutNow: Shout | null = null;
 
-  add(text: string, x: number, y: number, color: Color = COLORS.gold, world = true, big = false): void {
+  /** A number or a word that floats up. `big`: true for the display face, or a size (see NumberSize). */
+  add(text: string, x: number, y: number, color: Color = COLORS.gold, world = true, big: boolean | NumberSize = false): void {
     if (this.list.length > 40) this.list.shift();
-    this.list.push({ text, x, y, color, world, big, age: 0, life: big ? 1.5 : 1.15 });
+    const size: NumberSize = big === true ? 2 : big === false ? 1 : big;
+    this.list.push({ text, x, y, color, world, size, age: 0, life: LIFE[size] });
   }
 
   /** A banner across the top of the play area. `color`: of its title and rules (a biome's own color, say). */
@@ -99,11 +110,20 @@ export class Floaters {
   draw(c: UICanvas, camX: number, camY: number, centerX: number, top = 0): void {
     for (const f of this.list) {
       const t = f.age / f.life;
-      const rise = (1 - (1 - t) * (1 - t)) * (f.big ? 30 : 22);
-      const alpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+      const rise = (1 - (1 - t) * (1 - t)) * RISE[f.size];
+      const alpha = (t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3) * (f.size === 0 ? 0.85 : 1);
       const x = f.world ? f.x - camX : f.x;
-      const y = (f.world ? f.y - camY : f.y) - rise;
-      c.text(f.text, x, y, { font: f.big ? 'display' : 'bold', outline: true, align: 'center', color: f.color, alpha });
+      let y = (f.world ? f.y - camY : f.y) - rise;
+      if (f.size === 3) {
+        // a huge one drops in white from a little above, on a dark plate, then takes its color
+        const drop = Math.max(0, 1 - f.age / 0.1);
+        y -= Math.round(drop * 8);
+        const w = c.textWidth(f.text, 'display') + 10;
+        c.rect(x - Math.floor(w / 2), y - 4, w, 21, COLORS.ink, 0.4 * alpha);
+        c.text(f.text, x, y, { font: 'display', outline: true, align: 'center', color: f.age < 0.08 ? COLORS.white : f.color, alpha });
+        continue;
+      }
+      c.text(f.text, x, y, { font: f.size === 0 ? 'body' : f.size === 1 ? 'bold' : 'display', outline: true, align: 'center', color: f.color, alpha });
     }
     const sh = this.shoutNow;
     if (sh) {

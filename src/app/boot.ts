@@ -10,6 +10,7 @@ import { Sim } from '../game/sim';
 import { browserStore } from '../platform/storage';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { t } from '../ui/strings';
+import { Bench } from '../debug/bench';
 import { Session, type Settings } from './session';
 
 declare global {
@@ -57,6 +58,10 @@ function applySettings(game: Session, s: SavedSettings | Settings): void {
   if (s.scale >= 0 && s.scale <= 8) game.setScale(Math.floor(s.scale));
   if (s.shake >= 0 && s.shake <= 1) game.setShake(s.shake);
   game.setMuted(Boolean(s.muted));
+  const level = (v: unknown, otherwise: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : otherwise);
+  game.setVolume('effects', level(s.effects, 1));
+  game.setVolume('music', level(s.music, 0.5));
+  game.setVolume('ambience', level(s.ambience, 0.75));
 }
 
 export interface BootOptions {
@@ -78,7 +83,9 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   }
   const input = new Input(display);
   const params = new URLSearchParams(window.location.search);
-  const seeded = params.has('seed');
+  // `?bench` is a seeded, unsaved stress scene (seed 7 unless one is given)
+  const bench = params.has('bench');
+  const seeded = params.has('seed') || bench;
   const persist = (options.persist ?? true) && !seeded && !params.has('fresh');
   const store = persist ? browserStore() : null;
   const saved = store ? readSave(store) : null;
@@ -89,7 +96,7 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
     welcome = offlineGain(restored, (Date.now() - saved.savedAt) / 1000);
     if (welcome) applyOffline(restored, welcome);
   }
-  const sim = restored ?? new Sim(seeded ? Number(params.get('seed')) : randomSeed());
+  const sim = restored ?? new Sim(seeded ? Number(params.get('seed') ?? 7) : randomSeed());
 
   let game = new Session(display, device, input, sim);
   game.store = store;
@@ -99,6 +106,7 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   }
   if (saved?.settings) applySettings(game, saved.settings);
   applyParams(game, params);
+  if (bench) game.bench = new Bench(game);
   if (welcome) {
     // the counter rolls up once the panel is closed
     game.welcome = welcome;
