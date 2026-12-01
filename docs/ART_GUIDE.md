@@ -76,6 +76,33 @@ their own inside `src/art/`; a test keeps color literals out of every other fold
 | Ancient Ruins | moss teal stone | gold inlay, vine green | deep teal | torch amber, rune green |
 | Core | plum-violet | hot pink, white | void purple | pulsing pink-white |
 
+### Color-blind check (milestone 10)
+
+Color never carries something alone: a second cue (shape, a name, a
+marker, a place) always goes with it. Checked by simulating protan, deutan
+and tritan vision (Machado et al. 2009 at full strength) and measuring the
+distance between colors (CIE76 delta E; under about 10, two colors look
+the same):
+
+- **Ores:** each has its own silhouette (chunk, nugget, band, shard, drop,
+  flake, prism, facet, blade, brilliant, pebble, sun, orb, star). Two pairs
+  that share a biome come close in color: amethyst and sapphire (7 protan,
+  10 deutan) and amber and gold (14 deutan). Their shapes (a tall prism
+  and a cut gem, a teardrop and a flake) keep them apart, as the simulated
+  gallery shows. Gold and sun gold are close in every vision (different
+  biomes, different shapes).
+- **Rarities** are always written beside their color. Rare (blue) and epic
+  (violet) were 4 apart for deuteranopes; they now differ in lightness as
+  well (`RARITY_COLORS`: 62b8ff, a458f8), and every pair is at least 27
+  apart in every vision.
+- **The stress view:** keystones (red) also pulse and carry a key marker;
+  hanging rock (amber) and the rest (blue) differ in lightness.
+- **Perk families and tree branches** are named on the card and at the tips
+  of the tree's branches, which also have a place of their own.
+
+The script that measured this is not part of the repository; the numbers
+above are what it gave.
+
 ## 4. How art is made
 
 Everything is still **defined in code and reviewed on a rendered sheet**.
@@ -167,6 +194,17 @@ the atlas builder is the single place it will hook into.
   built from drawing primitives plus an automatic outline (`art/uikit.ts`).
 - Every interactive element has idle, hover, pressed and disabled states, and
   a tooltip. Affordable things glow; new things carry a marker.
+- Buttons speak by color: green goes ahead (Continue, Play, Resume), gold is
+  the choice that is on, red is what cannot be undone (erasing a slot,
+  starting over, replacing it with a file). Every question about something
+  that cannot be undone is asked in a dialog first.
+- **The title** (milestone 10): the logo in the sky over the live mine,
+  BEDROCK in carved stone (the body face's shapes four times as big, plain,
+  because corner smoothing turned B into 8 and D into O at that size) and
+  BREAKERS in gold in the display face. The camera holds the surface across
+  the middle of the screen, the shaft stands in the middle (the ground
+  beside it is the terrain's own outer columns), and the menu lies on the
+  darkened ground below the headframe.
 - Motion: panels slide, numbers roll, buttons pop. Nothing snaps without a
   reason.
 

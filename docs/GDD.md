@@ -494,10 +494,41 @@ prompt with the factory's icon points at the Factory tab and then at the
 Smelter; it ends when the Smelter stands, or after 40 s. Progress is saved;
 a save from before the guided start begins after its first steps.
 
+As built (milestone 10), the shell:
+
+- **The title** stands over the mine of the slot played last, paused, its
+  surface across the middle of the screen with the logo in the sky:
+  Continue (its tooltip says where the run is), New Game, Load Game,
+  Settings, Credits, and Quit where the program can quit (the desktop
+  build). With nothing saved, New Game starts at once in slot 1; otherwise
+  it asks for a slot, and starting over in a slot that holds a game asks
+  first. Credits rolled from the title play over the darkened mine and
+  return to it; they leave out the Heart's and the Abyss's lines until the
+  Heart has been broken.
+- **Three save slots**, each with what it holds (depth and biome, cash,
+  Shifts, time this run, when it was saved), Play, and Export (to a file),
+  Import (from one; a file that is not a save is refused) and Erase.
+  Erasing the slot being played puts a fresh, unsaved run on screen.
+- **The pause menu** (Escape, or the gear in the dock): Resume, Settings,
+  Save game, Exit to title (saves first), Quit on the desktop. The run
+  waits under every menu unless "In menus: Keep working" is chosen; even
+  then nothing of the mine takes input while a menu is open.
+- **Settings**, in four pages, kept for every slot: Graphics (as in
+  RENDERING.md section 7), Audio (volume, effects, music, ambience, sound
+  on or off), Game (number notation, pause in menus, the guided start on or
+  off and start over), Controls (every action's key; a key taken from
+  another action says so; Default keys). The guided start's switch also
+  silences the first-time hints (dig, sweep, the cage's shaft, the stress
+  view); the stress view's hint goes for good once it has been used.
+- **Tips name the keys as bound** (abilities, the view, mute, the menu).
+
 ## 9. Number formatting
 
 `999`, `1.2K`, `3.4M`, `5.6B`, `7.8T`, then scientific from 1e15: `1.0e15`.
 Notation is selectable in settings (suffix / scientific / engineering).
+As built (milestone 10): letters `1.2M` (scientific past `T`), scientific
+`1.2e6`, engineering `12.3e6` (powers of a thousand); one decimal, rounded
+down.
 
 ## 10. Out of scope
 

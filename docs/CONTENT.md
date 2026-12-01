@@ -307,7 +307,9 @@ a chest. The Heart drops twelve and a legendary chest.
   Sea Lily, Shark Tooth) and **Thunder Lizard** (Lizard Skull, Hooked
   Claw, Vertebra, Rib, Thigh Bone, Stone Egg). The Journal's Collection
   page shows them; the museum and set bonuses come in milestone 7.
-  Rarities: common, rare, epic, legendary, in white, blue, violet and gold.
+  Rarities: common, rare, epic, legendary, in white, blue, violet and gold
+  (since milestone 10 a lighter blue and a deeper violet, so the two also
+  differ for color-blind players; the name is always written beside them).
 - As built (milestone 6): **lava pockets** (Magma) pour lava when broken;
   **rune stones** (Ruins, in room walls and scattered) give a Lost Tablets
   piece; **relic chests** (on the floors of ruin rooms) give a Royal Regalia

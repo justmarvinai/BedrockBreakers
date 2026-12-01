@@ -287,11 +287,28 @@ the final blit).
 The level is chosen automatically from measured frame time on first start
 and can be changed in settings. Low must still look good, not broken.
 
+As built (milestone 10), the settings' Graphics page holds the level, the
+pixel size (Auto or 2x-6x; a size that would leave the view under 640 wide
+or 300 high is refused), smooth or banded light, the pixel-grid or soft
+glow, screen shake (0-100 %, Half by default), flashes (0-100 %: the white
+flashes and the chromatic split, 70 % by default), distortion on or off
+(heat haze, shock rings, ripples; off at Low anyway) and fullscreen. It
+also shows the view's size, the level in use and the frame time, for
+measuring on real hardware.
+
+Under the title the interface is hidden and the shaft stands in the middle
+of the screen; the terrain is then baked across the whole width (the outer
+columns the chunks always had are the ground beside the shaft) and narrows
+back once the shaft has slid back between the panels. Nothing else of the
+frame changes.
+
 ## 8. Robustness
 
 - WebGL2 is required. Without it the game shows a plain explanation page
   instead of failing silently.
 - Optional extensions (half-float targets, float filtering) have fallbacks.
+  The smoke test runs the game with the float-target extensions taken away
+  (8-bit targets, no errors) and with WebGL2 taken away (the explanation).
 - All shaders compile at boot behind a loading bar; a failure reports which
   one and falls back to a reduced pipeline.
 - Context loss is handled: every GPU resource is rebuilt from CPU-side

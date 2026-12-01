@@ -20,9 +20,13 @@ src/
   config.ts               tile size, world size, layout metrics
   style.css               page chrome and debug-page styles
   app/
-    boot.ts               creates display, device, input, session, loop;
-                          WebGL2-missing page; GPU context recovery
-    session.ts            one running game: update() and render()
+    boot.ts               creates display, device, input, session, loop; opens the
+                          slot played last under the title; the player's settings,
+                          URL options for the visit; WebGL2-missing page; GPU
+                          context recovery
+    session.ts            one running game: update() and render(); slots, settings
+    settings.ts           the player's settings: defaults, checking, storing apart
+                          from the slots, key bindings
   engine/                 game-agnostic
     display.ts            window -> pixel scale -> art-pixel view size
     loop.ts               60 Hz simulation, interpolated render, hit-stop
@@ -63,6 +67,7 @@ src/
     factory.ts            the factory's floors and moving parts, roof, stack,
                           scaffold, conveyor, drones, ingots and their icons
     font.ts               the hand-drawn face and its derived faces
+    logo.ts               the title's logo (carved stone and gold)
     uikit.ts              frames and icons
   game/                   rules and state (no DOM, no GPU, no audio)
     sim.ts                the simulation: step(input) -> events
@@ -101,11 +106,14 @@ src/
                           unloading, descending
     shop.ts               45 upgrade lines in 9 groups: ids, costs, unlocks, stats,
                           milestone extras, bulk prices
-    format.ts             1.2K, 3.4M, $ amounts
-    save.ts               save file: serialize, parse, restore, versions
+    format.ts             1.2K, 3.4M, $ amounts; letters, scientific or engineering
+    save.ts               save file: serialize, parse, restore, versions; three
+                          slots, their summaries, export and import
     lightGrid.ts          daylight and work light per tile
   platform/
     storage.ts            where saves live (localStorage now, files later)
+    host.ts               what the game asks of the program around it: fullscreen,
+                          quit, files, achievements, presence
   view/                   turns state into draw data
     assets.ts             builds the atlas and uploads it
     entities.ts           headframe, rope, cage, cargo, loose ore, their lights
@@ -119,15 +127,19 @@ src/
     terrain.ts            chunk textures, background baking, partial re-bakes
     backdrop.ts           sky, parallax hills, the museum on the surface
     camera.ts             moved by the player (wheel, keys, Home); comes down only to
-                          keep the pick in view; may rise to the factory's tower
+                          keep the pick in view; may rise to the factory's tower;
+                          held over the surface under the title
     fx.ts                 the effect director (catalog entries live here)
   ui/
     layout.ts             rail / shaft / dock for any view size
     canvas.ts             sprites, nine-slices, rectangles, text
     interface.ts          rail, HUD (level, contracts, buffs), boss bar, ability bar,
-                          perk cards, dock (shop groups, workshop, crew, journal with
-                          contracts / trophies / records / finds, museum, display),
-                          toasts, tooltips (immediate mode, two layers)
+                          perk cards, dock (shop groups, factory, workshop, crew,
+                          journal with contracts / trophies / records / finds, museum,
+                          tectonics; the gear opens the pause menu), toasts, tooltips
+                          (immediate mode, two layers)
+    menus.ts              the shell: title, save slots, pause menu, settings (four
+                          pages), dialogs; over everything, takes the input
     floaters.ts           "+$" numbers, banners (queued), the magnitude call-out
     strings.ts            the string table: every word the player reads
     tutorial.ts           the guided start (first steps, the first cave-in, the factory)
@@ -142,7 +154,9 @@ tests/                    world, art, sim (rules, shop, save), cavein (support, 
                           heart (the deep world, the Heart), prestige (tree, cards, Shift,
                           offline, the legacy's save), factory (floors, smelting, drones,
                           save), onboarding (the guided start), camera (and frame
-                          statistics), strings
+                          statistics), strings, shell (settings, keys, slots, export
+                          and import, notation, the whole string table, the version),
+                          savefuzz (random play round-trips; damaged files refused)
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
@@ -152,7 +166,7 @@ Planned additions, by milestone (create them when the milestone starts):
 | 6 | `game/heat.ts`, `art/materials/*` per biome if `materials.ts` grows too long |
 | 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` (built, with `game/heart.ts` and `game/shift.ts`) |
 | 9 | built: `game/factory.ts`, `game/drones.ts`, `art/factory.ts`, `view/factory.ts`, `engine/music.ts`, `engine/perf.ts`, `engine/gl/timer.ts`, `debug/bench.ts` |
-| 10 | `ui/menus/*`, `platform/host.ts` |
+| 10 | built: `ui/menus.ts`, `platform/host.ts`, `app/settings.ts`, `art/logo.ts` |
 | 11 | `scripts/sim.ts` |
 
 ## Rules of the codebase
@@ -408,6 +422,47 @@ never touch the world's tiles directly.
   reload. It points at world cells and at interface controls by the ids
   they register in `ui.rects`.
 
+## The shell (milestone 10)
+
+- **Boot** opens the slot played last (`save.lastSlot`) behind the title,
+  with its offline earnings, and applies the player's settings
+  (`app/settings.ts`, their own storage key; saves before 0.11 carried them
+  inside and are read once). URL options (`?q`, `?scale`, ...) are applied
+  through `Session.forThisVisit`: they are never written into the stored
+  settings unless the player changes that setting again. With nothing
+  saved, the world behind the title is a backdrop (`Session.unsaved`): it is
+  not written until a game is started, so an erased slot stays empty. Test,
+  seeded and bench runs skip the title (`?play` skips it too, `?title`
+  forces it).
+- **Menus** (`ui/menus.ts`) are a stack of screens built every tick after
+  the interface, in the same immediate-mode style, into the same `rects`
+  map (the smoke test presses them by id). While a screen is open the
+  interface gets no input and nothing reaches the mine (no digging, keys,
+  aiming or scrolling); `Menus.pauses` says whether the run waits (always
+  under the title and the slots; under the pause menu and the settings by
+  setting). Escape closes what is on top, or opens the pause menu when no
+  aim or panel would take it. A key being bound does nothing else.
+- **The title** hides the interface and draws only the mine: the camera is
+  held with the surface across the middle (`Camera.title`, past the
+  player's limits) and the shaft stands in the middle of the screen
+  (`Session.titleX`, whole pixels). The terrain is baked across the whole
+  width meanwhile (its outer columns are the ground beside the shaft), and
+  narrows again once the shaft has slid back between the panels.
+- **Slots** are the save file as before, one per key (slot 1 keeps the old
+  key); every write keeps the previous one as that slot's backup. Opening a
+  slot adopts its run like a Shift does (`Session.adopt`), and the interface
+  forgets what it knew of the last run (`Interface.forget`). Export hands
+  the slot's text to `host.saveFile`; import reads `host.openFile`, checks
+  the text like a load (`parseSave` and `restore`), then writes it.
+- **The host** (`platform/host.ts`) is the only thing that touches
+  fullscreen, files, quitting, achievements and presence. The web build
+  answers with the browser or nothing; the desktop build replaces
+  `webHost()`. Achievements are passed on by their stable ids as they are
+  earned; presence is a line every 30 s.
+- **Keys** are `ActionId`s mapped to `KeyboardEvent.code`s; the session asks
+  `pressedKey` / `heldKey`, and every tip that names a key asks `keyName`.
+  Escape, F3 and F4 are fixed.
+
 ## Display and resolution
 
 ```
@@ -511,6 +566,12 @@ of milestones 2 and 3 load. Gems in the air, in the cage and in moles'
 sacks are paid out on saving; sticks of dynamite in flight go back into
 the store; the rig is parked at the shaft bottom on loading.
 
+As built (milestone 10): three slots (`slotKey`, each with a backup), the
+slot played last remembered, settings in their own key. A file that does not
+parse or does not build a world is refused: `restore` returns null instead
+of throwing, so a damaged slot never stops the game from starting (it shows
+as "cannot be read").
+
 ## Platform layer (Electron / Steam readiness)
 
 Out of scope to build, in scope not to block:
@@ -519,8 +580,10 @@ Out of scope to build, in scope not to block:
 - No network requests, no CDN assets; fully offline.
 - WebGL2 is available in every Electron build on Windows, macOS and Linux.
 - `platform/storage.ts`: localStorage on web, files or Steam Cloud later.
-- `platform/host.ts`: `setFullscreen`, `quit`, `unlockAchievement`,
-  `setRichPresence` as no-ops on web. Game code calls these; the Electron
+- `platform/host.ts` (built in milestone 10): `setFullscreen`, `quit`,
+  `saveFile`, `openFile`, `unlockAchievement`, `setRichPresence`. On the
+  web: the Fullscreen API, a download, a file picker, and no-ops (`canQuit`
+  is false, so Quit is not shown). Game code calls only these; the Electron
   build implements them.
 - The game owns its own pause, settings and quit menu, and reacts to window
   resize, focus loss and GPU context loss.

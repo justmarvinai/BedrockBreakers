@@ -1,8 +1,8 @@
-# Questions for you (v11)
+# Questions for you (v12)
 
-**Status: milestone 9 (juice and audio, with the factory and the guided
-start you asked for) is built and waiting for your play-test.** What to try
-is in `docs/PLAYTEST.md`. Nothing of milestone 10 is started.
+**Status: milestone 10 (the game shell: title, save slots, pause menu,
+settings) is built and waiting for your play-test.** What to try is in
+`docs/PLAYTEST.md`. Nothing of milestone 11 is started.
 
 Working agreement:
 
@@ -61,11 +61,89 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 9)
+## Waiting for you now (after milestone 10)
 
-Nothing here blocks. Unanswered questions keep their defaults. Your four
-fixes are built as you described them; the questions below are about how
-far to take them, and about the two additions.
+Nothing here blocks. Unanswered questions keep their defaults.
+
+### U1. The interface size is the pixel size
+
+The view is about 640x360 art pixels because that is the smallest that
+holds the rail, the whole shaft and the dock side by side, and world and
+interface share one pixel grid. A bigger interface on its own would cover
+part of the shaft on a 16:9 screen. So the size you can choose is the
+pixel size (Auto, or 2x-6x where it fits the window): bigger pixels make
+everything bigger. Body text is 21 px tall at 3x (1920x1080). A window
+narrower than 1280 pixels gets 1x pixels (the shaft and the panels need
+640 art pixels across), which is small; that rule is older than the
+shell.
+
+- **Default (built):** as described.
+- Alternative: a "large interface" mode where the dock becomes a drawer
+  that slides over the play area (bigger text, the shaft partly covered
+  while the drawer is open).
+
+### U2. The title stands over your own mine
+
+Behind the title is the slot you played last, paused, its surface in view
+(your museum, your factory). A first start shows a fresh world.
+
+- **Default (built):** as described.
+- Alternative: a fixed title scene, the same for everyone.
+
+### U3. Rarity colors changed
+
+Rare (blue) and epic (violet) looked the same to deuteranopes. Rare is now
+a lighter blue and epic a deeper violet; they still read as blue and
+violet. Ores kept their colors: each has its own shape.
+
+- **Default (built):** the new colors.
+- Alternative: the old ones back (the names are always written anyway).
+
+### U4. No keys for the dock
+
+Keys exist for the abilities, the view, the stress view, mute and the
+menu. The dock (its tabs, buying) is mouse only. The release checklist
+asks for "keyboard shortcuts for everything".
+
+- **Default:** leave the dock to the mouse until the controller and Steam
+  Deck work (after milestone 11), when the whole interface gets a way to
+  move between controls without the mouse.
+- Alternative: keys for the dock tabs now (for example Q and E to step
+  through them).
+
+### U5. One key per action once you change it
+
+Rebinding gives the action that one key and takes it from any other
+action (the controls page says so). The second keys (the number pad, the
+arrow keys) come back with Default keys.
+
+- **Default (built):** as described.
+- Alternative: two keys per action (a first and a second column).
+
+### U6. Still open from earlier milestones
+
+- **Sound and music** (F7): I can measure the levels but not hear them.
+  The menus click like the rest of the interface.
+- **Performance** (F7): `/?bench&q=medium` and `/?bench&q=high` on your
+  machines; the Graphics page now shows the frame time too.
+- **The pacing** (R1, S1, T1): the first run is still far faster than the
+  2-hour plan with the bots; milestone 11 tunes it.
+
+### Settled by your go-ahead for milestone 10
+
+| Was | Outcome |
+| --- | --- |
+| F1. The factory starts over after a Shift | Default kept. |
+| F2. How much the factory gives | Default kept; final tuning in milestone 11. |
+| F3. Drones leave bosses alone | Default kept. |
+| F4. The guided start cannot be skipped | Built: Settings, Game: the guided start on or off, and start over. |
+| F5. Half shake by default | Default kept; shake is now a slider (Settings, Graphics). |
+| F6. Music made in code | Default kept. |
+| F7. Sound and performance | Still open (U6). |
+
+---
+
+## Questions after milestone 9, kept for reference
 
 ### F1. The factory starts over after a Shift
 
@@ -130,7 +208,7 @@ at 50 % and ambience at 75 % by default. Audio files can replace it later.
 - **Performance:** please run `/?bench&q=medium` and `/?bench&q=high` on
   the machines you care about and send me the numbers (T5).
 
-### Settled by your go-ahead for milestone 9
+### Settled by your go-ahead for milestone 9 (kept for reference)
 
 | Was | Outcome |
 | --- | --- |

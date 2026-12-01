@@ -32,11 +32,11 @@ environment checks outside the repository are fine; changes to `src/`,
 
 Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
 machines), 5 (biomes I and slabs), 6 (biomes II), 7 (meta), 8 (the
-Tectonic Shift) and 9 (juice and audio, with the factory and the guided
-start the owner asked for) are built. Milestone 9 is waiting for the
-owner's play-test; the twist gate after milestone 3 was treated as passed
-(see DECISIONS.md). Nothing of milestone 10 may be built before the owner
-says so.
+Tectonic Shift), 9 (juice and audio, with the factory and the guided start
+the owner asked for) and 10 (the game shell) are built. Milestone 10 is
+waiting for the owner's play-test; the twist gate after milestone 3 was
+treated as passed (see DECISIONS.md). Nothing of milestone 11 may be built
+before the owner says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -143,11 +143,24 @@ says so.
   gain, a limiter and a soft clipper (`engine/audio.ts`); music is
   `engine/music.ts`, driven by `Session.musicTick` (the biome in view, how
   busy the mine is).
-- Not yet: the title screen, slots and settings, key bindings (milestone
-  10); measured performance on real hardware (the owner's, with `?bench`).
+- The shell in one paragraph (milestone 10): `ui/menus.ts` is a stack of
+  screens (title, slots, pause, settings) built after the interface into
+  the same `ui.rects`; while one is open the interface and the mine get no
+  input, and `Menus.pauses` says whether the run waits. Boot opens the
+  slot played last (`save.lastSlot`) under the title; slots are keys of
+  their own with a backup each. Settings are the player's
+  (`app/settings.ts`, key `bedrock-breakers/settings`), apart from the
+  slots; URL options go through `Session.forThisVisit` and are never
+  stored. Key bindings map `ActionId`s to key codes: ask
+  `pressedKey` / `heldKey`, and name keys in text with `keyName`.
+  `platform/host.ts` is the only thing that touches fullscreen, files,
+  quitting, achievements and presence.
+- Not yet: measured performance on real hardware (the owner's, with
+  `?bench`); keys for the dock (U4); the balance pass (milestone 11).
 - Developer keys exist only with `?debug` (`J` digs down to the next slab,
   stops at the Heart's chamber, then goes 100 m at a time). `?seed=N` and
-  `?fresh` runs are not saved; the smoke test relies on that.
+  `?fresh` runs are not saved and skip the title; the smoke test relies on
+  that. `?play` skips the title, `?title` forces it (for screenshots).
 - Open boxes are listed in `ROADMAP.md`.
 
 ## Non-negotiable rules (v2)
@@ -242,7 +255,8 @@ it to `package.json`. The page exposes `window.__bb` for scripts.
 `--dpr`, `--eval "<js>"`, `--dig <rows>`, `--tile c,r`, `--mouse x,y`,
 `--wait <ms>`. Pages: `/` game, `/art` gallery, `/fx` effects lab. Query
 options: `?q=low|medium|high|ultra`, `?light=banded`, `?glow=soft`,
-`?scale=N`, `?seed=N` (fixed world, not saved), `?fresh` (ignore the save),
+`?scale=N`, `?seed=N` (fixed world, not saved, no title), `?fresh` (ignore the save),
+`?play` (skip the title), `?title` (show the title even then),
 `?debug` (developer keys), `?bench` (a 30-second stress scene with
 frame-time percentiles; for real hardware, combine with `?q=`).
 
@@ -463,3 +477,25 @@ for performance numbers.
   pacing on eight seeds before believing a difference.
 - The shop's prices are drawn by `priceButton`, not `button`: an effect
   for every price (the shine) has to go into both.
+- A click in a script lands wherever the pointer is. The smoke test once
+  clicked "nothing" on the dock and hit the gear that the previous step had
+  left the pointer on: the pause menu stayed open and every later step ran
+  on a paused game. Move the pointer to a known spot first.
+- Settings changed by URL options must not be written back: `?q=high` used
+  to end up in the stored settings with the next change of any setting.
+  Apply them through `Session.forThisVisit`.
+- A damaged save must be refused, never throw: one wrong number in a save
+  threw while building the world and would have left a blank page at
+  boot. `parseSave` checks the world's size; `restore` returns null for
+  anything it cannot build (`tests/savefuzz.test.ts`).
+- A world nobody started (no save at boot, or its slot just erased) is
+  `Session.unsaved`: saving it on page hide would fill the slot again.
+- Under the title the shaft is moved to the middle (`Session.titleX`) and
+  the terrain is baked across the width: anything placed on screen from
+  `layout.shaftX` instead of `camX` is off while the title is up.
+- The menus and the interface share `ui.rects`, rebuilt every tick: an id
+  that a menu also uses (`settings:...`, `slot:...`) must be unique across
+  both.
+- Under any menu the interface gets `MUTED` input, also for the panels that
+  normally take input when the play area is covered (the tree, the Shift's
+  confirm, the cards, the welcome, the credits).

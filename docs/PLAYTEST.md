@@ -16,7 +16,63 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 9 - Juice and audio, the factory (built, waiting for your play-test)
+## Milestone 10 - The game shell (built, waiting for your play-test)
+
+Judge three things: *does the game now start and stop like a finished
+game (title, slots, pause, settings)*, *is everything you want to change
+in Settings*, and *is anything hard to read or to find*.
+
+Your existing save is slot 1, and your settings come with it: open the
+game as usual (`npm run dev`, no `?seed`, no `?fresh`).
+
+### The title and the slots (five minutes)
+
+1. The title shows your own mine behind the logo, paused. Hover Continue:
+   it says where your run is. Continue: the shaft slides back between the
+   panels and the run goes on.
+2. Escape (or the gear at the top right of the dock): the pause menu. Exit
+   to title, then New Game: it asks for a slot. Start one in slot 2, dig a
+   little, exit to the title again and open Load Game: both slots with
+   what they hold.
+3. Export slot 2 to a file, Import that file into slot 3, then Erase slot
+   3 (the red button asks first). Try importing any other file: it is
+   refused.
+4. Close the browser tab and open the game again: the slot you played last
+   is behind the title.
+
+### Settings (ten minutes)
+
+- **Graphics:** quality, pixel size (sizes that would not fit your window
+  are greyed out), light, glow, the shake and flash sliders, distortion,
+  fullscreen. The line at the bottom shows the frame time: please tell me
+  what it says on your machines at Medium and High.
+- **Audio:** the master volume and the three mixes.
+- **Game:** numbers (1.2M, 1.2e6 or 12.3e6), whether the mine waits in
+  menus, the guided start on or off and "Start over" (it begins again on
+  the run you are playing).
+- **Controls:** change a key (say dynamite to Q) and look at the ability
+  bar and the tooltips: they name the new key. Taking a key that another
+  action had says so. Default keys puts everything back.
+
+### Also new
+
+- Rarity colors: blue (rare) and violet (epic) are now easier to tell
+  apart, also for color-blind players.
+- The first-time hints are quieter: they go with the guided start's
+  switch, and the stress view's hint goes for good once you have used it.
+- A damaged save no longer stops the game from starting.
+
+### What helps most
+
+- Anything that felt unfinished, slow or hard to find in the menus.
+- Whether the interface is large enough on your screen (U1 in
+  `USER_QUESTIONS.md`).
+- The frame time from the Graphics page (or `/?bench`), and how it sounds
+  (still open from milestone 9).
+
+---
+
+## Milestone 9 - Juice and audio, the factory (built; you moved on to milestone 10)
 
 Judge three things above all: *are your four fixes right (the shake, the
 camera, the hover box, the rig beside the cage)*, *is the factory easy to

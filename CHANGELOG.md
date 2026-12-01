@@ -5,8 +5,68 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 10 (the game shell), after the owner's
-play-test of milestone 9.
+Nothing yet. Next: milestone 11 (balance and content tuning), after the
+owner's play-test of milestone 10.
+
+## [0.11.0] - 2026-12-01 - Milestone 10: The game shell
+
+A title screen, save slots, a pause menu and a settings screen; the
+release checklist walked through.
+
+### Added
+
+- **The title screen** over your own mine: the slot played last waits
+  behind it, its surface across the middle of the screen, the shaft in the
+  middle and the logo (BEDROCK in carved stone, BREAKERS in gold) in the
+  sky. Continue, New Game, Load Game, Settings, Credits (over the darkened
+  mine, without the Heart's lines until you have broken it), and Quit in
+  the desktop build. Leaving it, the shaft slides back between the panels.
+- **Three save slots** with what each holds (depth, biome, cash, Shifts,
+  time played, when it was saved). Export a slot to a file and import one
+  back (a file that is not a save is refused); erase a slot. An existing
+  save simply is slot 1.
+- **A pause menu** on Escape or the gear in the dock: Resume, Settings,
+  Save game, Exit to title. The mine waits under it, or keeps working if
+  you say so.
+- **Settings** in four pages, kept for every slot: graphics (quality,
+  pixel size, light, glow, screen shake and flashes as sliders, distortion
+  on or off, fullscreen, and the view's size, quality in use and frame
+  time), audio (a master volume and the three mixes as sliders), game
+  (numbers as letters, scientific or engineering; pause in menus; the
+  guided start on or off, and start over) and controls (every key can be
+  rebound; Default keys).
+- **Red buttons** for what cannot be undone, always behind a question.
+
+### Changed
+
+- Every tip and hint names the key as bound (the abilities, the view, the
+  stress view, mute).
+- The first-time hints follow the guided start's switch; the stress view's
+  hint goes for good once you have used it.
+- **Rarity colors:** rare and epic looked the same to deuteranopes; they
+  now differ in lightness too (checked for protan, deutan and tritan
+  vision; ores already differ by shape).
+- The dock's gear opens the pause menu; the old Display page is gone (its
+  controls are in Settings).
+- URL options such as `?q=high` hold for that visit only and are never
+  written into your settings.
+
+### Fixed
+
+- A damaged save file stopped the game from starting (found by a new fuzz
+  test); it is now refused and its slot says it cannot be read.
+
+### Technical
+
+- `platform/host.ts`: fullscreen, quit, files (export and import),
+  achievements (each stable id as it is earned) and rich presence, in one
+  place; the desktop build replaces it.
+- Tests: settings, key binding, slots, export and import, notation, the
+  whole string table, the version; random play saves and loads to the same
+  file, and damaged files never crash. The smoke test drives the title,
+  the pause menu, the settings and the slots (with a real download and file
+  chooser), and checks a browser without WebGL2 and one without float
+  render targets.
 
 ## [0.10.0] - 2026-12-01 - Milestone 9: Juice and audio, the factory
 

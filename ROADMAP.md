@@ -485,12 +485,18 @@ Added at the owner's request (built):
 
 ## Milestone 10 - Game shell
 
-- [ ] Title screen, three save slots, export / import, pause menu
-- [ ] Settings: graphics quality, pixel scale, UI scale, soft glow, volumes,
-      shake and flash sliders, notation, key bindings
-- [ ] Tooltip pass, onboarding pass, color-blind check of ores and rarities
-- [ ] String table complete; `platform/host.ts` hooks in place
-- [ ] `docs/RELEASE_CHECKLIST.md` walked through
+Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
+
+- [x] Title screen, three save slots, export / import, pause menu
+- [x] Settings: graphics quality, pixel scale, UI scale, soft glow, volumes,
+      shake and flash sliders, notation, key bindings (UI scale is the pixel
+      size, see U1; distortion and the guided start can be turned off too)
+- [x] Tooltip pass, onboarding pass, color-blind check of ores and rarities
+      (keys named as bound; hints follow the guided start; rarity colors
+      changed, ores differ by shape)
+- [x] String table complete; `platform/host.ts` hooks in place
+- [x] `docs/RELEASE_CHECKLIST.md` walked through (open items: pacing,
+      real hardware, a 2-hour browser soak, keys for the dock)
 
 ## Milestone 11 - Balance and content tuning
 

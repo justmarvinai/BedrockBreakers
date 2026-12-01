@@ -3,6 +3,91 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 10 built: decisions made along the way
+
+Choices made while building the shell that the design above did not fix.
+
+- **The title's picture.** The camera holds the surface across the middle
+  of the screen (past the player's own limit) and the shaft stands in the
+  middle: the logo in the sky, the headframe under it, the menu on the
+  darkened ground. The ground beside the shaft is the terrain's own outer
+  columns, baked across the width while the title is up. Leaving the
+  title, the shaft slides back between the panels in whole pixels.
+- **A world nobody started is not saved.** With nothing saved, the world
+  behind the title is a backdrop: it is written only once a game starts.
+  Otherwise closing the page on the title would fill slot 1, and erasing
+  the slot being played would refill it at once.
+- **Slots open from the title only.** New Game and Load Game are on the
+  title; Exit to title saves first. So the run on screen is always in its
+  slot when another opens, and the run loaded at boot is not saved again
+  before the player chooses it (its offline earnings are paid when it is
+  opened, once).
+- **URL options are for the visit.** `?q=high` and the like used to be
+  written into the save with any other change of settings. Now a setting a
+  URL option changed is stored as it was, until the player changes it.
+- **A damaged save never stops the game.** A new fuzz test found that one
+  wrong number in a save (the shaft's width) threw while loading, which
+  would have left a blank page at boot. `parseSave` now checks the world's
+  size, and `restore` refuses anything it cannot build.
+- **The gear opens the pause menu.** The dock's Display page is gone; its
+  controls are in Settings, and its frame-time line is on the Graphics
+  page (for measuring on real hardware).
+- **Key names follow the bindings** in every tip and hint. Rebinding gives
+  an action one key and takes it from any other action (the menu says so);
+  Default keys restores the second keys (the number pad, the arrows).
+- **Hints go with the guided start.** Turning the guided start off also
+  silences the first-time hints; the stress view's hint is remembered for
+  good (in the settings, so for every slot) once the view has been used.
+- **Rarity colors changed for color-blind players.** Rare and epic were the
+  same for deuteranopes (delta E 4); now every pair is at least 27 apart in
+  every simulated vision. Ores keep their colors: each has its own shape.
+- **Red means cannot be undone.** Erasing a slot, starting over in one and
+  replacing it with a file ask in a dialog whose button is red.
+- **Version 0.11.0**, and a test keeps `VERSION` and `package.json` equal.
+
+## 2026-12-01 - Milestone 9's open questions keep their defaults; the shell's design
+
+The owner said "Start with Milestone 10" without comments on milestone 9,
+so F1-F7 keep their defaults: the factory starts over after a Shift (F1),
+its strength stays as built until milestone 11 (F2), drones leave bosses
+alone (F3), a skip for the guided start comes with the settings (F4, now),
+Half shake stays the default (F5), music made in code stays (F6). Sound and
+performance stay open until the owner hears and measures them (F7).
+
+The game shell, as designed for milestone 10:
+
+- **The title screen stands over the live mine.** The last played slot is
+  loaded behind it, paused, its surface in view (the museum, the
+  headframe, the factory as built), with the logo over it. Continue, New
+  Game, Load Game, Settings, Credits, and Quit where the host can quit (the
+  desktop build). Test and developer runs (`?seed`, `?fresh`, `?bench`)
+  skip it.
+- **Three save slots, settings apart from them.** A slot is the save file
+  as before (slot 1 keeps the old key, so an existing save simply is slot
+  1), each with a rolling backup. Settings are the player's, not a run's:
+  they get their own key, taken over once from the old save. Export writes
+  a slot to a file, import reads one back (checked like any save).
+- **A pause menu** on Escape or the gear: Resume, Settings, Save, Exit to
+  title, Quit (desktop). The run waits under every menu, unless the player
+  turns that off (the release checklist asks for the choice).
+- **One settings screen** in four pages (graphics, audio, game, controls)
+  replaces the settings page in the dock. Shake and flashes become
+  sliders, distortion can be turned off, volumes are sliders with a master,
+  numbers can be letters, scientific or engineering, every key can be
+  rebound, and the guided start can be turned off or started over.
+- **Interface size is the pixel size.** The view is about 640x360 art
+  pixels because that is the smallest that holds the rail, the whole shaft
+  and the dock side by side; world and interface share one pixel grid (no
+  mixed densities). A larger interface would hide part of the shaft on a
+  16:9 screen, so the size choice offered is the pixel size (Auto or a
+  fixed scale; sizes that do not fit the window are refused). Body text has
+  a 7 px cap height (21 px at 3x). A larger interface with the dock as a
+  drawer over the play area is recorded as a question (U1).
+- **The host is one module.** `platform/host.ts` owns fullscreen, quit,
+  files (export / import), achievements and rich presence; on the web they
+  are the browser's (fullscreen, a download, a file picker) or nothing
+  (quit, achievements, presence), and the desktop build replaces them.
+
 ## 2026-12-01 - Milestone 9 built: decisions made along the way
 
 The owner said "Start with Milestone 9", asked for four fixes first, and
