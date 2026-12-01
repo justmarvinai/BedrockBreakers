@@ -3,6 +3,65 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Update 1 built: decisions made along the way
+
+- **A drone with nothing of its job to do digs.** Sappers without a
+  keystone in reach, Haulers without stray gems and Breakers before a
+  slab mine meanwhile, so a job never wastes a drone.
+- **Sappers gang up on one keystone**, the one that holds the most rock
+  within 24 rows of the front, searched at most once a second (the search
+  weighs the whole mine's support). It keeps them on the cave-in that
+  pays most, and costs one search, not one per drone.
+- **Haulers send, they do not carry**: a Hauler tags the loose gems around
+  the one it flew to, and they fly to the cage like gems the pointer or
+  the magnet sent. It needs no new rules for the cage.
+- **Breakers obey the slab's rules** (armor, regrowth, rune locks first)
+  and their lamps count for the Mirror Plate, like the rig's and the
+  moles'. The Heart is not theirs: F3 holds for the final fight.
+- **The Workshop gets a fifth group, Automation**: the Auto-Buyer moves
+  there from Comfort, with the Perk Picker (2 cores), the Pick Smith (2)
+  and the Factory Foreman (2). The Comfort group would no longer have fit
+  the dock's height. They are blueprints, like the Auto-Buyer: paid with
+  Plate Cores every run, a choice against the next pick.
+- **The Perk Picker waits 8 seconds** before it takes the rarest card,
+  so a player who is there still chooses. The Factory Foreman never pays
+  the Smelter's foundation (cash): it spends ingots only.
+- **The dock's handle rides its edge**: one control, on the dock while it
+  is there and at the screen's edge while it is away. Tab is its key
+  (rebindable); the browser's own use of Tab is blocked.
+- **The trophy and pick texts read their numbers from the data**: they
+  said "+1 %" and "x3 pick power" after milestone 11 made them +3 % and
+  x2.
+
+## 2026-12-01 - Milestone 11's questions keep their defaults; update 1 starts
+
+The owner answered "for all questions: as you recommend", so V1-V5 keep
+their defaults: the machines work with the pick's technology (V1), the
+hardness steps come in over the first rows of a biome (V2), the Heart is
+12 x The Bedrock's and a Shift does not crack it (V3), Master of Collapse
+counts every run (V4); sound and real-hardware performance stay open
+(V5).
+
+The owner then asked for two things, the go-ahead to build them:
+
+- **Hide the dock** for a "fullscreen" game: Tab (rebindable) or the
+  drawer handle on the dock's edge slides the panel out; the mine fills
+  the screen with the shaft in the middle, and a handle at the right edge
+  brings the panel back.
+- **More automation inside the mine, "an army"**, so the game can be
+  played nearly hands-free, while active play stays the main way to play.
+  Built as update 1 (after the roadmap): the Drone Bay grows to a swarm of
+  up to 13 drones, and every drone has a job the player gives it in the
+  Factory tab: Miner (as before), Sapper (strikes the keystone that holds
+  the most rock: cave-ins), Hauler (gathers loose gems for the cage) or
+  Breaker (strikes the slab the dig has reached, rune locks first; never
+  the Heart, which stays the player's own fight). Three Workshop
+  blueprints take the remaining routine decisions: Perk Picker (takes the
+  level-up cards), Pick Smith (builds the next pick when the cores are
+  there) and Factory Foreman (spends ingots on the floors).
+- This revisits F3 ("drones leave bosses alone", kept in milestone 9):
+  Miners still do; Breakers are the drones the player sends at a slab.
+
 ## 2026-12-01 - Milestone 11 built: the balance pass
 
 The numbers were set with `npm run sim` (scripted players on eight seeds;

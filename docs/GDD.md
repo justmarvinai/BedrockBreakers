@@ -363,10 +363,30 @@ the museum and the trophies will outlast a Tectonic Shift (milestone 8).
   everything else: its ore flies straight to the cage, and the rock it
   undermines comes down. Each carries a small cold lamp, so drones light
   the dark biomes where they work.
+- **The swarm** (update 1, the owner's "army" of automation): the Drone
+  Bay adds a drone every two levels, thirteen at most, and every drone has
+  a job, set in the Factory tab with a - and a + per job (the drones
+  without one mine). **Miners** dig as above. **Sappers** strike the
+  exposed keystone near the dig front that holds the most rock, so the
+  mine comes down by itself (a new search once a second). **Haulers** fly
+  to the loose gems nothing brings in and send them, and those around
+  them, to the cage. **Breakers** strike the slab the dig has reached, its
+  rune locks first, by the slab's rules (their lamps count for the Mirror
+  Plate); never the Heart, which stays the player's own fight. A drone
+  with nothing of its job to do digs like a Miner. Each job has its own
+  stripe, tool, hit effect and sound.
+- **Automation** (update 1): the Workshop's fifth group holds the
+  Auto-Buyer and three more blueprints that make the routine decisions:
+  the **Perk Picker** takes a level-up's rarest card after 8 seconds, the
+  **Pick Smith** builds the next pick as soon as the cores are there, the
+  **Factory Foreman** raises the cheapest floor the ingots pay for every
+  second. With them and the swarm the game plays nearly hands-free; the
+  pick stays the fastest way down.
 - **Workshop machines** (milestone 6): ore scanner, auto-mortar, pillar
   charges, seismic hammer, conveyor, coolant pump, lantern rig, a second
   cage, the rubble chute, the slab bit, flares, auto-overdrive, sweeper
-  moles, the seam finder, the stress lens and the auto-buyer (CONTENT.md).
+  moles, the seam finder, the stress lens and the auto-buyer (CONTENT.md);
+  in update 1 the Perk Picker, the Pick Smith and the Factory Foreman.
 - **Finds** (milestone 5): caches in Topsoil, geodes in Stone, fossils in
   the Fossil Beds and crystal clusters in the Crystal Caves are tiles in the
   rock with their own look. Breaking one opens it with a show in its
@@ -528,6 +548,14 @@ As built (milestone 10), the shell:
   silences the first-time hints (dig, sweep, the cage's shaft, the stress
   view); the stress view's hint goes for good once it has been used.
 - **Tips name the keys as bound** (abilities, the view, mute, the menu).
+
+As built (update 1), the dock can be slid away for a "fullscreen" game:
+Tab (rebindable: "Hide the panel") or the drawer handle on its left edge
+slides it out to the right; the play area takes its place, the shaft
+stays in the middle of it and the ground beside it shows. The handle then
+waits at the screen's edge (a blinking dot when the dock has news) and
+brings it back. The choice is the player's and is kept. With the dock
+away, the guided start points at the handle instead of a control in it.
 
 ## 9. Number formatting
 

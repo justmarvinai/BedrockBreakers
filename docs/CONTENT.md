@@ -118,9 +118,12 @@ All built (milestones 5 and 6). Shown in four groups, like the shop.
 | Comfort | Seam Finder (`seamFinder`, 1) | Soft seams show as a faint line through rock not yet reached |
 | | Stress Lens (`stressLens`, 1) | The stress view numbers every keystone; the pointer tells the magnitude of what would fall |
 | | Sweeper Moles (`sweeperMoles`, 2) | Each mole pulls a rubble tile near it apart every few seconds |
-| | Auto-Buyer (`autoBuyer`, 3) | Buys the cheapest level it can in the shop groups switched on (AUTO beside a group's name) |
 | | ~~Bulk Buy~~ | Replaced: part of the shop (milestone 4) |
 | | Fourth Contract (`fourthContract`, 2) | One more contract slot (milestone 7) |
+| Automation (update 1) | Auto-Buyer (`autoBuyer`, 3) | Buys the cheapest level it can in the shop groups switched on (AUTO beside a group's name); it was in Comfort |
+| | Perk Picker (`perkPicker`, 2) | A level-up's cards wait 8 s for the player, then the rarest is taken (between equals, the first) |
+| | Pick Smith (`pickSmith`, 2) | Builds the next pick the moment there are Plate Cores for it |
+| | Factory Foreman (`foreman`, 2) | Every second, raises the cheapest floor the ingots pay for (the Smelter's foundation is the player's to pay) |
 
 ## 3. Perks (level-up: choose 1 of 3, last for the run)
 
@@ -378,9 +381,19 @@ every level costs x1.15 the last.
 | --- | --- | --- | --- | --- |
 | `smelter` | Smelter | 30 m | $250 (then from 2 ingots) | melts 25 % faster (1 ore unit a second at level 1); the hopper holds 2 minutes of work |
 | `forge` | Forge | 30 m, on the Smelter | 3 ingots | +10 % pick power |
-| `droneBay` | Drone Bay | 60 m, on the Forge | 6 ingots | a drone at level 1, another every 5 levels (5 at most); each strikes twice a second with 30 % of the pick's power, +15 % a level |
+| `droneBay` | Drone Bay | 60 m, on the Forge | 6 ingots | a drone at level 1, another every 2 levels (13 at most: the swarm; it was every 5, 5 at most); each strikes twice a second with 30 % of the pick's power, +15 % a level, at the job the player gives it (below) |
 | `assembly` | Assembly Line | 120 m, on the Drone Bay | 10 ingots | +10 % for every machine (rig, moles, dynamite, drones) |
 | `refinery` | Refinery | 200 m, on the Assembly Line | 15 ingots | +4 % sale price |
+
+**The swarm's jobs** (update 1; set in the Factory tab, the drones without
+a job mine; a drone with nothing of its job to do digs meanwhile):
+
+| Job | Stripe, tool | What it does |
+| --- | --- | --- |
+| Miner (`miner`) | amber, a bit | Digs exposed rock near the dig front, ore first, one drone per tile |
+| Sapper (`sapper`) | red, a chisel | Strikes the exposed keystone near the dig front that holds the most rock (searched once a second, within 24 rows of the front): the rock comes down |
+| Hauler (`hauler`) | green, a hook | Flies to the loose gem nothing brings in, nearest first, and sends it and every loose gem within 28 px to the cage |
+| Breaker (`breaker`) | blue, a ram, a wider hull | Strikes the slab the dig has reached (its rune locks first, by the slab's rules); never the Heart |
 
 Ore units per gem: the number of the gem's biome (Topsoil 1 ... Core 7;
 the Abyss's ore counts as the Core's). Ten units make an ingot.

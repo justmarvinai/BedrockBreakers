@@ -1,8 +1,51 @@
-# Questions for you (v13)
+# Questions for you (v14)
 
-**Status: milestone 11 (balance and content tuning) is built and waiting
-for your play-test.** What to try is in `docs/PLAYTEST.md`. All eleven
-milestones of the roadmap are built; what comes next is yours to say.
+**Status: update 1 (the hidden dock and the swarm, your requests after
+milestone 11) is built and waiting for your play-test.** What to try is in
+`docs/PLAYTEST.md`. All eleven milestones of the roadmap are built.
+
+## Waiting for you now (after update 1)
+
+Nothing here blocks. Unanswered questions keep their defaults.
+
+### W1. New drones start as Miners
+
+A new drone joins the Miners; you hand out the jobs in the Factory tab
+(- and + per job), and they stay through saves.
+
+- **Default (built):** as described.
+- Alternative: new drones follow the mix you set (for example "a quarter
+  Sappers"), so a growing swarm keeps its shape by itself.
+
+### W2. Breakers fight slabs, never the Heart
+
+Drones left bosses alone until now (F3). Breakers are the exception you
+choose: they ram the slab the dig has reached, by its rules. The Heart
+stays your own fight.
+
+- **Default (built):** as described.
+- Alternative: Breakers may hit the Heart too (fully hands-free credits),
+  or slabs stay drone-free as before.
+
+### W3. The Automation blueprints cost Plate Cores every run
+
+The Auto-Buyer, Perk Picker, Pick Smith and Factory Foreman are Workshop
+blueprints (9 cores together), lost at a Shift like every blueprint.
+
+- **Default (built):** as described: a choice against the next pick.
+- Alternative: a Tectonic Tree node (or a Shift card) that starts every
+  run with them.
+
+### W4. Tab hides the dock
+
+- **Default (built):** Tab (rebindable), and the handle.
+- Alternative: another key, or the panel hidden whenever the mouse is not
+  over it.
+
+### W5. Still open
+
+- **Sound and music**, and **performance** on your machines (`?bench`).
+- **Your own times** for a first run and a second one.
 
 Working agreement:
 
@@ -61,7 +104,13 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 11)
+## Your answers after milestone 11 (2026-12-01)
+
+"For all questions: as you recommend": V1-V5 keep their defaults (below,
+kept for reference). You also asked for a way to hide the dock and for an
+army of automation; that is update 1 (ROADMAP.md).
+
+## Questions after milestone 11, kept for reference
 
 Nothing here blocks. Unanswered questions keep their defaults. The
 numbers are the scripted person's of `npm run sim` (eight seeds); a person

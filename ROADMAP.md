@@ -5,9 +5,10 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 11 (balance and content tuning) is built and
-waiting for the owner's play-test; with it, every milestone of this plan
-is built. Milestones 6-10 were played or moved on from; their open
+**Current state: every milestone of this plan is built, and update 1
+(the owner's requests after milestone 11: a hidden dock, the swarm and
+the Automation blueprints) is built and waiting for the owner's
+play-test. Milestones 6-10 were played or moved on from; their open
 questions kept their defaults. The twist gate after milestone 3 was treated
 as passed when the owner started milestone 4 without redirecting
 cave-ins.**
@@ -25,7 +26,8 @@ cave-ins.**
 | 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | built |
 | 9 | Juice and audio | Final effects pass, sound, music, ambience; the factory, the guided start | built |
 | 10 | Game shell | Title, save slots, settings, tutorial, accessibility | built |
-| 11 | Balance and content tuning | The 2-hour first run, the 45-minute rerun | **built, awaiting your play-test** |
+| 11 | Balance and content tuning | The 2-hour first run, the 45-minute rerun | built |
+| Update 1 | The hidden dock and the swarm | A fullscreen mine; an army of drones with jobs; nearly hands-free play | **built, awaiting your play-test** |
 
 Two gates decide whether the plan holds:
 
@@ -500,7 +502,7 @@ Built 2026-12-01; the owner moved on to milestone 11.
 
 ## Milestone 11 - Balance and content tuning
 
-Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
+Built 2026-12-01; the owner answered its questions (as recommended) and asked for update 1.
 
 - [x] `npm run sim` with a scripted player; reports per run type
       (first run, runs after a Shift, idle share, strategies; players
@@ -511,6 +513,18 @@ Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
 - [x] No dead minutes; no dominant strategy; cave-in guard rails hold
       (waits of 1-3 minutes remain, about 2 % of a first run)
 - [x] Final numbers written back to the docs
+
+## Update 1 - The hidden dock and the swarm (owner's requests after milestone 11)
+
+Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
+
+- [x] Hide the dock (Tab or the drawer handle); the mine fills the screen
+- [x] The swarm: up to 13 drones from the Drone Bay, each with a job
+      (Miner, Sapper, Hauler, Breaker) set in the Factory tab
+- [x] Hands-free helpers in the Workshop's new Automation group: Perk
+      Picker, Pick Smith, Factory Foreman (with the Auto-Buyer)
+- [x] Measured with the simulator: active play stays the fastest; nearly
+      hands-free play goes on at about half its speed
 
 ## After that (not planned in detail)
 

@@ -16,7 +16,45 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 11 - Balance and content tuning (built, waiting for your play-test)
+## Update 1 - The hidden dock and the swarm (built, waiting for your play-test)
+
+Judge three things: *is the game nicer to watch with the dock away*, *does
+the swarm feel like an army you command*, and *can you leave the mine
+alone for a while and come back to progress*, while digging yourself is
+still the fastest.
+
+### The dock (two minutes)
+
+1. Press **Tab**: the panel slides out to the right, the mine fills the
+   screen and the shaft moves to the middle. Dig a little like that.
+2. The handle at the right edge (a blinking dot when something is new in
+   the dock) or Tab brings it back. Close the game and open it again: the
+   panel is how you left it. Tab can be rebound (Settings, Controls).
+
+### The swarm (fifteen minutes)
+
+1. Build the Drone Bay (Factory tab, from 60 m) and raise it: a drone
+   every two levels, up to thirteen. Under the floors, **The swarm** lists
+   the jobs with a - and a + each; the drones without a job mine.
+2. Put two drones on **Sappers**: they fly to the keystone that holds the
+   most rock near the dig front and chip at it until the rock comes down
+   (red stripe, red sparks).
+3. Put two on **Haulers** and drop a big cave-in: they gather the loose
+   gems and send them to the cage (green stripe, rising motes).
+4. At a slab, put a few on **Breakers**: they ram the plate (and a sealed
+   plate's rune locks first); the Heart stays yours.
+
+### Nearly hands-free (as long as you like)
+
+In the Workshop, the new **Automation** group: the Auto-Buyer (switch it
+on for every group with AUTO), the **Perk Picker**, the **Pick Smith** and
+the **Factory Foreman**. With them and a swarm, leave the game alone for
+ten or fifteen minutes at a time and see how far it gets. Tell me if you
+miss something it should do by itself.
+
+---
+
+## Milestone 11 - Balance and content tuning (built; you moved on to update 1)
 
 Judge three things: *does a first run take about two hours and feel like
 a climb, not a wall*, *is the second run (after a Shift) quicker but

@@ -491,6 +491,15 @@ pay left out). Depth does not advance offline.
 - **Drones** fly at 150 px/s (three times that when far), look for rock
   within six rows above the dig front and one below, and never touch a slab
   or the Heart.
+- **The swarm** (update 1): a drone every 2 levels of the Drone Bay, 13 at
+  most (`DRONE_EVERY`, `DRONE_MAX`; were 5 and 5): at level 25, 13 drones
+  at 138 % of the pick's power each, twice a second. Sappers search for
+  their keystone once a second (`SAPPER_LOOK_SECONDS`) within 24 rows of
+  the front (`SAPPER_ROWS`); a Hauler sends the gems within 28 px
+  (`HAUL_RADIUS`); a drone's lamp counts for the Mirror Plate within 0.55
+  of 36 px (`DRONE_LAMP_RADIUS`). The Perk Picker waits 8 s
+  (`PERK_PICKER_SECONDS`); the Pick Smith and the Factory Foreman look
+  once a second (`SMITH_SECONDS`).
 
 ### Measured (milestone 9)
 
@@ -589,6 +598,33 @@ Heart's 25 and the square root of a richer run).
 | Machines alone cause a cave-in | every 1-2 minutes by mid-game | 0.5-0.6 a minute |
 | Cave-ins are better than digging, but do not run away | | without the seam cuts (`digger`) the Core takes 120 min instead of 98 |
 | No dominant strategy | | without machines (`hands`) the Core takes 229 min; machines alone get half as far as hands with machines; the whole game (`player`) is the fastest |
+
+## Measured (update 1: the swarm and the Automation blueprints)
+
+Eight seeds, the scripted person handing out the swarm's jobs (a quarter
+Sappers, a quarter Haulers, one Breaker in five):
+
+| | Milestone 11 | Update 1 |
+| --- | --- | --- |
+| The Core, first run | 98 min | 101 min (92-111) |
+| Minutes in each biome | 10.4 / 14.2 / 13.8 / 14.3 / 18.7 / 26.4 | 10.4 / 14.2 / 13.9 / 16.7 / 20.3 / 25.4 |
+| Ore by what broke it | pick 30 %, falls 18 %, machines 52 % | pick 25 %, falls 17 %, machines 58 % |
+| The second run | 52 min | 55 min |
+| The Heart | after 4-8 Shifts (5.9) | after 4-8 Shifts (5.8) |
+| Credits | 7.4 h | 7.5 h (6.2-10.3) |
+
+Over twenty minutes from the same moment of the first run (the depth
+gained, against the active player's):
+
+| From | Machines alone (a look every 1-2 min) | Nearly hands-free (the Automation blueprints built, a look every 10-15 min) |
+| --- | --- | --- |
+| 200 m | 45 % | 57 % |
+| 300 m | 28 % | 32 % |
+| 400 m | 48 % | 61 % |
+
+With the automation set up the mine goes on at about half the active
+speed with a look every quarter of an hour; the pick stays the fastest
+way down.
 
 ## In the code today
 

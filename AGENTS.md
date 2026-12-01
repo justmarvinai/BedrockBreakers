@@ -34,10 +34,11 @@ Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
 machines), 5 (biomes I and slabs), 6 (biomes II), 7 (meta), 8 (the
 Tectonic Shift), 9 (juice and audio, with the factory and the guided start
 the owner asked for), 10 (the game shell) and 11 (balance and content
-tuning) are built: every milestone of the roadmap. Milestone 11 is waiting
-for the owner's play-test; the twist gate after milestone 3 was treated as
-passed (see DECISIONS.md). Nothing more may be built before the owner says
-so (the owner announced changes, reworks and fixes to come).
+tuning) are built: every milestone of the roadmap. After them, update 1
+(the owner's requests: the dock can be hidden, and the swarm of drones with
+jobs and the Automation blueprints) is built and waiting for the owner's
+play-test; the twist gate after milestone 3 was treated as passed (see
+DECISIONS.md). Nothing more may be built before the owner says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -166,6 +167,16 @@ so (the owner announced changes, reworks and fixes to come).
   The runs after a Shift are shaped by Core Shards, the tree's values and
   trophies (+3 % each); the Heart is 12 x The Bedrock's pool. Change a
   number, then run the simulator on eight seeds before believing it.
+- Update 1 in one paragraph: `computeLayout(w, h, hidden)` slides the
+  dock off the right edge (Tab, the `dock:handle`; `settings.dockHidden`)
+  and the play area takes its place. The Drone Bay makes up to 13 drones,
+  each with a role (`game/drones.ts`): Miners dig, Sappers strike the
+  keystone that holds the most (`Sim.sapperTarget`), Haulers send loose
+  gems to the cage (`Sim.strayGem`, `Sim.haul`), Breakers strike the slab
+  the dig has reached (`Sim.breakerTargets`, `Sim.droneBreak`); the player
+  sets the jobs through `SimInput.droneJob`. The Workshop's Automation
+  group holds the Auto-Buyer, the Perk Picker, the Pick Smith and the
+  Factory Foreman.
 - Not yet: measured performance on real hardware (the owner's, with
   `?bench`); keys for the dock (U4); a person's own times for the first
   run and the second (the simulator's person is a model).
@@ -539,3 +550,13 @@ for performance numbers.
 - A new dock tab slides the others along. A script that reads a control's
   rect and clicks at once can hit its neighbor; the smoke test's `press`
   waits until the rect stands still.
+- Drones a smoke step leaves behind keep freeing gems, and a later load
+  pays the loose ore out: the save step's sums were a dollar off. A step
+  that adds machines for its own check takes them away again.
+- With the dock slid away its controls are not built: `ui.rects` has no
+  `tab:...` and no shop buttons. Anything that points at a dock control
+  (the guided start) needs a way to the handle instead.
+- Text that names a number of the data must read it from the data: the
+  trophy toast said "+1 %" for a whole milestone after trophies became
+  +3 % (`trophyText` now formats `TROPHY_STEP`), and the picks said "x3"
+  after the tiers became x2 (`blueprintText` reads `PICK_TIER_MULT`).

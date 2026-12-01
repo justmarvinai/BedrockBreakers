@@ -5,7 +5,46 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet: the owner's play-test of milestone 11 comes first.
+Nothing yet: the owner's play-test of update 1 comes first.
+
+## [0.13.0] - 2026-12-01 - Update 1: The hidden dock and the swarm
+
+The owner's requests after milestone 11: the panel can be put away for a
+fullscreen mine, and an army of automation makes the game playable nearly
+hands-free.
+
+### Added
+
+- **Hide the panel:** Tab (rebindable) or the drawer handle on the dock's
+  edge slides the dock out to the right; the mine fills the screen with
+  the shaft in the middle. The handle waits at the edge (a blinking dot
+  when the dock has news) and brings it back; the choice is kept.
+- **The swarm:** the Drone Bay makes a drone every two levels, up to
+  thirteen, and every drone has a job, set in the Factory tab with a - and
+  a +: Miners dig, Sappers strike the keystone that holds the most rock so
+  the mine comes down, Haulers send loose gems to the cage, Breakers ram
+  the slab the dig has reached (its rune locks first; never the Heart).
+  Each job has its own stripe and tool, hit effect and sound; a drone with
+  nothing of its job to do digs.
+- **Automation** in the Workshop: a fifth group with the Auto-Buyer (moved
+  from Comfort), the **Perk Picker** (takes a level-up's rarest card after
+  8 s), the **Pick Smith** (builds the next pick when the cores are there)
+  and the **Factory Foreman** (spends the ingots on the floors).
+- `npm run sim` measures nearly hands-free play (the `afk` player: a look
+  every 10-15 minutes, the automation set up) next to the idle share.
+
+### Fixed
+
+- The trophy texts said "+1 %"; trophies give +3 % since milestone 11.
+- The pick blueprints said "x3 pick power"; every tier is x2 since
+  milestone 11. Both texts now read their number from the data.
+- The trophy toast no longer covers the guided start's plate.
+
+### Measured
+
+The pacing of milestone 11 holds (the Core after 101 minutes, credits
+after 7.5 hours); nearly hands-free, the mine goes on at about half the
+active speed. Details in docs/BALANCE.md, "Measured (update 1)".
 
 ## [0.12.0] - 2026-12-01 - Milestone 11: Balance and content tuning
 

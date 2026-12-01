@@ -469,6 +469,35 @@ never touch the world's tiles directly.
   `pressedKey` / `heldKey`, and every tip that names a key asks `keyName`.
   Escape, F3 and F4 are fixed.
 
+## The hidden dock and the swarm (update 1)
+
+- **The dock slides away.** `computeLayout(w, h, hidden)` puts the dock
+  `hidden` pixels off the right edge and gives that width to the play
+  area; the shaft stays in the middle of it. The session moves its
+  `dockSlide` toward the setting (`settings.dockHidden`, Tab or the
+  handle) every tick, easing out in whole pixels, and rebuilds the layout
+  as it goes; while the dock is away or sliding the terrain is baked
+  across one range that covers every place the shaft can stand (between
+  the panels, in the middle of the play area, in the middle of the
+  screen), so a slide re-bakes once. The interface builds the dock only
+  while some of it is on screen (`Session.dockGone`), and always its
+  handle (`dock:handle`), which rides the dock's edge.
+- **The swarm** lives in `game/drones.ts`: every drone has a `role`;
+  `Drones.jobs` counts the drones on each job and the rest mine
+  (`assign`, `setJobs`, `fitJobs`: jobs never outnumber the drones, the
+  last handed out give way first). The update asks the host
+  (`DroneHost`, the Sim) for a job's target: `sapperTarget` (the keystone
+  that holds the most, `Sim.bestKeystone`, searched once a second),
+  `breakerTargets` (a sealed slab's rune locks, else the plate's exposed
+  tiles; cached by `world.version`), `strayGem` and `haul`. A drone with
+  nothing of its job to do falls back to mining. Blows go through
+  `Sim.droneHit` (rock) and `Sim.droneBreak` (slabs, rune locks), so every
+  rule of the mine applies. The jobs are in the save's factory block.
+- **Automation blueprints** (Perk Picker, Pick Smith, Factory Foreman)
+  run in the Sim's per-tick automation next to the Auto-Buyer; they only
+  call what the player's own input would (`choosePerk`, `build`,
+  `buyFloor`).
+
 ## The simulator (milestone 11)
 
 - **`npm run sim`** (`scripts/sim.cjs`) plays the real game logic
@@ -484,7 +513,11 @@ never touch the world's tiles directly.
   digging and pauses, time to aim, a look at the shop now and then that
   spends everything cheapest first, random cards and tree nodes, no pause
   in a boss fight); `idle` never swings; `digger` (no cuts for cave-ins)
-  and `hands` (no machines) look for a dominant strategy.
+  and `hands` (no machines) look for a dominant strategy; `afk` (update 1)
+  plays nearly hands-free: it never digs, looks in every 10-15 minutes and
+  sets the automation up. Every player hands out the swarm's jobs
+  (`wantedJobs`: a quarter Sappers, a quarter Haulers, one in five a
+  Breaker).
 - **The recorder** (`scripts/sim/record.ts`) reads `sim.events` after every
   step: the minute of each depth, the firsts, slab fights, the Heart, cash
   by source, ore by what broke it, the rhythm of purchases (a boss fight
@@ -495,7 +528,8 @@ never touch the world's tiles directly.
   until the Heart breaks, or with `--beyond` until the hours run out, with
   the hours at which the tree, the trophies and the museum were complete.
   The idle share forks the first run through its save at given depths and
-  plays the same minutes with the hands and with the machines alone.
+  plays the same minutes with the hands, with the machines alone, and
+  nearly hands-free (the fork gets the Automation blueprints built).
 - Everything is seeded: the same code and options give the same report.
 
 ## Display and resolution
