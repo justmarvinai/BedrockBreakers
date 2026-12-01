@@ -233,6 +233,10 @@ export const HAMMER_COOLDOWN = 120;
 export const MORTAR_SECONDS = 4;
 /** Auto-Buyer: buys the cheapest level it may this often. */
 export const AUTO_BUY_SECONDS = 0.5;
+/** Perk Picker: a level-up's cards wait this long for the player, then the rarest is taken. */
+export const PERK_PICKER_SECONDS = 8;
+/** Pick Smith and Factory Foreman: they look at the cores and the ingots this often. */
+export const SMITH_SECONDS = 1;
 
 // ------------------------------------------------------ levels and perks
 

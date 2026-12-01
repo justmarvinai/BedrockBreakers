@@ -5,7 +5,7 @@
  * `{0}`, `{1}` are filled in by `t()`.
  */
 import { WORLD_COLS } from '../config';
-import { FRAGMENT_TILES, LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, SHIFT_CARDS, TROPHY_STEP, lanternRadius, type CardEffect } from '../game/balance';
+import { FRAGMENT_TILES, LIFT_IDLE_SECONDS, PERK_PICKER_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, SHIFT_CARDS, TROPHY_STEP, lanternRadius, type CardEffect } from '../game/balance';
 import { formatCash, formatNumber } from '../game/format';
 import { assemblyMult, droneShare, dronesAt, forgeMult, refineryMult, smeltRate, type FloorId } from '../game/factory';
 import type { CardId } from '../game/prestige';
@@ -475,6 +475,7 @@ const EN = {
   'workshop.group.machines': 'Machines',
   'workshop.group.abilities': 'Abilities',
   'workshop.group.comfort': 'Comfort',
+  'workshop.group.automation': 'Automation',
   'workshop.intro.more': 'A run does not earn enough for all of them: choose.',
   'blueprint.copperPick.name': 'Copper Pick',
   'blueprint.copperPick.text': 'x3 pick power. Ore gives way twice as fast.',
@@ -539,6 +540,15 @@ const EN = {
   'blueprint.autoBuyer.name': 'Auto-Buyer',
   'blueprint.autoBuyer.short': 'Buys the cheapest level itself',
   'blueprint.autoBuyer.text': 'Twice a second it buys the cheapest level it can in the shop groups you switch on (AUTO beside a group\'s name).',
+  'blueprint.perkPicker.name': 'Perk Picker',
+  'blueprint.perkPicker.short': 'Takes the level-up cards',
+  'blueprint.perkPicker.text': 'A level-up\'s cards wait {0} seconds for you; then the rarest is taken (between equals, the first).',
+  'blueprint.pickSmith.name': 'Pick Smith',
+  'blueprint.pickSmith.short': 'Builds the next pick',
+  'blueprint.pickSmith.text': 'The next pick is built the moment there are Plate Cores for it.',
+  'blueprint.foreman.name': 'Factory Foreman',
+  'blueprint.foreman.short': 'Spends the ingots',
+  'blueprint.foreman.text': 'Every second the factory raises its cheapest floor the ingots pay for. The Smelter\'s foundation (cash) is still yours to buy.',
   'blueprint.copperPick.short': 'Ore gives way twice as fast',
   'blueprint.ironPick.short': 'Hits carry into the next tile',
   'blueprint.bonePick.short': 'Double damage to slabs',
@@ -1629,7 +1639,8 @@ export function blueprintShort(id: string, key = ''): string {
 }
 
 export function blueprintText(id: string, key = ''): string {
-  return lookup(`blueprint.${id}.text`, key);
+  // (the Perk Picker's wait is a number of the data, not a key)
+  return lookup(`blueprint.${id}.text`, id === 'perkPicker' ? PERK_PICKER_SECONDS : key);
 }
 
 export function slabName(id: string): string {

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FACTORY_X, FLOOR_H, FLOOR_W, TICK_HZ } from '../src/config';
-import { DRONE_MAX, FACTORY_MAX_LEVEL, HOPPER_SECONDS, SMELT_UNITS_PER_INGOT } from '../src/game/balance';
+import { DRONE_MAX, FACTORY_MAX_LEVEL, HOPPER_SECONDS, PERK_PICKER_SECONDS, SMELT_UNITS_PER_INGOT } from '../src/game/balance';
+import type { PerkCard } from '../src/game/perks';
 import { Drones, type DroneJob } from '../src/game/drones';
 import { Factory, dronesAt, droneShare, smeltRate } from '../src/game/factory';
 import { parseSave, restore, serialize } from '../src/game/save';
 import { Ore } from '../src/game/ores';
-import { Sim, type SimEvent, type SimInput } from '../src/game/sim';
+import { Sim, rarestCard, type SimEvent, type SimInput } from '../src/game/sim';
 import { Tile } from '../src/game/tiles';
 import { World } from '../src/game/world';
 import { slabTopRow } from '../src/game/worldgen';
@@ -181,6 +182,53 @@ describe('the swarm', () => {
     const back = restore(parseSave(JSON.stringify(serialize(sim, undefined, 0)))!)!;
     expect(back.drones.jobs).toEqual({ sapper: 0, hauler: 1, breaker: 2 });
     expect(back.drones.miners).toBe(2);
+  });
+});
+
+describe('the Automation blueprints', () => {
+  it('the Perk Picker gives the player time, then takes the rarest card', () => {
+    expect(rarestCard([{ id: 'heavyHands', rarity: 0 }, { id: 'fatVeins', rarity: 2 }, { id: 'appraiser', rarity: 2 }] as PerkCard[])).toBe(1);
+    const sim = new Sim(1, mine(40));
+    sim.blueprints.add('perkPicker');
+    sim.recompute();
+    sim.perks.addXp(1e9);
+    run(sim, 2);
+    expect(sim.perks.offers.length).toBeGreaterThan(0);
+    const offer = sim.perks.offers[0];
+    const want = offer[rarestCard(offer)].id;
+    expect(run(sim, Math.round(PERK_PICKER_SECONDS * TICK_HZ) - 10).some((e) => e.type === 'perk')).toBe(false);
+    const events = run(sim, 20);
+    expect(events.find((e) => e.type === 'perk')).toMatchObject({ id: want });
+  });
+
+  it('the Pick Smith builds the next pick once there are cores for it', () => {
+    const sim = new Sim(1, mine(40));
+    sim.blueprints.add('pickSmith');
+    sim.cores = 2;
+    run(sim, 2 * TICK_HZ);
+    expect(sim.blueprints.has('copperPick')).toBe(false);
+    sim.cores = 7;
+    run(sim, 2 * TICK_HZ);
+    expect(sim.blueprints.has('copperPick')).toBe(true);
+    expect(sim.blueprints.has('ironPick')).toBe(true);
+    expect(sim.cores).toBe(1);
+  });
+
+  it('the Factory Foreman spends ingots on the cheapest floor, never cash', () => {
+    const sim = new Sim(1, mine(40));
+    sim.blueprints.add('foreman');
+    sim.cash = 1e9;
+    sim.factory.ingots = 1000;
+    run(sim, 3 * TICK_HZ);
+    // the Smelter's foundation is cash: the Foreman leaves it to the player, and nothing stands on nothing
+    expect(sim.factory.floors).toBe(0);
+    sim.factory.levels.smelter = 1;
+    sim.recompute();
+    run(sim, 5 * TICK_HZ);
+    expect(sim.factory.levels.forge).toBeGreaterThan(0);
+    expect(sim.factory.ingots).toBeLessThan(1000);
+    // (a depth flag may pay meanwhile: the cash only ever grows)
+    expect(sim.cash).toBeGreaterThanOrEqual(1e9);
   });
 });
 

@@ -37,6 +37,8 @@ import {
   TROPHY_STEP,
   ARCH_FALL_TICKS,
   AUTO_BUY_SECONDS,
+  PERK_PICKER_SECONDS,
+  SMITH_SECONDS,
   CONVEYOR_RUBBLE_SECONDS,
   CONVEYOR_SPEED,
   COOLANT_DRAIN,
@@ -213,6 +215,7 @@ import {
   IRON_BEHIND,
   PICK_TIER_MULT,
   RUNE_EVERY,
+  BLUEPRINTS,
   blueprintDef,
   canBuild,
   pickTier,
@@ -418,6 +421,13 @@ export type SimEvent =
   /** The player moved a drone between jobs. */
   | { type: 'droneJob'; job: DroneJob; delta: number }
   | MoleEvent;
+
+/** The card the Perk Picker takes: the rarest of an offer (between equals, the first). */
+export function rarestCard(offer: readonly PerkCard[]): number {
+  let best = 0;
+  for (let i = 1; i < offer.length; i++) if (offer[i].rarity > offer[best].rarity) best = i;
+  return best;
+}
 
 /** Records for the journal. */
 export interface Stats {
@@ -699,6 +709,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
   private chuteTimer = 0;
   private mortarTimer = 0;
   private buyTimer = 0;
+  /** The Perk Picker's wait for the player, and the Pick Smith's and Factory Foreman's clock. */
+  private perkTimer = 0;
+  private smithTimer = 0;
   private sweeperTimer = 0;
   /** Gems spawned while this is set go straight to the cage (Rubble Chute, Dust Devil). */
   private tagSpawns = false;
@@ -2006,6 +2019,32 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     if (bp.has('autoBuyer') && this.autoBuy.size > 0 && (this.buyTimer += TICK_DT) >= AUTO_BUY_SECONDS) {
       this.buyTimer = 0;
       this.autoBuyOne();
+    }
+    // Perk Picker: the cards wait for the player a while, then the rarest is taken
+    if (bp.has('perkPicker') && this.perks.offers.length > 0) {
+      if ((this.perkTimer += TICK_DT) >= PERK_PICKER_SECONDS) {
+        this.perkTimer = 0;
+        this.choosePerk(rarestCard(this.perks.offers[0]));
+      }
+    } else this.perkTimer = 0;
+    if ((bp.has('pickSmith') || bp.has('foreman')) && (this.smithTimer += TICK_DT) >= SMITH_SECONDS) {
+      this.smithTimer = 0;
+      // Pick Smith: the next pick as soon as the cores are there
+      if (bp.has('pickSmith')) {
+        const next = BLUEPRINTS.find((b) => b.group === 'picks' && canBuild(b.id, this.blueprints));
+        if (next && this.cores >= next.cost) this.build(next.id);
+      }
+      // Factory Foreman: the cheapest floor the ingots pay for (the Smelter's foundation is the player's to buy)
+      if (bp.has('foreman')) {
+        const f = this.factory;
+        let best: FloorId | null = null;
+        for (const id of FLOOR_IDS) {
+          const c = f.cost(id);
+          if (c.cash > 0 || !f.canBuy(id, this.depth, this.cash)) continue;
+          if (!best || c.ingots < f.cost(best).ingots) best = id;
+        }
+        if (best) this.buyFloor(best);
+      }
     }
   }
 

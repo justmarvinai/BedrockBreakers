@@ -1,14 +1,16 @@
 /**
  * The Workshop: one-time blueprints paid in Plate Cores, which come from
  * slabs, the best chests, relics and the first big cave-ins of each deep
- * biome. Four groups:
+ * biome. Five groups:
  *
- * - Picks: each tier triples pick power, changes the cursor and the hit's
+ * - Picks: each tier doubles pick power, changes the cursor and the hit's
  *   colors, and adds a passive that stays when the next tier comes. Each
  *   needs the one before.
  * - Machines: things that work by themselves (a second cage, a conveyor...).
  * - Abilities: buttons on the ability bar, each with its own cooldown.
- * - Comfort: help with the routine (the auto-buyer, the stress lens...).
+ * - Comfort: help with seeing the mine (the stress lens, the seam finder...).
+ * - Automation (update 1): the routine decisions, made for the player: the
+ *   Auto-Buyer, the Perk Picker, the Pick Smith, the Factory Foreman.
  *
  * A run does not earn enough cores for all of them: picks come first, and
  * the rest is a choice.
@@ -17,11 +19,12 @@
 export type PickBlueprint = 'copperPick' | 'ironPick' | 'bonePick' | 'crystalPick' | 'obsidianPick' | 'runePick' | 'corePick';
 export type MachineBlueprint = 'secondCage' | 'conveyor' | 'oreScanner' | 'lanternRig' | 'coolantPump' | 'slabBit' | 'rubbleChute';
 export type AbilityBlueprint = 'pillarCharges' | 'seismicHammer' | 'flare' | 'autoMortar' | 'autoOverdrive';
-export type ComfortBlueprint = 'autoBuyer' | 'sweeperMoles' | 'stressLens' | 'seamFinder' | 'fourthContract';
-export type BlueprintId = PickBlueprint | MachineBlueprint | AbilityBlueprint | ComfortBlueprint;
+export type ComfortBlueprint = 'sweeperMoles' | 'stressLens' | 'seamFinder' | 'fourthContract';
+export type AutomationBlueprint = 'autoBuyer' | 'perkPicker' | 'pickSmith' | 'foreman';
+export type BlueprintId = PickBlueprint | MachineBlueprint | AbilityBlueprint | ComfortBlueprint | AutomationBlueprint;
 
-export type BlueprintGroup = 'picks' | 'machines' | 'abilities' | 'comfort';
-export const BLUEPRINT_GROUPS: readonly BlueprintGroup[] = ['picks', 'machines', 'abilities', 'comfort'];
+export type BlueprintGroup = 'picks' | 'machines' | 'abilities' | 'comfort' | 'automation';
+export const BLUEPRINT_GROUPS: readonly BlueprintGroup[] = ['picks', 'machines', 'abilities', 'comfort', 'automation'];
 
 export interface BlueprintDef {
   /** Stable id: `blueprint.<id>.name`, `.short` and `.text` in the string table. */
@@ -75,8 +78,11 @@ export const BLUEPRINTS: readonly BlueprintDef[] = [
   other('seamFinder', 'comfort', 1, 'seam'),
   other('stressLens', 'comfort', 1, 'lens'),
   other('sweeperMoles', 'comfort', 2, 'sweeper'),
-  other('autoBuyer', 'comfort', 3, 'autobuy'),
   other('fourthContract', 'comfort', 2, 'scroll'),
+  other('autoBuyer', 'automation', 3, 'autobuy'),
+  other('perkPicker', 'automation', 2, 'levelup'),
+  other('pickSmith', 'automation', 2, 'anvil'),
+  other('foreman', 'automation', 2, 'factory'),
 ];
 
 const BY_ID = new Map(BLUEPRINTS.map((b) => [b.id, b]));

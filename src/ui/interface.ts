@@ -130,7 +130,7 @@ function drawShine(c: UICanvas, at: number, x: number, y: number, w: number, h: 
 /** Most lines one shop group has: the footer sits under that many rows, whatever the group. */
 const MOST_ROWS = 7;
 /** The Workshop's groups: the icon on each group's button. */
-const WORKSHOP_ICONS: Record<BlueprintGroup, string> = { picks: 'pick', machines: 'conveyor', abilities: 'seismic', comfort: 'lens' };
+const WORKSHOP_ICONS: Record<BlueprintGroup, string> = { picks: 'pick', machines: 'conveyor', abilities: 'seismic', comfort: 'lens', automation: 'autobuy' };
 /** The Workshop abilities on the ability bar: key, icon, cooldown in seconds. */
 const COOLDOWN_ABILITIES: readonly { id: AbilityId; icon: string; seconds: number; tip: StringId }[] = [
   { id: 'flare', icon: 'flare', seconds: FLARE_COOLDOWN, tip: 'ability.flare.tip' },
