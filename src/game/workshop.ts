@@ -17,7 +17,7 @@
 export type PickBlueprint = 'copperPick' | 'ironPick' | 'bonePick' | 'crystalPick' | 'obsidianPick' | 'runePick' | 'corePick';
 export type MachineBlueprint = 'secondCage' | 'conveyor' | 'oreScanner' | 'lanternRig' | 'coolantPump' | 'slabBit' | 'rubbleChute';
 export type AbilityBlueprint = 'pillarCharges' | 'seismicHammer' | 'flare' | 'autoMortar' | 'autoOverdrive';
-export type ComfortBlueprint = 'autoBuyer' | 'sweeperMoles' | 'stressLens' | 'seamFinder';
+export type ComfortBlueprint = 'autoBuyer' | 'sweeperMoles' | 'stressLens' | 'seamFinder' | 'fourthContract';
 export type BlueprintId = PickBlueprint | MachineBlueprint | AbilityBlueprint | ComfortBlueprint;
 
 export type BlueprintGroup = 'picks' | 'machines' | 'abilities' | 'comfort';
@@ -72,6 +72,7 @@ export const BLUEPRINTS: readonly BlueprintDef[] = [
   other('stressLens', 'comfort', 1, 'lens'),
   other('sweeperMoles', 'comfort', 2, 'sweeper'),
   other('autoBuyer', 'comfort', 3, 'autobuy'),
+  other('fourthContract', 'comfort', 2, 'scroll'),
 ];
 
 const BY_ID = new Map(BLUEPRINTS.map((b) => [b.id, b]));

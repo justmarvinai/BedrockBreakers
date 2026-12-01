@@ -58,6 +58,10 @@ export interface CollapseHost {
   readonly gravityBonus: number;
   /** Splash: an impact also hits the tiles beside the piece that landed. */
   readonly splash: boolean;
+  /** Added to the chance that a landing piece shatters (Hollow Earth). */
+  readonly shatterBonus: number;
+  /** Factor on the energy of a fall of this many rows (Undercut: short falls hit harder). */
+  fallBonus(rows: number): number;
   /** Seeded random number in 0..1. */
   random(): number;
   /** Rock lost its support and started to tremble. (col, row): the middle of it. */
@@ -515,7 +519,8 @@ export class Collapse {
         this.gapRows[col] = Math.max(1, Math.min(FALL_ROWS_MAX, fell));
       }
       energy = power * this.gapRows[col];
-      chance = Math.min(1, Math.max(SHATTER_MIN, energy / rockHp));
+      chance = Math.min(1, Math.max(SHATTER_MIN, energy / rockHp) + this.host.shatterBonus);
+      energy *= this.host.fallBonus(this.gapRows[col]);
       // a long fall keeps the chain open until it is over
       if (this.chainTimer > 0) this.chainTimer = Math.max(this.chainTimer, this.host.chainTicks);
     } else {

@@ -35,6 +35,8 @@ export class Drill {
   working = false;
   /** Seconds of grinding so far: the animation phase of the bit. */
   spin = 0;
+  /** Share of OVERDRIVE_COOLDOWN an Overdrive waits after it (Tight Schedule shortens it). */
+  cooldownScale = 1;
 
   /** First and last column of the bit: the two lift columns, widened by one on the left, then the right. */
   span(liftCol: number): [number, number] {
@@ -49,7 +51,7 @@ export class Drill {
   activate(seconds: number): boolean {
     if (!this.installed || this.cooldown > 0) return false;
     this.overdrive = Math.round(seconds / TICK_DT);
-    this.cooldown = Math.round(OVERDRIVE_COOLDOWN / TICK_DT);
+    this.cooldown = Math.round((OVERDRIVE_COOLDOWN * this.cooldownScale) / TICK_DT);
     return true;
   }
 

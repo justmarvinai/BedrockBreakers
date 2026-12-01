@@ -309,6 +309,8 @@ describe('workshop', () => {
   it('the picks bring their passives: Copper on ore, Bone on slabs, Obsidian on crits, Core on falls', () => {
     const sim = onSlab(0);
     const host = { litAt: () => true };
+    // the trophies for the depth the shaft reached come in first (they add to the pick)
+    run(sim, 31);
     const plain = slabHits(click(sim, 11, 97)).reduce((a, e) => a + e.damage, 0);
     sim.blueprints.add('copperPick');
     sim.blueprints.add('ironPick');

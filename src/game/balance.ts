@@ -78,9 +78,8 @@ export const CACHE_CORES: readonly number[] = [0, 0, 1, 2];
 export const GEODE_GEMS: readonly number[] = [6, 10, 18, 32];
 /** Chance a broken fossil yields its piece; Fossil Brush multiplies it. Not by pick: half of it. */
 export const FOSSIL_FIND_CHANCE = 0.25;
-/** A crumbled fossil, and a piece already in the collection, sell for this many tiles' worth. */
+/** A crumbled fossil sells for this many tiles' worth (a piece already owned: MUSEUM_DUPLICATE_TILES). */
 export const FOSSIL_DUST_TILES = 3;
-export const FOSSIL_DUPLICATE_TILES = 12;
 /** A crystal cluster breaks into this many gems of the biome's common ore. */
 export const CRYSTAL_GEMS = 6;
 /** Radius in pixels of the light of an exposed crystal cluster. */
@@ -205,6 +204,143 @@ export const HAMMER_COOLDOWN = 120;
 export const MORTAR_SECONDS = 4;
 /** Auto-Buyer: buys the cheapest level it may this often. */
 export const AUTO_BUY_SECONDS = 0.5;
+
+// ------------------------------------------------------ levels and perks
+
+/**
+ * XP: a broken tile gives its material multiplier (dirt 1, rock 2.5, ore
+ * 3.75, rubble a third of its rock) times (biome + 1), whatever broke it.
+ * Level n -> n + 1 needs XP_BASE x XP_GROWTH^n. A broken slab gives
+ * SLAB_XP_TILES rock tiles' worth.
+ */
+export const XP_BASE = 20;
+export const XP_GROWTH = 1.35;
+export const SLAB_XP_TILES = 120;
+/** Field Notes: XP x(1 + this x level). */
+export const FIELD_NOTES_STEP = 0.1;
+/** Points a perk card adds by its rarity (common, rare, epic, legendary). */
+export const PERK_POINTS: readonly number[] = [1, 2, 3, 5];
+/** Level-ups beyond this many unanswered perk choices give no more choices. */
+export const MAX_PENDING_PERKS = 9;
+/**
+ * What one perk point does (see game/perks.ts for what each perk is):
+ * shares unless the name says otherwise.
+ */
+export const PERK_STEP: Readonly<Record<string, number>> = {
+  secondWind: 2, // a sure crit every 12 - this x points swings (at least every 3rd)
+  followThrough: 0.2, // chance a pick break gives the swing back
+  deepBite: 0.15, // pick damage on the two rows of the dig front
+  stoneReader: 0.15, // pick damage on damaged tiles
+  ricochet: 0.08, // chance a swing ricochets to another tile for half
+  heavyHands: 0.08, // pick damage
+  buildUp: 0.1, // most extra pick damage after 5 s of holding
+  finisher: 0.05, // a pick hit breaks a tile below 5 % + this of its HP (at most 35 %)
+  twinPicks: 0.1, // chance a swing strikes twice
+  greasedCables: 0.1, // lift speed
+  spareBit: 0.12, // drill damage
+  moleWhistle: 0.1, // mole speed and claws
+  tightSchedule: 0.08, // less Overdrive cooldown (at most 60 %)
+  doubleShift: 0.15, // longer Overdrive
+  shortFuse: 0.1, // faster charges
+  chainReaction: 0.1, // chance a throw keeps its charge (at most 60 %)
+  scrapDealer: 0.04, // cash per rubble tile broken, in tiles' worth
+  nightCrew: 0.15, // drill and moles while the pick has rested 3 s
+  keystoneEye: 1.5, // tiles of keystone sense
+  undercut: 0.3, // falls of one or two rows hit harder
+  avalanche: 0.08, // cave-in bounty per chain link
+  hollowEarth: 0.06, // added shatter chance of falling rock
+  dustDevil: 0.05, // ore a cave-in frees is worth more (and flies to the lift)
+  shatterpoint: 0.3, // pick damage on a keystone
+  deadWeight: 0.1, // impact of falling rock
+  roofFall: 0.5, // bounty of the first big cave-in each minute
+  plateHammer: 0.2, // falling rock on slabs
+  fatVeins: 0.06, // ore value
+  appraiser: 0.05, // sale price
+  geodeSense: 0.15, // chance a find rolls its rarity twice
+  pocketChange: 0.02, // cash per plain tile broken, in tiles' worth
+  curator: 10, // cash per new collection piece, in tiles' worth (duplicates: +50 % a point)
+  luckySeven: 0.02, // Prospector's Luck chance
+  hoarder: 0.12, // a sale, scaled by how full the cage was
+  windfall: 0.4, // depth flags
+  bonanza: 0.025, // chance a sale pays x3 (at most 25 %)
+};
+/** Second Wind: a sure crit every this many swings, less the perk's value, but never more often than every MIN. */
+export const SECOND_WIND_BASE = 12;
+export const SECOND_WIND_MIN = 3;
+/** Night Crew counts once the pick has rested this long; Build-Up reaches its full bonus after this long. */
+export const NIGHT_CREW_SECONDS = 3;
+export const BUILD_UP_SECONDS = 5;
+/** Roof Fall: one big cave-in per this long gets the bonus. */
+export const ROOF_FALL_SECONDS = 60;
+
+// ---------------------------------------------------------------- museum
+
+/** Chances a find holds a museum piece (the first missing one of its set). */
+export const MUSEUM_CACHE_CHANCE = 0.5;
+export const MUSEUM_GEODE_CHANCE = 0.4;
+export const MUSEUM_CRYSTAL_CHANCE = 0.1;
+export const MUSEUM_LAVA_CHANCE = 0.3;
+export const MUSEUM_STAR_CHANCE = 0.15;
+/** A museum piece already owned sells for this many tiles' worth. */
+export const MUSEUM_DUPLICATE_TILES = 12;
+/** Set bonuses (the Miner's Kit and Thunder Lizard count per piece and per set). */
+export const ODDITIES_PICK = 1.1;
+export const MINERS_KIT_WINCH = 1;
+export const SEA_FLOOR_ORE = 1.25;
+export const THUNDER_LIZARD_MOLES = 1;
+export const CRYSTAL_GARDEN_LIGHT = 1.2;
+export const FIRE_GLASS_HEAT = 0.8;
+export const REGALIA_ORE = 1.15;
+export const TABLETS_COLLAPSE = 1.25;
+export const HEART_SHARDS = 1.1;
+
+// ------------------------------------------------------------- contracts
+
+/** Contracts open at this depth (after the tutorial's ground). Three slots, four with the Fourth Contract. */
+export const CONTRACTS_FROM_M = 25;
+/** A new contract fills an empty slot after this long; a slot can be swapped once per this long. */
+export const CONTRACT_REFILL_SECONDS = 8;
+export const CONTRACT_SWAP_SECONDS = 45;
+/** A contract pays this many tiles' worth of the common ore at the dig front (more for the harder kinds). */
+export const CONTRACT_REWARD_TILES = 50;
+/** Contract Board: rewards x(1 + this x level). */
+export const CONTRACT_BOARD_STEP = 0.1;
+/** Chances a contract pays a Plate Core, or a buff, on top of its cash. */
+export const CONTRACT_CORE_CHANCE = 0.15;
+export const CONTRACT_BUFF_CHANCE = 0.3;
+/** A buff lasts this long; it doubles pick damage, ore value, lift speed or Collapse Power. */
+export const BUFF_SECONDS = 60;
+export const BUFF_MULT = 2;
+
+// ---------------------------------------------------------- achievements
+
+/** Every trophy adds this share to its stat. */
+export const TROPHY_STEP = 0.01;
+/** Achievements are checked this often (ticks). */
+export const ACHIEVEMENT_CHECK_TICKS = 30;
+
+// ---------------------------------------------------------- random events
+
+/** The first event comes after this long, then one every MIN to MAX seconds. None above EVENTS_FROM_M. */
+export const EVENT_FIRST_SECONDS = 240;
+export const EVENT_MIN_SECONDS = 180;
+export const EVENT_MAX_SECONDS = 330;
+export const EVENTS_FROM_M = 10;
+/** Weights of Golden Vein, Gem Rain, Lost Cart and Tremor. */
+export const EVENT_WEIGHTS: readonly number[] = [35, 30, 20, 15];
+/** Golden Vein: this many cells, gold for this long; a golden tile pays this many tiles' worth on top. */
+export const GOLDEN_CELLS = 8;
+export const GOLDEN_SECONDS = 20;
+export const GOLDEN_TILES = 10;
+/** Gem Rain: this long, a gem every this many ticks, each worth this share of a tile. */
+export const GEM_RAIN_SECONDS = 10;
+export const GEM_RAIN_EVERY = 5;
+export const GEM_RAIN_SHARE = 0.5;
+/** Lost Cart: rolls this fast (px/s) along a floor at least this many cells long; hit it for a chest. */
+export const CART_SPEED = 34;
+export const CART_MIN_RUN = 5;
+/** Tremor: every damaged tile within this many rows of the dig front breaks. */
+export const TREMOR_ROWS = 14;
 /** Sweeper Moles: each mole pulls apart a rubble tile within reach this often. */
 export const SWEEPER_SECONDS = 3;
 export const SWEEPER_REACH = 3;

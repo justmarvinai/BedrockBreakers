@@ -1,6 +1,9 @@
 import {
   AFTERSHOCK_MAX_LEVEL,
   BIT_WIDTH_MAX_LEVEL,
+  CONTRACTS_FROM_M,
+  CONTRACT_BOARD_STEP,
+  FIELD_NOTES_STEP,
   BLAST_RADIUS_MAX_LEVEL,
   CRIT_MAX_LEVEL,
   FUSE_FACTORY_MAX_LEVEL,
@@ -304,9 +307,9 @@ export const UPGRADES: readonly UpgradeDef[] = [
     ['heatShield', 'heat', valueLineCost(4), 30, depth(400), (l) => Math.pow(0.95, l), [at(25, 'coolHead')]],
   ]),
   ...group('ledger', [
-    ['fieldNotes', 'notes', 500, Infinity, later('levels'), (l) => 1 + 0.1 * l, []],
+    ['fieldNotes', 'notes', 500, Infinity, depth(50), (l) => 1 + FIELD_NOTES_STEP * l, []],
     ['nightShift', 'moon', 2000, 25, later('offline'), (l) => Math.min(1, 0.5 + 0.02 * l), []],
-    ['contractBoard', 'scroll', 1000, Infinity, later('contracts'), (l) => 1 + 0.1 * l, []],
+    ['contractBoard', 'scroll', 1000, Infinity, depth(CONTRACTS_FROM_M), (l) => 1 + CONTRACT_BOARD_STEP * l, []],
   ]),
 ];
 

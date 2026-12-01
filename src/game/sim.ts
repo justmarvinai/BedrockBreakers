@@ -3,6 +3,32 @@ import { Find } from '../art/finds';
 import type { MatId } from '../art/materials';
 import { hash2, mulberry32 } from '../engine/rng';
 import {
+  ACHIEVEMENT_CHECK_TICKS,
+  BUFF_MULT,
+  BUILD_UP_SECONDS,
+  CART_SPEED,
+  CONTRACTS_FROM_M,
+  CONTRACT_BOARD_STEP,
+  EVENTS_FROM_M,
+  FIELD_NOTES_STEP,
+  GEM_RAIN_EVERY,
+  GEM_RAIN_SECONDS,
+  GEM_RAIN_SHARE,
+  GOLDEN_SECONDS,
+  GOLDEN_TILES,
+  MUSEUM_CACHE_CHANCE,
+  MUSEUM_CRYSTAL_CHANCE,
+  MUSEUM_DUPLICATE_TILES,
+  MUSEUM_GEODE_CHANCE,
+  MUSEUM_LAVA_CHANCE,
+  MUSEUM_STAR_CHANCE,
+  NIGHT_CREW_SECONDS,
+  ROOF_FALL_SECONDS,
+  SECOND_WIND_BASE,
+  SECOND_WIND_MIN,
+  SLAB_XP_TILES,
+  TREMOR_ROWS,
+  TROPHY_STEP,
   ARCH_FALL_TICKS,
   AUTO_BUY_SECONDS,
   CONVEYOR_RUBBLE_SECONDS,
@@ -53,7 +79,6 @@ import {
   MOLE_LAMP_RADIUS,
   OVERDRIVE_LIGHT_RADIUS,
   RIG_LAMP_RADIUS,
-  FOSSIL_DUPLICATE_TILES,
   FOSSIL_DUST_TILES,
   FOSSIL_FIND_CHANCE,
   SLAB_BOUNTY_TILES,
@@ -129,13 +154,30 @@ import { Collapse, type CaveIn, type CollapseHost } from './collapse';
 import { digTargets, type DigTarget } from './digging';
 import { Drill, type DrillHost } from './drill';
 import { Explosives, type Blast } from './dynamite';
-import { Rarity, cacheCores, cacheTiles, fossilPiece, geodeGems, nextPiece, rollRarity, type RarityId } from './finds';
+import { newlyEarned, trophyCounts, type TrophyStat } from './achievements';
+import { Contracts, type BuffId, type Contract, type ContractHost, type ContractKind } from './contracts';
+import { RandomEvents, findRun, findVein, type EventKind } from './events';
+import {
+  Rarity,
+  cacheCores,
+  cacheTiles,
+  collectionSet,
+  fossilPiece,
+  geodeGems,
+  nextPiece,
+  nextPieceOf,
+  rollRarity,
+  setOf,
+  type RarityId,
+} from './finds';
+import { museumBonus, setComplete, type MuseumBonus } from './museum';
+import { Perks, type PerkCard, type PerkDef, type PerkId } from './perks';
 import { GemState, Gems } from './gems';
 import { Heat } from './heat';
 import { Lava, type LavaEvent } from './lava';
 import { Lift } from './lift';
 import { Crew, type CrewHost, type CrewSkills, type MoleEvent } from './moles';
-import { oreDef, oresOfBiome, type OreId } from './ores';
+import { Ore, oreDef, oresOfBiome, type OreId } from './ores';
 import {
   UPGRADES,
   bulkCost,
@@ -190,6 +232,10 @@ export interface SimInput {
   hammer?: boolean;
   /** Turns the Auto-Buyer on or off for one shop group. */
   autoBuy?: UpgradeGroup | null;
+  /** Takes card 0, 1 or 2 of the oldest perk offer. */
+  perk?: number | null;
+  /** Swaps the contract in this slot for another. */
+  swapContract?: number | null;
 }
 
 /** The Workshop abilities with a cooldown of their own. */
@@ -301,6 +347,25 @@ export type SimEvent =
   | { type: 'abilityReady'; id: AbilityId }
   /** The Rubble Chute pulled a rubble tile apart into the cage. */
   | { type: 'chute'; x: number; y: number }
+  /** XP was gained (x, y: where, for a number), and levels with it. */
+  | { type: 'levelUp'; level: number }
+  | { type: 'perk'; id: PerkId; rarity: RarityId; points: number }
+  /** A museum piece came out of a cache, a geode, a crystal, a lava pocket or star diamond. */
+  | { type: 'piece'; piece: string; x: number; y: number; duplicate: boolean; cash: number }
+  /** A museum set is whole: its bonus is on. */
+  | { type: 'setComplete'; set: string }
+  | { type: 'contractNew'; slot: number }
+  | { type: 'contractDone'; slot: number; contract: Contract }
+  | { type: 'buff'; id: BuffId; on: boolean }
+  | { type: 'achievement'; id: string }
+  /** A random event began (or, for those that last, ended). */
+  | { type: 'event'; kind: EventKind; on: boolean; x: number; y: number }
+  /** A golden tile broke in time: (x, y), and the cash it was worth. */
+  | { type: 'goldenHit'; x: number; y: number; value: number }
+  /** The lost cart was hit (a chest), or rolled away. */
+  | { type: 'cart'; hit: boolean; x: number; y: number }
+  /** Perks that pay on their own: Scrap Dealer, Pocket Change, a Bonanza sale. */
+  | { type: 'bonanza'; amount: number }
   | MoleEvent;
 
 /** Records for the journal. */
@@ -328,6 +393,21 @@ export interface Stats {
   runes: number;
   relics: number;
   arches: number;
+  overheats: number;
+  quenches: number;
+  regrown: number;
+  doubleCrits: number;
+  flares: number;
+  overdrives: number;
+  /** The best single sale and cave-in bounty. */
+  bestSale: number;
+  bestBounty: number;
+  contracts: number;
+  events: number;
+  carts: number;
+  goldenHits: number;
+  /** Ticks of play in this run. */
+  ticks: number;
 }
 
 export function freshStats(): Stats {
@@ -352,6 +432,19 @@ export function freshStats(): Stats {
     runes: 0,
     relics: 0,
     arches: 0,
+    overheats: 0,
+    quenches: 0,
+    regrown: 0,
+    doubleCrits: 0,
+    flares: 0,
+    overdrives: 0,
+    bestSale: 0,
+    bestBounty: 0,
+    contracts: 0,
+    events: 0,
+    carts: 0,
+    goldenHits: 0,
+    ticks: 0,
   };
 }
 
@@ -437,6 +530,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   readonly flares: { x: number; y: number; prevY: number; vy: number; ticks: number }[] = [];
   /** Ticks until each Workshop ability is ready again. */
   readonly cooldowns: Record<AbilityId, number> = { flare: 0, pillar: 0, hammer: 0 };
+  /** Level, XP and perks of this run. */
+  readonly perks = new Perks();
+  readonly contracts = new Contracts();
+  /** Achievements earned (ids). Their trophies count in `recompute`. */
+  readonly achievements = new Set<string>();
+  readonly randomEvents = new RandomEvents();
+  /** What the museum's whole sets add (refreshed by `recompute`). */
+  museum: MuseumBonus = museumBonus(new Map());
 
   // derived from upgrade levels, refreshed by recompute()
   power = 1;
@@ -480,6 +581,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   heatDrain = 1;
   /** Radius of the cage's lamp in pixels (Lantern Rig). */
   liftLampRadius = LIFT_LAMP_RADIUS;
+  /** XP factor (Field Notes), damage factor on slabs (trophies), contract rewards (Contract Board). */
+  xpMult = 1;
+  slabMult = 1;
+  contractMult = 1;
+  /** Shatter chance added by Hollow Earth, and the drill's and moles' own damage before Night Crew. */
+  shatterBonus = 0;
+  private drillBase = 0;
+  private moleBase = 1;
 
   private digging = false;
   private holdTimer = 0;
@@ -510,14 +619,19 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private mortarTimer = 0;
   private buyTimer = 0;
   private sweeperTimer = 0;
-  /** Gems spawned while this is set go straight to the cage (Rubble Chute). */
+  /** Gems spawned while this is set go straight to the cage (Rubble Chute, Dust Devil). */
   private tagSpawns = false;
+  /** Roof Fall: the tick of the last cave-in that got its bonus. */
+  private roofFallAt = -1e9;
   private readonly rng: () => number;
+  /** Levels, contracts and events draw from their own stream, so they never change the dig's dice. */
+  private readonly metaRng: () => number;
 
   constructor(seed: number, world?: World) {
     this.world = world ?? new World(seed);
     this.lift = new Lift(this.world.cols);
     this.rng = mulberry32(this.world.seed ^ 0x5bd1e995);
+    this.metaRng = mulberry32(this.world.seed ^ 0x2c1b3c6d);
     this.collapse = new Collapse(this.world, this, this.lift.col0);
     this.crew = new Crew(this.world);
     this.slabs = new Slabs(this.world);
@@ -535,19 +649,27 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     x.clear();
     for (const u of UPGRADES) for (const m of u.milestones) if (l[u.id] >= m.level) x.add(m.extra);
 
+    this.museum = museumBonus(this.collection);
+    const m = this.museum;
+    const trophy = trophyCounts(this.achievements);
+    const tro = (stat: TrophyStat): number => 1 + TROPHY_STEP * trophy[stat];
+    const pk = this.perks;
+    const buff = (id: BuffId): number => (this.contracts.has(id) ? BUFF_MULT : 1);
+
     this.pickTier = pickTier(this.blueprints);
-    this.power = pickPower(l.pickPower) * Math.pow(PICK_TIER_MULT, this.pickTier);
+    this.power =
+      pickPower(l.pickPower) * Math.pow(PICK_TIER_MULT, this.pickTier) * m.pick * tro('pick') * (1 + pk.value('heavyHands')) * buff('frenzy');
     this.reach = pickReach(l.reach);
     this.rate = holdRate(l.swingSpeed);
     this.critChance = critChance(l.critChance);
     this.critMult = critMultiplier(l.critDamage) * (this.blueprints.has('obsidianPick') ? 1.5 : 1);
     this.splinterChance = splinterChance(l.splinter);
-    this.luckChance = luckChance(l.luck);
+    this.luckChance = Math.min(0.95, luckChance(l.luck) + pk.value('luckySeven') + TROPHY_STEP * trophy.luck);
 
-    this.liftPxPerSec = liftSpeed(l.winch) * TILE;
+    this.liftPxPerSec = liftSpeed(l.winch + m.winchLevels) * TILE * (1 + pk.value('greasedCables')) * buff('quickLift');
     this.capacity = cageCapacity(l.cageSize);
     this.magnetPx = magnetTiles(l.magnet) * TILE;
-    this.marketMult = marketMult(l.market);
+    this.marketMult = marketMult(l.market) * (1 + pk.value('appraiser')) * tro('sale');
     const hands = quickHands(l.quickHands);
     this.lift.waitSeconds = LIFT_IDLE_SECONDS * hands;
     this.lift.unloadSeconds = x.has('instantUnload') ? 0 : LIFT_UNLOAD_SECONDS * hands;
@@ -555,33 +677,43 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.cageTier = x.has('cageTier3') ? 3 : x.has('cageTier2') ? 2 : x.has('cageTier1') ? 1 : 0;
 
     ORE_LINES.forEach((id, biome) => {
-      this.oreMult[biome] = oreValueMult(l[id]);
+      this.oreMult[biome] =
+        oreValueMult(l[id]) * (1 + pk.value('fatVeins')) * m.ore * tro('ore') * (biome === Biome.Fossil ? m.fossilOre : 1) * buff('goldRush');
       if (l[id] >= 25) this.world.enrich(biome, RICH_VEIN_BONUS);
     });
 
-    this.collapsePower = collapsePower(l.collapsePower) * (this.blueprints.has('corePick') ? 2 : 1);
+    this.collapsePower =
+      collapsePower(l.collapsePower) * (this.blueprints.has('corePick') ? 2 : 1) * (1 + pk.value('deadWeight')) * m.collapse * tro('collapse') * buff('heavyFall');
+    this.shatterBonus = pk.value('hollowEarth');
+    this.slabMult = tro('slab');
+    this.xpMult = 1 + FIELD_NOTES_STEP * l.fieldNotes;
+    this.contractMult = 1 + CONTRACT_BOARD_STEP * l.contractBoard;
+    this.contracts.setSlots(this.blueprints.has('fourthContract') ? 4 : 3);
     this.world.setLooseScale(looseGround(l.looseGround));
     this.gravityBonus = 1 + gravityDividend(l.dividend);
     this.aftershock = aftershockRadius(l.aftershock);
     this.chainTicks = Math.round(chainWindow(l.longEcho) / TICK_DT);
-    this.stressRange = stressSense(l.stressSense);
+    this.stressRange = stressSense(l.stressSense) + pk.value('keystoneEye');
     this.splash = x.has('splash');
 
-    this.heatMult = upgradeDef('heatShield').stat(l.heatShield);
+    this.heatMult = upgradeDef('heatShield').stat(l.heatShield) * m.heat;
     this.heatDrain = this.blueprints.has('coolantPump') ? COOLANT_DRAIN : 1;
     this.liftLampRadius = this.blueprints.has('lanternRig') ? LANTERN_RIG_RADIUS : LIFT_LAMP_RADIUS;
     this.lift.twin = this.blueprints.has('secondCage');
 
     this.drill.installed = l.drillPower > 0;
     this.drill.width = bitWidth(l.bitWidth);
-    this.drillDps = drillDps(l.drillPower) * (x.has('secondBit') ? 2 : 1);
-    this.overdriveSeconds = overdriveSeconds(l.overdrive);
+    this.drillDps = drillDps(l.drillPower) * (x.has('secondBit') ? 2 : 1) * (1 + pk.value('spareBit')) * tro('machines');
+    this.drillBase = this.drillDps;
+    this.overdriveSeconds = overdriveSeconds(l.overdrive) * (1 + pk.value('doubleShift'));
+    this.drill.cooldownScale = Math.max(0.4, 1 - pk.value('tightSchedule'));
     this.lift.raise = this.drill.installed ? TILE : 0;
 
     const c = this.crewSkills;
-    c.count = l.headcount;
-    c.dps = moleDps(l.claws);
-    c.speed = moleSpeed(l.legs);
+    c.count = l.headcount + (l.headcount > 0 ? m.moles : 0);
+    c.dps = moleDps(l.claws) * (1 + pk.value('moleWhistle')) * tro('machines');
+    this.moleBase = c.dps;
+    c.speed = moleSpeed(l.legs) * (1 + pk.value('moleWhistle'));
     c.sack = l.sacks;
     c.nose = noseChance(l.nose);
     c.critChance = x.has('moleCrit') ? Math.max(0.1, this.critChance) : 0;
@@ -591,9 +723,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     c.veinFollow = x.has('veinFollow');
 
     const b = this.blast;
-    b.damage = blastDamage(l.powder);
+    b.damage = blastDamage(l.powder) * tro('machines');
     b.radius = blastRadius(l.blastRadius);
-    b.chargeTime = chargeSeconds(l.fuseFactory);
+    b.chargeTime = chargeSeconds(l.fuseFactory) / (1 + pk.value('shortFuse'));
     b.maxCharges = maxCharges(l.stockpile);
     b.shaped = shapedCharge(l.shapedCharge);
   }
@@ -694,13 +826,17 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       else this.buy(order.id, order.count);
     }
     if (input.blueprint) this.build(input.blueprint);
+    if (input.perk !== undefined && input.perk !== null) this.choosePerk(input.perk);
+    if (input.swapContract !== undefined && input.swapContract !== null && this.contracts.swap(input.swapContract, this.contractHost())) {
+      this.events.push({ type: 'contractNew', slot: input.swapContract });
+    }
     if (input.autoBuy && this.blueprints.has('autoBuyer')) {
       if (this.autoBuy.has(input.autoBuy)) this.autoBuy.delete(input.autoBuy);
       else this.autoBuy.add(input.autoBuy);
     }
     for (let i = this.flashes.length - 1; i >= 0; i--) if (--this.flashes[i].ticks <= 0) this.flashes.splice(i, 1);
     this.tickCooldowns();
-    if (input.overdrive && this.drill.activate(this.overdriveSeconds)) this.events.push({ type: 'overdrive', on: true });
+    if (input.overdrive) this.startOverdrive();
     if (input.throwAt) this.throwDynamite(input.throwAt.x, input.throwAt.y);
     if (input.flareAt) this.throwFlare(input.flareAt.x, input.flareAt.y);
     if (input.pillarAt) this.pillarCharge(input.pillarAt.x, input.pillarAt.y);
@@ -710,7 +846,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.machines();
     this.collapse.update();
     this.archFalls();
+    const before = this.events.length;
     this.lava.update(this.events);
+    for (let i = before; i < this.events.length; i++) if (this.events[i].type === 'lavaQuench') this.stats.quenches++;
     this.updateHeat();
     this.updateFlares();
     this.regrow();
@@ -723,15 +861,20 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       if (e.type === 'sale') {
         this.trips++;
         const bonus = this.extras.has('bonusTrip') && this.trips % BONUS_TRIP_EVERY === 0;
-        const amount = e.amount * this.marketMult * (bonus ? 2 : 1);
+        // Hoarder: a fuller cage sells better; Bonanza: now and then a sale pays three times
+        const hoard = 1 + this.perks.value('hoarder') * Math.min(1, e.gems / Math.max(1, this.capacity));
+        const bonanza = this.perks.pts('bonanza') > 0 && this.metaRng() < Math.min(0.25, this.perks.value('bonanza'));
+        const amount = e.amount * this.marketMult * (bonus ? 2 : 1) * hoard * (bonanza ? 3 : 1);
         this.pay(amount);
+        this.stats.bestSale = Math.max(this.stats.bestSale, amount);
         this.events.push({ type: 'sale', amount, gems: e.gems, y: e.y, express: e.y > 0, bonus });
+        if (bonanza) this.events.push({ type: 'bonanza', amount });
       } else {
         this.events.push(e);
       }
     }
     while (this.depth >= this.nextFlag) {
-      const reward = flagReward(this.nextFlag);
+      const reward = flagReward(this.nextFlag) * (1 + this.perks.value('windfall'));
       this.pay(reward);
       this.events.push({ type: 'flag', depth: this.nextFlag, reward });
       this.nextFlag += FLAG_EVERY_M;
@@ -746,6 +889,254 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       this.known.add(u.id);
       this.events.push({ type: 'unlock', id: u.id });
     }
+    this.stats.ticks++;
+    this.updateContracts();
+    this.updateEvents();
+    if (this.ticks % ACHIEVEMENT_CHECK_TICKS === 0) this.checkAchievements();
+  }
+
+  // -------------------------------------------------------------- meta
+
+  /** Starts an Overdrive if one is ready (the button, key 2, or Auto-Overdrive). */
+  private startOverdrive(): void {
+    if (!this.drill.activate(this.overdriveSeconds)) return;
+    this.stats.overdrives++;
+    this.events.push({ type: 'overdrive', on: true });
+  }
+
+  /** XP for the miner's level. Every level gained deals a perk offer. */
+  private gainXp(amount: number): void {
+    const levels = this.perks.addXp(amount * this.xpMult, this.metaRng, (def) => this.perkUsable(def));
+    if (levels > 0) this.events.push({ type: 'levelUp', level: this.perks.level });
+  }
+
+  /** Is a perk worth offering now (does the thing it improves exist)? */
+  private perkUsable(def: PerkDef): boolean {
+    switch (def.needs) {
+      case 'drill':
+        return this.drill.installed;
+      case 'moles':
+        return this.levels.headcount > 0;
+      case 'dynamite':
+        return this.hasDynamite;
+      case 'caveIn':
+        return this.stats.caveIns > 0;
+      default:
+        return true;
+    }
+  }
+
+  /** Takes card `index` of the oldest perk offer. */
+  private choosePerk(index: number): void {
+    const card: PerkCard | null = this.perks.choose(index);
+    if (!card) return;
+    this.recompute();
+    this.events.push({ type: 'perk', id: card.id, rarity: card.rarity, points: this.perks.pts(card.id) });
+  }
+
+  /** What a new contract is made from: the mine as it is now. */
+  private contractHost(): ContractHost {
+    const w = this.world;
+    const front = Math.max(0, w.deepestDug);
+    const biome = biomeIndexForRow(front);
+    const slab = this.slabs.current;
+    return {
+      depth: this.depth,
+      biome,
+      slabTop: slab >= 0 ? slabTopRow(slab) * METERS_PER_TILE : w.rows * METERS_PER_TILE,
+      ores: (b) => oresOfBiome(b) as readonly [number, number],
+      tileWorth: () => this.tileWorth(front),
+      rewardMult: this.contractMult,
+      random: this.metaRng,
+    };
+  }
+
+  /** Contracts: fill empty slots, run buffs down, follow the depth. */
+  private updateContracts(): void {
+    const c = this.contracts;
+    const open = this.depth >= CONTRACTS_FROM_M;
+    const { filled, ended } = c.update(this.contractHost(), open);
+    for (const slot of filled) this.events.push({ type: 'contractNew', slot });
+    for (const id of ended) this.events.push({ type: 'buff', id, on: false });
+    if (ended.length > 0) this.recompute();
+    if (open) this.contractProgress('depth', this.depth);
+  }
+
+  /** Progress on contracts of a kind; pays for every one it finishes. */
+  private contractProgress(kind: ContractKind, amount: number, ore = 0): void {
+    for (const slot of this.contracts.progress(kind, amount, ore)) {
+      const contract = this.contracts.collect(slot);
+      if (!contract) continue;
+      this.pay(contract.cash);
+      this.cores += contract.cores;
+      this.stats.cores += contract.cores;
+      this.stats.contracts++;
+      this.events.push({ type: 'contractDone', slot, contract });
+      if (contract.buff) {
+        this.events.push({ type: 'buff', id: contract.buff, on: true });
+        this.recompute();
+      }
+    }
+  }
+
+  /**
+   * Adds a piece to the museum: news, or a duplicate that sells. A whole
+   * set turns its bonus on. Returns whether it was a duplicate and what it
+   * paid (Curator pays for new pieces too).
+   */
+  private collect(piece: string, row: number): { duplicate: boolean; cash: number } {
+    const had = this.collection.get(piece) ?? 0;
+    this.collection.set(piece, had + 1);
+    const pk = this.perks;
+    let cash = 0;
+    if (had > 0) cash = this.tileWorth(row) * MUSEUM_DUPLICATE_TILES * (1 + 0.5 * pk.pts('curator'));
+    else cash = pk.value('curator') * this.tileWorth(row);
+    this.pay(cash);
+    if (had === 0) {
+      const set = setOf(piece);
+      if (setComplete(this.collection, set)) this.events.push({ type: 'setComplete', set: set.id });
+      this.recompute();
+    }
+    return { duplicate: had > 0, cash };
+  }
+
+  /** A museum piece out of a cache, a geode, a crystal, a lava pocket or star diamond ore. */
+  private museumPiece(setId: string, x: number, y: number, row: number): void {
+    const set = collectionSet(setId);
+    const piece = nextPieceOf(set, this.collection, Math.floor(this.metaRng() * 1e6));
+    const { duplicate, cash } = this.collect(piece, row);
+    this.events.push({ type: 'piece', piece, x, y, duplicate, cash });
+  }
+
+  /** Achievements newly earned; their trophies count at once. */
+  private checkAchievements(): void {
+    const earned = newlyEarned(this, this.achievements);
+    if (earned.length === 0) return;
+    for (const a of earned) {
+      this.achievements.add(a.id);
+      this.events.push({ type: 'achievement', id: a.id });
+    }
+    this.recompute();
+  }
+
+  // ------------------------------------------------------ random events
+
+  /** Counts down to the next event, starts it, and runs the ones that last. */
+  private updateEvents(): void {
+    const ev = this.randomEvents;
+    const w = this.world;
+    if (ev.active === 'goldenVein' && --ev.ticks <= 0) {
+      ev.golden.clear();
+      ev.active = null;
+      this.events.push({ type: 'event', kind: 'goldenVein', on: false, x: 0, y: 0 });
+    }
+    if (ev.active === 'gemRain') {
+      if (ev.ticks % GEM_RAIN_EVERY === 0) this.rainGem();
+      if (--ev.ticks <= 0) {
+        ev.active = null;
+        this.events.push({ type: 'event', kind: 'gemRain', on: false, x: 0, y: 0 });
+      }
+    }
+    if (ev.cart) this.rollCart();
+    if (ev.active || ev.cart || this.depth < EVENTS_FROM_M) return;
+    if (--ev.timer > 0) return;
+    ev.schedule(this.metaRng);
+    const kind = ev.pick(this.metaRng);
+    const front = Math.max(0, w.deepestDug);
+    const x = this.lift.centerX;
+    const y = front * TILE;
+    switch (kind) {
+      case 'goldenVein': {
+        const cells = findVein(w, this.metaRng);
+        if (cells.length === 0) return;
+        for (const i of cells) ev.golden.add(i);
+        ev.active = 'goldenVein';
+        ev.ticks = Math.round(GOLDEN_SECONDS / TICK_DT);
+        const c = cells[0] % w.cols;
+        this.events.push({ type: 'event', kind, on: true, x: c * TILE + TILE / 2, y: ((cells[0] - c) / w.cols) * TILE + TILE / 2 });
+        break;
+      }
+      case 'gemRain':
+        ev.active = 'gemRain';
+        ev.ticks = Math.round(GEM_RAIN_SECONDS / TICK_DT);
+        this.events.push({ type: 'event', kind, on: true, x, y });
+        break;
+      case 'lostCart': {
+        const cart = findRun(w, this.lift.col0, this.metaRng);
+        if (!cart) return;
+        ev.cart = cart;
+        this.events.push({ type: 'event', kind, on: true, x: cart.x, y: cart.y });
+        break;
+      }
+      case 'tremor': {
+        // every damaged tile near the dig front gives way
+        this.events.push({ type: 'event', kind, on: true, x, y });
+        for (let r = Math.max(0, front - TREMOR_ROWS); r <= Math.min(w.lockedBelow, front + 1); r++) {
+          for (let c = 0; c < w.cols; c++) {
+            if (!w.isSolid(c, r) || SLAB[w.tileAt(c, r)] || w.hpAt(c, r) >= w.maxHpAt(c, r)) continue;
+            this.hitTile(c, r, Infinity, 'quake');
+          }
+        }
+        break;
+      }
+    }
+    this.stats.events++;
+  }
+
+  /** A golden tile broke in time: a shower of the biome's rare ore, many tiles' worth. */
+  private goldenHit(x: number, y: number, row: number): void {
+    const biome = biomeIndexForRow(row);
+    const rare = oresOfBiome(biome)[1];
+    const value = GOLDEN_TILES * this.tileWorth(row);
+    const n = 5;
+    for (let k = 0; k < n; k++) {
+      this.addGem(x + (this.rng() - 0.5) * 8, y, (this.rng() - 0.5) * 180, -110 - this.rng() * 120, rare, value / n, k % 2);
+    }
+    this.stats.goldenHits++;
+    this.events.push({ type: 'goldenHit', x, y, value });
+    if (this.randomEvents.golden.size === 0 && this.randomEvents.active === 'goldenVein') {
+      this.randomEvents.active = null;
+      this.events.push({ type: 'event', kind: 'goldenVein', on: false, x, y });
+    }
+  }
+
+  /** Gem Rain: a gem drops in from above the dig front, somewhere across the shaft. */
+  private rainGem(): void {
+    const w = this.world;
+    const front = Math.max(0, w.deepestDug);
+    const biome = biomeIndexForRow(front);
+    const [common, rare] = oresOfBiome(biome);
+    const ore = this.metaRng() < 0.15 ? rare : common;
+    const x = (0.5 + this.metaRng() * (w.cols - 1)) * TILE;
+    const y = Math.max(0, front - 16) * TILE;
+    this.addGem(x, y, (this.metaRng() - 0.5) * 30, 40, ore, GEM_RAIN_SHARE * this.tileWorth(front) * (ore === rare ? 3 : 1), Math.floor(this.metaRng() * 2));
+  }
+
+  /** The lost cart rolls on; at the end of its floor it is gone. */
+  private rollCart(): void {
+    const cart = this.randomEvents.cart;
+    if (!cart) return;
+    cart.prevX = cart.x;
+    cart.x += cart.dir * CART_SPEED * TICK_DT;
+    const w = this.world;
+    const col = Math.floor(cart.x / TILE);
+    const row = Math.floor(cart.y / TILE) - 1;
+    // the floor ran out or the way is blocked: it rolls on out of sight
+    const gone = (cart.dir > 0 ? cart.x >= cart.endX : cart.x <= cart.endX) || !w.isOpen(col, row) || !w.isSolid(col, row + 1);
+    if (!gone) return;
+    this.randomEvents.cart = null;
+    this.events.push({ type: 'cart', hit: false, x: cart.x, y: cart.y });
+  }
+
+  /** A click on the lost cart: it bursts into a chest. Returns true if the click hit it. */
+  private hitCart(p: { x: number; y: number }): boolean {
+    const cart = this.randomEvents.cart;
+    if (!cart || Math.abs(p.x - cart.x) > 11 || p.y > cart.y + 2 || p.y < cart.y - 15) return false;
+    this.randomEvents.cart = null;
+    this.stats.carts++;
+    this.events.push({ type: 'cart', hit: true, x: cart.x, y: cart.y - 6 });
+    this.openCache(cart.x, cart.y - 8, Math.floor(cart.y / TILE), Rarity.Rare);
+    return true;
   }
 
   // ---------------------------------------------------------- workshop
@@ -787,6 +1178,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       this.holdTime = 0;
       return;
     }
+    // the lost cart: a click on it smashes it open, and does not dig
+    if (input.pressed && this.hitCart(p)) {
+      this.digging = false;
+      return;
+    }
     if (this.heat.overheated) {
       // an overheated pick does not strike; a click is told so
       if (input.pressed && this.targets.length > 0) this.events.push({ type: 'tooHot', x: p.x, y: p.y });
@@ -796,7 +1192,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     }
     if (input.pressed) {
       if (this.clickCooldown <= 0) {
-        this.swing(p);
+        this.swingPerks(p);
         this.clickCooldown = CLICK_MIN_INTERVAL;
       }
       this.holdTimer = 0;
@@ -809,8 +1205,21 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const period = 1 / (this.rate * ramp);
     if (this.holdTimer >= period) {
       this.holdTimer -= period;
-      this.swing(p);
+      // Follow Through: a break may give the swing back at once
+      if (this.swingPerks(p)) this.holdTimer = Math.max(this.holdTimer, period);
     }
+  }
+
+  /**
+   * A swing with the perks that act on whole swings: Twin Picks may strike
+   * twice. Returns true when Follow Through gives the swing back (a pick
+   * break did it).
+   */
+  private swingPerks(p: { x: number; y: number }): boolean {
+    const broke = this.swing(p);
+    const pk = this.perks;
+    if (pk.pts('twinPicks') > 0 && this.targets.length > 0 && this.metaRng() < Math.min(1, pk.value('twinPicks'))) this.swing(p);
+    return broke > 0 && pk.pts('followThrough') > 0 && this.metaRng() < Math.min(1, pk.value('followThrough'));
   }
 
   /** Works out what would fall if the hovered tile were removed (only when that changed). */
@@ -832,23 +1241,33 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.preview.mass = support.fallMass;
   }
 
-  /** One pick hit on the current targets. */
-  private swing(p: { x: number; y: number }): void {
+  /** One pick hit on the current targets. Returns how many tiles it broke. */
+  private swing(p: { x: number; y: number }): number {
     const hover = this.hover;
-    if (this.targets.length === 0 || !hover) return;
+    if (this.targets.length === 0 || !hover) return 0;
     this.sinceSwing = 0;
     this.hits++;
     this.heatSwing();
-    const base = this.power * this.cheatPower;
+    const pk = this.perks;
+    const w = this.world;
+    // Build-Up: holding the button makes the pick bite harder; Second Wind: every so many swings a sure crit
+    const base = this.power * this.cheatPower * (1 + pk.value('buildUp') * Math.min(1, this.holdTime / BUILD_UP_SECONDS));
+    const sure = pk.pts('secondWind') > 0 && this.hits % Math.max(SECOND_WIND_MIN, Math.round(SECOND_WIND_BASE - pk.value('secondWind'))) === 0;
+    const keystone = pk.pts('shatterpoint') > 0 && this.preview.tiles >= CAVE_IN_MIN_TILES;
+    let broken = 0;
     for (const t of this.targets) {
-      const tile = this.world.tileAt(t.col, t.row);
+      const tile = w.tileAt(t.col, t.row);
       const def = tileDef(tile);
       let damage = base * t.power;
       // Copper Pick: ore gives way twice as fast
       if (def.ore && this.blueprints.has('copperPick')) damage *= 2;
+      // Deep Bite at the dig front, Stone Reader on cracked rock, Shatterpoint on the keystone under the pointer
+      if (t.row >= w.deepestDug - 1) damage *= 1 + pk.value('deepBite');
+      if (!SLAB[tile] && w.hpAt(t.col, t.row) < w.maxHpAt(t.col, t.row)) damage *= 1 + pk.value('stoneReader');
+      if (keystone && t.col === hover.col && t.row === hover.row) damage *= 1 + pk.value('shatterpoint');
       let crit = false;
       let twice = false;
-      if (this.critChance > 0 && this.rng() < this.critChance) {
+      if (sure || (this.critChance > 0 && this.rng() < this.critChance)) {
         crit = true;
         damage *= this.critMult;
         // Double Crit: a crit rolls once more, and a second crit doubles the hit (not the multiplier
@@ -856,7 +1275,12 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         if (this.extras.has('doubleCrit') && this.rng() < this.critChance) {
           twice = true;
           damage *= DOUBLE_CRIT_MULT;
+          this.stats.doubleCrits++;
         }
+      }
+      // Finisher: a tile with little HP left breaks outright
+      if (pk.pts('finisher') > 0 && !SLAB[tile] && w.isSolid(t.col, t.row) && w.hpAt(t.col, t.row) <= w.maxHpAt(t.col, t.row) * Math.min(0.35, 0.05 + pk.value('finisher'))) {
+        damage = Infinity;
       }
       // sparks fly from where the pick actually landed
       const center = t.col === hover.col && t.row === hover.row;
@@ -871,9 +1295,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       }
       const res = this.world.damage(t.col, t.row, damage);
       if (!res.hit) continue;
-      if (crit) this.critHit(x, y, damage, twice);
-      if (res.broken) this.broke(t.col, t.row, res.tile, 'pick', 1, damage, 0);
-      else this.events.push({ type: 'hit', col: t.col, row: t.row, x, y, mat: def.material });
+      if (crit) this.critHit(x, y, Number.isFinite(damage) ? damage : w.maxHpAt(t.col, t.row), twice);
+      if (res.broken) {
+        broken++;
+        this.broke(t.col, t.row, res.tile, 'pick', 1, Number.isFinite(damage) ? damage : 0, 0);
+      } else this.events.push({ type: 'hit', col: t.col, row: t.row, x, y, mat: def.material });
       // Crackle: a crit cracks the tiles around it
       if (crit && this.extras.has('crackle')) {
         for (const [dc, dr] of NEIGHBORS) this.hitTile(t.col + dc, t.row + dr, damage * CRACKLE_DAMAGE, 'splinter');
@@ -882,10 +1308,13 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       if (this.blueprints.has('ironPick')) this.hitBehind(t.col, t.row, damage * IRON_BEHIND);
     }
     if (this.extras.has('sparkStrike')) this.spark(hover.col, hover.row, base * SPARK_DAMAGE, p);
+    // Ricochet: the blow bounces on to another tile, at half strength
+    if (pk.pts('ricochet') > 0 && this.metaRng() < Math.min(1, pk.value('ricochet'))) this.spark(hover.col, hover.row, base * 0.5, p);
     // Rune Pick: every twentieth hit is a small blast
     if (this.blueprints.has('runePick') && this.hits % RUNE_EVERY === 0) {
       this.blastAt({ x: p.x, y: p.y, radius: 1.6, damage: base * 3, second: true });
     }
+    return broken;
   }
 
   /**
@@ -911,7 +1340,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   }
 
   private addHeat(amount: number): void {
-    if (this.heat.add(amount)) this.events.push({ type: 'overheat', on: true });
+    if (!this.heat.add(amount)) return;
+    this.stats.overheats++;
+    this.events.push({ type: 'overheat', on: true });
   }
 
   /** Heat drains while the pick rests (faster with the Coolant Pump, and with Cool Head while overheated). */
@@ -983,9 +1414,19 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const def = tileDef(tile);
     const x = col * TILE + TILE / 2;
     const y = row * TILE + TILE / 2;
+    const biome = biomeIndexForRow(row);
     this.events.push({ type: 'break', col, row, x, y, mat: def.material, ore: def.ore, by });
+    this.gainXp(def.hp * (biome + 1));
+    if (by !== 'pick') this.contractProgress('handsOff', 1);
     if (def.find) this.openFind(def.find, col, row, by);
-    if (def.ore) this.spill(def.ore, col, row, mult);
+    if (def.ore) this.spill(def.ore, col, row, mult, by === 'shatter' || by === 'impact');
+    // Scrap Dealer: rubble sells; Pocket Change: so does plain rock, a little
+    const pk = this.perks;
+    if (def.loose && pk.pts('scrapDealer') > 0) this.pay(pk.value('scrapDealer') * this.tileWorth(row));
+    else if (!def.ore && !def.find && !def.loose && pk.pts('pocketChange') > 0) this.pay(pk.value('pocketChange') * this.tileWorth(row));
+    if (def.ore === Ore.StarDiamond && this.metaRng() < MUSEUM_STAR_CHANCE) this.museumPiece('heartOfTheWorld', x, y, row);
+    const cell = row * this.world.cols + col;
+    if (this.randomEvents.golden.delete(cell)) this.goldenHit(x, y, row);
     // a tile that shattered on landing never occupied the cell it came down in
     if (by !== 'shatter') this.collapse.opened(col, row);
     const splinters = by === 'pick' || (by === 'splinter' && generation > 0 && this.extras.has('chainSplinter'));
@@ -995,9 +1436,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     for (const [dc, dr] of NEIGHBORS) this.hitTile(col + dc, row + dr, hit, 'splinter', 1, generation + 1);
   }
 
-  /** An ore tile bursts into gems. `mult`: extra value (cave-in bonus, chain). */
-  private spill(ore: OreId, col: number, row: number, mult: number): void {
+  /** An ore tile bursts into gems. `mult`: extra value (cave-in bonus, chain). `fell`: a cave-in freed it (Dust Devil). */
+  private spill(ore: OreId, col: number, row: number, mult: number, fell = false): void {
     const def = oreDef(ore);
+    const devil = fell && this.perks.pts('dustDevil') > 0;
+    if (devil) mult *= 1 + this.perks.value('dustDevil');
     let times = 1;
     if (this.luckChance > 0 && this.rng() < this.luckChance) {
       times = this.extras.has('triple') && this.rng() < TRIPLE_SHARE ? 3 : 2;
@@ -1007,6 +1450,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const count = (def.rare ? GEMS_PER_RARE : GEMS_PER_COMMON) * times;
     const quake = this.quakeTicks > 0 ? QUAKE_VALUE : 1;
     const each = (oreTileValue(def.value, def.biome, row) * this.oreMult[biomeIndexForRow(row)] * mult * quake) / (count / times);
+    // Dust Devil: what a cave-in frees heads for the cage at once
+    const tagged = this.tagSpawns;
+    if (devil) this.tagSpawns = true;
     for (let i = 0; i < count; i++) {
       const x = col * TILE + 4 + this.rng() * 8;
       const y = row * TILE + 5 + this.rng() * 6;
@@ -1014,6 +1460,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       const vy = -70 - this.rng() * 120;
       this.addGem(x, y, vx, vy, ore, each, Math.floor(this.rng() * 2));
     }
+    this.tagSpawns = tagged;
   }
 
   /** Puts a gem into the pool. When it is full the oldest loose gem is banked to make room. Returns its index or -1. */
@@ -1040,6 +1487,10 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
   /** One tick of the drill, the moles, dynamite and the self-working extras. */
   private machines(): void {
+    // Night Crew: the machines work harder while the pick rests
+    const night = this.sinceSwing >= NIGHT_CREW_SECONDS ? 1 + this.perks.value('nightCrew') : 1;
+    this.drillDps = this.drillBase * night;
+    this.crewSkills.dps = this.moleBase * night;
     const was = this.drill.overdriving;
     if (this.drill.update(this.world, this.lift, this.drillDps, this, this.extras.has('sparkBit'))) {
       this.events.push({ type: 'drillDown', row: this.drill.row });
@@ -1093,9 +1544,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private workshopMachines(): void {
     const bp = this.blueprints;
     if (bp.size === 0) return;
-    if (bp.has('autoOverdrive') && this.drill.installed && this.drill.cooldown <= 0 && this.drill.activate(this.overdriveSeconds)) {
-      this.events.push({ type: 'overdrive', on: true });
-    }
+    if (bp.has('autoOverdrive') && this.drill.installed && this.drill.cooldown <= 0) this.startOverdrive();
     if (bp.has('autoMortar') && this.hasDynamite && (this.mortarTimer += TICK_DT) >= MORTAR_SECONDS) {
       this.mortarTimer = 0;
       // it only fires from a full store, so the player's own throws are never short
@@ -1156,6 +1605,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (!this.blueprints.has('flare') || this.cooldowns.flare > 0) return;
     this.flares.push({ x, y, prevY: y, vy: 0, ticks: Math.round(FLARE_SECONDS / TICK_DT) });
     this.cooldowns.flare = Math.round(FLARE_COOLDOWN / TICK_DT);
+    this.stats.flares++;
     this.events.push({ type: 'flare', x, y });
   }
 
@@ -1354,6 +1804,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const b = this.blast;
     if (!this.hasDynamite || !this.explosives.throw(this.world, x, y, b.radius, b.damage)) return;
     this.events.push({ type: 'throw', x, y });
+    // Chain Reaction: now and then a throw keeps its charge
+    const keep = Math.min(0.6, this.perks.value('chainReaction'));
+    if (keep > 0 && this.metaRng() < keep) this.explosives.charges = Math.min(b.maxCharges, this.explosives.charges + 1);
   }
 
   /**
@@ -1481,8 +1934,17 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     let bounty = info.tiles * CAVE_IN_BOUNTY_SHARE * this.tileWorth(Math.floor(info.y / TILE)) * this.gravityBonus * chainBonus(info.chain) * quake;
     const jackpot = this.extras.has('jackpot') && this.rng() < JACKPOT_CHANCE;
     if (jackpot) bounty *= JACKPOT_MULT;
+    // Avalanche: every link of a chain pays more; Roof Fall: the first big one of each minute does
+    const pk = this.perks;
+    bounty *= 1 + pk.value('avalanche') * Math.min(CHAIN_MAX_LINKS, info.chain);
+    if (pk.pts('roofFall') > 0 && this.ticks - this.roofFallAt >= ROOF_FALL_SECONDS / TICK_DT) {
+      this.roofFallAt = this.ticks;
+      bounty *= 1 + pk.value('roofFall');
+    }
     this.pay(bounty);
+    this.stats.bestBounty = Math.max(this.stats.bestBounty, bounty);
     this.events.push({ type: 'cavein', bounty, jackpot, ...info });
+    this.contractProgress('caveIn', info.tiles);
     // deep down, the first cave-in of each size in a biome drops a Plate Core
     const biome = biomeIndexForRow(Math.floor(info.y / TILE));
     if (biome >= DEEP_CAVE_IN_FROM_BIOME) {
@@ -1526,14 +1988,19 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     }
   }
 
+  /** Undercut: falls of one or two rows hit harder. */
+  fallBonus(rows: number): number {
+    return rows <= 2 ? 1 + this.perks.value('undercut') : 1;
+  }
+
   destroyed(col: number, row: number, tile: TileId, by: 'shatter' | 'impact', mult: number): void {
     this.broke(col, row, tile, by, mult);
   }
 
-  /** Falling rock hit a slab: three times what it does to rock. */
+  /** Falling rock hit a slab: three times what it does to rock (and Plate Hammer on top). */
   slabStrike(col: number, row: number, damage: number): void {
     const slab = SLAB[this.world.tileAt(col, row)];
-    if (slab) this.slabHit(slab - 1, col, row, damage, 'impact', col * TILE + TILE / 2, row * TILE + TILE / 2);
+    if (slab) this.slabHit(slab - 1, col, row, damage * (1 + this.perks.value('plateHammer')), 'impact', col * TILE + TILE / 2, row * TILE + TILE / 2);
   }
 
   // -------------------------------------------------------------- slabs
@@ -1541,7 +2008,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private slabHit(b: number, col: number, row: number, damage: number, cause: SlabCause, x: number, y: number): void {
     const phased = SLAB_DEFS[b].rule === SlabRule.Phases;
     const phase = phased ? this.slabs.phase(b) : 0;
-    const d = this.slabs.hit(b, col, row, damage, cause, this);
+    const d = this.slabs.hit(b, col, row, damage * this.slabMult, cause, this);
     const { blocked, broke, seep, locks } = slabHitResult;
     this.events.push({ type: 'slabHit', biome: b, x, y, damage: d, blocked, cause });
     if (broke) {
@@ -1567,6 +2034,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.cores += def.cores;
     this.stats.cores += def.cores;
     this.stats.slabs++;
+    this.gainXp(SLAB_XP_TILES * 2.5 * (b + 1));
     const mid = cols.length > 0 ? (cols[0] + cols[cols.length - 1] + 1) / 2 : this.lift.col0 + 1;
     const x = mid * TILE;
     const y = (top + 1) * TILE + TILE / 2;
@@ -1629,7 +2097,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
   /** A cache bursts open: cash and, if it is good, Plate Cores. */
   private openCache(x: number, y: number, row: number, floor: RarityId): void {
-    const rarity = rollRarity(() => this.rng(), floor);
+    const rarity = rollRarity(() => this.rng(), floor, this.senseFind());
     const cash = this.tileWorth(row) * cacheTiles(rarity);
     const cores = cacheCores(rarity);
     this.pay(cash);
@@ -1639,11 +2107,18 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.events.push({ type: 'find', kind: Find.Cache, rarity, x, y, cash, cores, gems: 0, piece: null, duplicate: false });
   }
 
+  /** Geode Sense: does this find roll its rarity twice? */
+  private senseFind(): boolean {
+    return this.perks.pts('geodeSense') > 0 && this.metaRng() < Math.min(1, this.perks.value('geodeSense'));
+  }
+
   /** A find was broken (or cracked open by a fall): open it. */
   private openFind(kind: number, col: number, row: number, by: BreakCause): void {
     const x = col * TILE + TILE / 2;
     const y = row * TILE + TILE / 2;
     const biome = biomeIndexForRow(row);
+    // anything a player would call a find counts for a "finds" contract
+    if (kind !== Find.Keystone && kind !== Find.Lock) this.contractProgress('finds', 1);
     const [commonOre, rareOre] = oresOfBiome(biome);
     const spill = (ore: OreId, count: number, each: number): void => {
       for (let i = 0; i < count; i++) {
@@ -1653,14 +2128,16 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     switch (kind) {
       case Find.Cache:
         this.openCache(x, y, row, Rarity.Common);
+        if (biome === Biome.Topsoil && this.metaRng() < MUSEUM_CACHE_CHANCE) this.museumPiece('topsoilOddities', x, y, row);
         return;
       case Find.Geode: {
-        const rarity = rollRarity(() => this.rng(), Rarity.Common, this.extras.has('luckyCrack'));
+        const rarity = rollRarity(() => this.rng(), Rarity.Common, this.extras.has('luckyCrack') || this.senseFind());
         const gems = geodeGems(rarity) + this.levels.geodeCracker;
         const rare = oreDef(rareOre);
         spill(rareOre, gems, (oreTileValue(rare.value, rare.biome, row) * this.oreMult[biome]) / GEMS_PER_RARE);
         this.stats.geodes++;
         this.events.push({ type: 'find', kind, rarity, x, y, cash: 0, cores: 0, gems, piece: null, duplicate: false });
+        if (this.metaRng() < MUSEUM_GEODE_CHANCE) this.museumPiece('minersKit', x, y, row);
         return;
       }
       case Find.Fossil: {
@@ -1668,12 +2145,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         const careful = by === 'pick' || this.extras.has('cleanCut');
         const chance = Math.min(1, FOSSIL_FIND_CHANCE * upgradeDef('fossilBrush').stat(this.levels.fossilBrush)) * (careful ? 1 : 0.5);
         if (this.rng() < chance) {
-          const had = this.collection.get(piece) ?? 0;
-          this.collection.set(piece, had + 1);
-          const cash = had > 0 ? this.tileWorth(row) * FOSSIL_DUPLICATE_TILES : 0;
-          this.pay(cash);
+          const { duplicate, cash } = this.collect(piece, row);
           this.stats.fossils++;
-          this.events.push({ type: 'find', kind, rarity: had > 0 ? Rarity.Common : Rarity.Epic, x, y, cash, cores: 0, gems: 0, piece, duplicate: had > 0 });
+          this.events.push({ type: 'find', kind, rarity: duplicate ? Rarity.Common : Rarity.Epic, x, y, cash, cores: 0, gems: 0, piece, duplicate });
         } else {
           const cash = this.tileWorth(row) * FOSSIL_DUST_TILES;
           this.pay(cash);
@@ -1686,6 +2160,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         spill(commonOre, CRYSTAL_GEMS, (oreTileValue(common.value, common.biome, row) * this.oreMult[biome]) / GEMS_PER_COMMON);
         this.stats.crystals++;
         this.events.push({ type: 'find', kind, rarity: Rarity.Common, x, y, cash: 0, cores: 0, gems: CRYSTAL_GEMS, piece: null, duplicate: false });
+        if (this.metaRng() < MUSEUM_CRYSTAL_CHANCE) this.museumPiece('crystalGarden', x, y, row);
         return;
       }
       case Find.Lava: {
@@ -1693,30 +2168,35 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         const cells = this.lava.pour(col, row, LAVA_POCKET_UNITS);
         if (by === 'pick') this.addHeat(POCKET_HEAT * this.heatMult);
         this.events.push({ type: 'lavaSpill', x, y, cells, seep: false });
+        if (this.metaRng() < MUSEUM_LAVA_CHANCE) this.museumPiece('fireGlass', x, y, row);
         return;
       }
       case Find.Rune: {
         // a tablet of the Lost Tablets: news until the set is whole, then it sells
         const piece = nextPiece(Find.Rune, this.collection, hash2(this.world.seed + 941, col, row));
-        const had = this.collection.get(piece) ?? 0;
-        this.collection.set(piece, had + 1);
-        const cash = had > 0 ? this.tileWorth(row) * RUNE_DUPLICATE_TILES : 0;
-        this.pay(cash);
+        const had = (this.collection.get(piece) ?? 0) > 0;
+        // a tablet already owned sells at the rune stone's own price, not the museum's
+        const { cash: paid } = this.collect(piece, row);
+        const extra = had ? this.tileWorth(row) * (RUNE_DUPLICATE_TILES - MUSEUM_DUPLICATE_TILES) : 0;
+        if (extra > 0) this.pay(extra);
+        const cash = paid + Math.max(0, extra);
         this.stats.runes++;
-        this.events.push({ type: 'find', kind, rarity: had > 0 ? Rarity.Rare : Rarity.Epic, x, y, cash, cores: 0, gems: 0, piece, duplicate: had > 0 });
+        this.events.push({ type: 'find', kind, rarity: had ? Rarity.Rare : Rarity.Epic, x, y, cash, cores: 0, gems: 0, piece, duplicate: had });
         return;
       }
       case Find.Relic: {
         // a relic chest: a piece of the Royal Regalia, cash and a Plate Core
         const piece = nextPiece(Find.Relic, this.collection, hash2(this.world.seed + 947, col, row));
-        const had = this.collection.get(piece) ?? 0;
-        this.collection.set(piece, had + 1);
-        const cash = this.tileWorth(row) * (RELIC_CASH_TILES + (had > 0 ? RELIC_DUPLICATE_TILES : 0));
-        this.pay(cash);
+        const had = (this.collection.get(piece) ?? 0) > 0;
+        const { cash: paid } = this.collect(piece, row);
+        // the relic's own price; a duplicate relic sells at the relic's rate, not the museum's
+        const own = this.tileWorth(row) * (RELIC_CASH_TILES + (had ? RELIC_DUPLICATE_TILES - MUSEUM_DUPLICATE_TILES : 0));
+        this.pay(own);
+        const cash = paid + own;
         this.cores += RELIC_CORES;
         this.stats.cores += RELIC_CORES;
         this.stats.relics++;
-        this.events.push({ type: 'find', kind, rarity: Rarity.Legendary, x, y, cash, cores: RELIC_CORES, gems: 0, piece, duplicate: had > 0 });
+        this.events.push({ type: 'find', kind, rarity: Rarity.Legendary, x, y, cash, cores: RELIC_CORES, gems: 0, piece, duplicate: had });
         return;
       }
       case Find.Keystone:
@@ -1845,6 +2325,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         if (n < REGROW_NEIGHBORS || this.rng() >= REGROW_CHANCE || this.occupied(c, r)) continue;
         w.setTile(c, r, Tile.Core);
         this.openAge[i] = 0;
+        this.stats.regrown++;
         this.events.push({ type: 'regrow', col: c, row: r });
       }
     }
@@ -1940,6 +2421,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
           this.streakTimer = 0.45;
           lift.receive(g.value[i]);
           this.events.push({ type: 'gem', ore: g.ore[i], streak: this.streak });
+          this.contractProgress('deliver', 1, g.ore[i]);
           g.remove(i);
           i--;
           continue;

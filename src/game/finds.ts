@@ -43,21 +43,28 @@ export function geodeGems(rarity: RarityId): number {
 
 // ------------------------------------------------------- collections
 
-/** A collection set: fossils, rune tablets or regalia. */
+/** A collection set: the museum's nine. */
 export interface CollectionSet {
-  /** Stable id: its name is `set.<id>` in the string table. */
+  /** Stable id: its name is `set.<id>` and its bonus `set.<id>.bonus` in the string table. */
   id: string;
-  /** The kind of find that holds its pieces (art/finds.ts `Find`). */
+  /** The kind of find that holds its pieces (art/finds.ts `Find`); Find.None: star diamond ore. */
   find: number;
+  /** The biome its pieces come from (the museum's order). */
+  biome: number;
   /** Stable ids of its pieces: `piece.<id>` and `piece.<id>.text` in the string table, `icon_piece_<id>`. */
   pieces: readonly string[];
 }
 
 export const COLLECTION_SETS: readonly CollectionSet[] = [
-  { id: 'seaFloor', find: Find.Fossil, pieces: ['ammonite', 'trilobite', 'crinoid', 'sharkTooth'] },
-  { id: 'thunderLizard', find: Find.Fossil, pieces: ['skull', 'claw', 'vertebra', 'rib', 'femur', 'egg'] },
-  { id: 'lostTablets', find: Find.Rune, pieces: ['sunTablet', 'moonTablet', 'starTablet', 'riverTablet', 'kingTablet'] },
-  { id: 'royalRegalia', find: Find.Relic, pieces: ['crown', 'scepter', 'signet', 'chalice', 'mask'] },
+  { id: 'topsoilOddities', find: Find.Cache, biome: 0, pieces: ['oldCoin', 'pocketWatch', 'tinSoldier', 'lostKey'] },
+  { id: 'minersKit', find: Find.Geode, biome: 1, pieces: ['carbideLamp', 'hardHat', 'canaryCage', 'oldPick'] },
+  { id: 'seaFloor', find: Find.Fossil, biome: 2, pieces: ['ammonite', 'trilobite', 'crinoid', 'sharkTooth'] },
+  { id: 'thunderLizard', find: Find.Fossil, biome: 2, pieces: ['skull', 'claw', 'vertebra', 'rib', 'femur', 'egg'] },
+  { id: 'crystalGarden', find: Find.Crystal, biome: 3, pieces: ['twinQuartz', 'moonstone', 'prism', 'starCluster'] },
+  { id: 'fireGlass', find: Find.Lava, biome: 4, pieces: ['obsidianMirror', 'emberGlass', 'magmaPearl', 'ashRose'] },
+  { id: 'lostTablets', find: Find.Rune, biome: 5, pieces: ['sunTablet', 'moonTablet', 'starTablet', 'riverTablet', 'kingTablet'] },
+  { id: 'royalRegalia', find: Find.Relic, biome: 5, pieces: ['crown', 'scepter', 'signet', 'chalice', 'mask'] },
+  { id: 'heartOfTheWorld', find: Find.None, biome: 6, pieces: ['heartShard', 'pulseStone', 'worldRoot', 'firstLight'] },
 ];
 
 /** The fossil sets: one per half of the Fossil Beds. */
@@ -84,7 +91,16 @@ export function fossilPiece(hash: number, row: number): string {
  */
 export function nextPiece(find: number, owned: ReadonlyMap<string, number>, hash: number): string {
   const set = COLLECTION_SETS.find((s) => s.find === find) ?? COLLECTION_SETS[0];
+  return nextPieceOf(set, owned, hash);
+}
+
+/** The first piece of `set` the collection lacks, else one by `hash`. */
+export function nextPieceOf(set: CollectionSet, owned: ReadonlyMap<string, number>, hash: number): string {
   return set.pieces.find((id) => (owned.get(id) ?? 0) === 0) ?? set.pieces[hash % set.pieces.length];
+}
+
+export function collectionSet(id: string): CollectionSet {
+  return COLLECTION_SETS.find((s) => s.id === id) ?? COLLECTION_SETS[0];
 }
 
 export function setOf(piece: string): CollectionSet {

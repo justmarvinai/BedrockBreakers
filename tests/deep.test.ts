@@ -77,7 +77,8 @@ function onSlab(b: number, open: readonly number[] = []): Sim {
 
 /** Sets the debug multiplier so that one pick hit on a slab does `share` of its pool. */
 function slabShare(sim: Sim, b: number, share: number): void {
-  sim.cheatPower = (sim.slabs.max[b] * share) / sim.power;
+  // (trophies for the slabs already broken add to every hit on a slab)
+  sim.cheatPower = (sim.slabs.max[b] * share) / (sim.power * sim.slabMult);
 }
 
 describe('the Magma: heat', () => {

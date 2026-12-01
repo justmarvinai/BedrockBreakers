@@ -4,6 +4,10 @@ import { FLAG_EVERY_M, oreTileValue } from './balance';
 import { biomeIndexForRow } from './biomes';
 import { PIECE_IDS } from './finds';
 import { oreDef } from './ores';
+import { achievementDef } from './achievements';
+import { BUFFS, CONTRACT_KINDS, type Contract } from './contracts';
+import type { RarityId } from './finds';
+import { isPerkId, type PerkCard, type PerkId } from './perks';
 import { GROUPS, freshLevels, type Levels, type UpgradeGroup, type UpgradeId } from './shop';
 import { Sim, freshStats, type Stats } from './sim';
 import { tileDef } from './tiles';
@@ -46,7 +50,9 @@ export interface SavedSettings {
  * saved ground already covers count as broken), `cores`, `blueprints`,
  * `collection` and `biomesSeen`. Added in milestone 6: `deepRecords` and
  * `autoBuy`. Lava, heat, flares and cooldowns are not stored: lava that was
- * still molten is simply gone.
+ * still molten is simply gone. Added in milestone 7: `perkLevel`, `perkXp`,
+ * `perks`, `perkOffers`, `achievements`, `contracts` and `contractsDone`.
+ * Buffs and random events are not stored: they end with the session.
  */
 export interface SaveData {
   v: number;
@@ -90,6 +96,16 @@ export interface SaveData {
   /** Plate Cores claimed for deep cave-ins (bits per biome), and the shop groups the Auto-Buyer works on. */
   deepRecords: number[];
   autoBuy: string[];
+  /** The miner's level, XP toward the next, perks taken (id, points) and offers waiting (id, rarity). */
+  perkLevel: number;
+  perkXp: number;
+  perks: [string, number][];
+  perkOffers: [string, number][][];
+  /** Achievements earned (ids). */
+  achievements: string[];
+  /** The contracts in their slots (null: empty), and how many were done. */
+  contracts: (Contract | null)[];
+  contractsDone: number;
   settings?: SavedSettings;
 }
 
@@ -175,6 +191,13 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     biomesSeen: sim.biomesSeen,
     deepRecords: [...sim.deepRecords],
     autoBuy: [...sim.autoBuy],
+    perkLevel: sim.perks.level,
+    perkXp: sim.perks.xp,
+    perks: [...sim.perks.points],
+    perkOffers: sim.perks.offers.map((o) => o.map((c): [string, number] => [c.id, c.rarity])),
+    achievements: [...sim.achievements],
+    contracts: sim.contracts.slots.map((c) => (c ? { ...c } : null)),
+    contractsDone: sim.contracts.done,
     settings,
   };
 }
@@ -251,8 +274,30 @@ export function parseSave(text: string | null): SaveData | null {
     biomesSeen: isNumber(d.biomesSeen) ? Math.floor(d.biomesSeen) : 0,
     deepRecords: Array.isArray(d.deepRecords) ? d.deepRecords.map((x) => (isNumber(x) ? Math.floor(x) & 0xff : 0)) : [],
     autoBuy: Array.isArray(d.autoBuy) ? d.autoBuy.filter((x): x is string => typeof x === 'string') : [],
+    perkLevel: isNumber(d.perkLevel) ? Math.max(0, Math.floor(d.perkLevel)) : 0,
+    perkXp: isNumber(d.perkXp) ? Math.max(0, d.perkXp) : 0,
+    perks: Array.isArray(d.perks) ? d.perks.filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && isNumber(e[1]) && e[1] > 0) : [],
+    perkOffers: Array.isArray(d.perkOffers)
+      ? d.perkOffers
+          .filter((o): o is [string, number][] => Array.isArray(o))
+          .map((o) => o.filter((c): c is [string, number] => Array.isArray(c) && typeof c[0] === 'string' && isNumber(c[1])))
+          .filter((o) => o.length > 0)
+      : [],
+    achievements: Array.isArray(d.achievements) ? d.achievements.filter((x): x is string => typeof x === 'string') : [],
+    contracts: Array.isArray(d.contracts) ? d.contracts.map(parseContract) : [],
+    contractsDone: isNumber(d.contractsDone) ? Math.max(0, Math.floor(d.contractsDone)) : 0,
     settings: d.settings,
   };
+}
+
+/** A contract from a save, or null if it is not one this version knows. */
+function parseContract(x: unknown): Contract | null {
+  if (typeof x !== 'object' || x === null) return null;
+  const c = x as Partial<Contract>;
+  if (typeof c.kind !== 'string' || !CONTRACT_KINDS.includes(c.kind)) return null;
+  if (!isNumber(c.target) || !isNumber(c.progress) || !isNumber(c.cash) || !isNumber(c.ore)) return null;
+  const buff = typeof c.buff === 'string' && BUFFS.includes(c.buff) ? c.buff : null;
+  return { kind: c.kind, ore: c.ore, target: c.target, progress: c.progress, cash: c.cash, cores: isNumber(c.cores) ? c.cores : 0, buff };
 }
 
 /** Rebuilds a simulation from a save. Returns null if the ground data does not fit the world. */
@@ -298,6 +343,17 @@ export function restore(data: SaveData): Sim | null {
     if (b < BIOME_COUNT) sim.deepRecords[b] = bits;
   });
   for (const id of data.autoBuy) if (GROUPS.some((g) => g.id === id)) sim.autoBuy.add(id as UpgradeGroup);
+  sim.perks.level = data.perkLevel;
+  sim.perks.xp = data.perkXp;
+  for (const [id, pts] of data.perks) if (isPerkId(id)) sim.perks.points.set(id, pts);
+  for (const offer of data.perkOffers) {
+    const cards = offer.filter(([id]) => isPerkId(id)).map(([id, r]): PerkCard => ({ id: id as PerkId, rarity: Math.max(0, Math.min(3, Math.floor(r))) as RarityId }));
+    if (cards.length > 0) sim.perks.offers.push(cards);
+  }
+  for (const id of data.achievements) if (achievementDef(id)) sim.achievements.add(id);
+  sim.contracts.setSlots(sim.blueprints.has('fourthContract') ? 4 : 3);
+  data.contracts.slice(0, sim.contracts.slots.length).forEach((c, i) => (sim.contracts.slots[i] = c));
+  sim.contracts.done = data.contractsDone;
   sim.recompute();
   sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
   sim.explosives.freeThrow = data.freeThrow;

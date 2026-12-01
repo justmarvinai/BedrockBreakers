@@ -3,6 +3,13 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 6's open questions keep their defaults
+
+The owner said "Start with Milestone 7" without answering R1-R5. So: the
+final pacing stays with milestone 11 (R1); Plate Core prices stay as built,
+picks first and a handful of the rest (R2); an overheated pick stops (R3);
+arches break apart (R4). Sound and performance stay open (R5).
+
 ## 2026-12-01 - Milestone 6 built: decisions made along the way
 
 The owner said "Start with Milestone 6". These choices were not in the

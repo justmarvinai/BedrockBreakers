@@ -59,13 +59,14 @@ function grant(sim: Sim, levels: Partial<Levels>): void {
 const at = (col: number, row: number): { x: number; y: number } => ({ x: col * TILE + 8, y: row * TILE + 8 });
 
 describe('shop', () => {
-  it('has 45 lines in nine categories; three wait for systems of later milestones', () => {
+  it('has 45 lines in nine categories; one waits for a system of a later milestone', () => {
     expect(UPGRADES).toHaveLength(45);
     expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(45);
     for (const g of GROUPS) expect(UPGRADES.some((u) => u.group === g.id), g.id).toBe(true);
-    expect(UPGRADES.filter(offered)).toHaveLength(42);
-    // every line that is offered has its milestone extra
-    for (const u of UPGRADES.filter(offered)) if (!['bitWidth', 'headcount', 'stockpile'].includes(u.id)) expect(u.milestones.length, u.id).toBeGreaterThan(0);
+    expect(UPGRADES.filter(offered)).toHaveLength(44);
+    // every line that is offered has its milestone extra (the ledger's lines are plain percentages)
+    const plain = ['bitWidth', 'headcount', 'stockpile', 'fieldNotes', 'contractBoard'];
+    for (const u of UPGRADES.filter(offered)) if (!plain.includes(u.id)) expect(u.milestones.length, u.id).toBeGreaterThan(0);
     for (const u of UPGRADES) {
       let last = 0;
       for (const m of u.milestones) {
