@@ -40,6 +40,9 @@ export interface IdleResult {
   /** Cave-ins of 6 tiles or more in those minutes. */
   activeCaveIns: number;
   idleCaveIns: number;
+  /** The same minutes nearly hands-free (`afk`: a look every 10-15 minutes, the automation set up). */
+  afkMeters?: number;
+  afkEarned?: number;
 }
 
 export interface CampaignResult {
@@ -82,9 +85,13 @@ function fork(sim: Sim): Sim | null {
 function idleShare(sim: Sim, profile: ProfileName, seed: number, minutes: number): IdleResult | null {
   const active = fork(sim);
   const idle = fork(sim);
-  if (!active || !idle) return null;
-  const result: IdleResult = { seed, depth: sim.depth, minutes, activeMeters: 0, idleMeters: 0, activeEarned: 0, idleEarned: 0, activeCaveIns: 0, idleCaveIns: 0 };
-  for (const [copy, name] of [[active, profile], [idle, 'idle']] as const) {
+  const afk = fork(sim);
+  if (!active || !idle || !afk) return null;
+  // the hands-free copy is a player who set the automation up: the four Automation blueprints (9 Plate Cores) are built
+  for (const id of ['autoBuyer', 'perkPicker', 'pickSmith', 'foreman'] as const) afk.blueprints.add(id);
+  afk.recompute();
+  const result: IdleResult = { seed, depth: sim.depth, minutes, activeMeters: 0, idleMeters: 0, activeEarned: 0, idleEarned: 0, activeCaveIns: 0, idleCaveIns: 0, afkMeters: 0, afkEarned: 0 };
+  for (const [copy, name] of [[active, profile], [idle, 'idle'], [afk, 'afk']] as const) {
     const player = new Player(PROFILES[name], seed + 17);
     const d0 = copy.depth;
     const e0 = copy.earned;
@@ -93,7 +100,10 @@ function idleShare(sim: Sim, profile: ProfileName, seed: number, minutes: number
       copy.step(player.input(copy, t));
       for (const e of copy.events) if (e.type === 'cavein' && e.tiles >= 6) caveIns++;
     }
-    if (name === 'idle') {
+    if (name === 'afk') {
+      result.afkMeters = copy.depth - d0;
+      result.afkEarned = copy.earned - e0;
+    } else if (name === 'idle') {
       result.idleMeters = copy.depth - d0;
       result.idleEarned = copy.earned - e0;
       result.idleCaveIns = caveIns;

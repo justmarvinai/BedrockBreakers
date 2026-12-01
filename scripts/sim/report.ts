@@ -148,21 +148,24 @@ function idle(results: readonly CampaignResult[]): string {
     const meters = mean(at.map((r) => (r.activeMeters > 0 ? r.idleMeters / r.activeMeters : null)));
     const cash = mean(at.map((r) => (r.activeEarned > 0 ? r.idleEarned / r.activeEarned : null)));
     const caveIns = (get: (r: (typeof at)[number]) => number): string => f1(mean(at.map((r) => get(r) / r.minutes)));
+    const afk = mean(at.map((r) => (r.activeMeters > 0 && r.afkMeters !== undefined ? r.afkMeters / r.activeMeters : null)));
     return [
       `${d} m`,
       String(at.length),
       meters === null ? '-' : pct(meters),
       cash === null ? '-' : pct(cash),
+      afk === null ? '-' : pct(afk),
       f1(mean(at.map((r) => r.activeMeters))),
       f1(mean(at.map((r) => r.idleMeters))),
+      f1(mean(at.map((r) => r.afkMeters))),
       caveIns((r) => r.activeCaveIns ?? 0),
       caveIns((r) => r.idleCaveIns ?? 0),
     ];
   });
   return [
-    `What the machines alone do, against the same player's hands, over ${all[0].minutes} minutes from the same moment (target about ${pct(TARGETS.idle)} by mid-game, and a cave-in every 1-2 minutes from the machines alone):`,
+    `What the machines alone do, against the same player's hands, over ${all[0].minutes} minutes from the same moment (target about ${pct(TARGETS.idle)} by mid-game, and a cave-in every 1-2 minutes from the machines alone). "Hands-free" has the Workshop's Automation blueprints built, looks in every 10-15 minutes only and lets the automation do the rest:`,
     '',
-    table(['From', 'seeds', 'depth (idle / active)', 'cash (idle / active)', 'm active', 'm idle', 'cave-ins a minute (active)', 'cave-ins a minute (idle)'], rows),
+    table(['From', 'seeds', 'depth (idle / active)', 'cash (idle / active)', 'depth (hands-free / active)', 'm active', 'm idle', 'm hands-free', 'cave-ins a minute (active)', 'cave-ins a minute (idle)'], rows),
   ].join('\n');
 }
 

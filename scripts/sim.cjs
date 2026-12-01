@@ -13,7 +13,7 @@
  *
  * Options
  *   --seeds a-b | a,b,c    seeds to play (default 1-8)
- *   --profiles list        bot, player, idle, digger, hands (default player,bot)
+ *   --profiles list        bot, player, idle, digger, hands, afk (default player,bot)
  *   --first                stop after the first run
  *   --beyond               after the Heart, keep playing (into the Abyss, Shift after Shift) until the hours run out
  *   --hours n              at most n hours of play per seed (default 16)

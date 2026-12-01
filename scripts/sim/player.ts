@@ -1,7 +1,8 @@
 import { TILE, WORLD_COLS } from '../../src/config';
 import { RUNE_LOCK_COLS } from '../../src/game/balance';
 import { FLOOR_IDS, type FloorId } from '../../src/game/factory';
-import { UPGRADES, offered, upgradeDef, type UpgradeGroup, type UpgradeId } from '../../src/game/shop';
+import { DRONE_JOBS, type DroneJob } from '../../src/game/drones';
+import { GROUPS, UPGRADES, offered, upgradeDef, type UpgradeGroup, type UpgradeId } from '../../src/game/shop';
 import type { BuyOrder, Sim, SimInput } from '../../src/game/sim';
 import { SlabRule } from '../../src/game/slabs';
 import { Tile, tileDef } from '../../src/game/tiles';
@@ -21,8 +22,13 @@ import { HEART_CELLS, Seam, seamAt, slabTopRow } from '../../src/game/worldgen';
  * Two variants of `player` look for a dominant strategy: `digger` never
  * cuts along the seams to bring rock down, `hands` buys no machines (rig,
  * moles, dynamite). Neither should beat the whole game.
+ *
+ * `afk` plays nearly hands-free (update 1): it never digs, and checks in
+ * every 10-15 minutes to set the automation up (the Workshop's Automation
+ * blueprints first, the Auto-Buyer on every group, the drones' jobs) and
+ * to spend what the automation does not.
  */
-export type ProfileName = 'bot' | 'player' | 'idle' | 'digger' | 'hands';
+export type ProfileName = 'bot' | 'player' | 'idle' | 'digger' | 'hands' | 'afk';
 
 export interface Profile {
   readonly name: ProfileName;
@@ -52,6 +58,8 @@ export interface Profile {
   readonly skips: readonly UpgradeGroup[];
   /** Perk cards, Shift cards and tree nodes at random (otherwise the first card and the cheapest node). */
   readonly randomChoices: boolean;
+  /** Sets the automation up at its looks: Automation blueprints first, the Auto-Buyer on every group. */
+  readonly automates?: boolean;
 }
 
 const NEVER: readonly [number, number] = [Infinity, Infinity];
@@ -101,7 +109,33 @@ export const PROFILES: Readonly<Record<ProfileName, Profile>> = {
     skips: [],
     randomChoices: true,
   },
+  afk: {
+    name: 'afk',
+    digs: false,
+    digSeconds: [0, 0],
+    pauseSeconds: NEVER,
+    aimSeconds: 0,
+    lookSeconds: [600, 900],
+    spendAll: true,
+    abilitySeconds: Infinity,
+    caver: false,
+    skips: [],
+    randomChoices: true,
+    automates: true,
+  },
 };
+
+/**
+ * How a scripted player hands out the swarm's jobs: about a quarter of the
+ * drones as Sappers and a quarter as Haulers, one Breaker in five; the rest
+ * mine.
+ */
+export function wantedJobs(drones: number): Record<DroneJob, number> {
+  const sapper = Math.floor(drones / 4);
+  const hauler = Math.floor(drones / 4);
+  const breaker = Math.min(drones - sapper - hauler, Math.floor(drones / 5));
+  return { sapper, hauler, breaker };
+}
 
 /** A small seeded random source: the player's own choices replay exactly for a seed. */
 export function random(seed: number): () => number {
@@ -150,6 +184,8 @@ export class Player {
   private readonly cutRight = new Map<number, number>();
   /** Shards are waiting to be spent on the tree (a new run after a Shift). */
   private spendShards = false;
+  /** Things to do one a tick (an Auto-Buyer switch, a drone's job): a look can ask for several. */
+  private readonly queue: Partial<SimInput>[] = [];
   private readonly rnd: () => number;
 
   constructor(
@@ -207,7 +243,10 @@ export class Player {
     if (look) {
       this.lookIn = Math.max(1, this.span(p.lookSeconds));
       this.shop(sim, input);
+      this.organize(sim);
     }
+    const next = this.queue.shift();
+    if (next) Object.assign(input, next);
     if (Number.isFinite(p.abilitySeconds) && --this.abilityIn <= 0) {
       this.abilityIn = Math.max(1, Math.round(p.abilitySeconds * TICK_HZ));
       this.abilities(sim, input);
@@ -340,6 +379,26 @@ export class Player {
     if (sim.perks.offers.length > 0) input.perk = this.pick(3);
   }
 
+  /**
+   * At a look: the drones' jobs toward `wantedJobs`, and for a player who
+   * automates, the Auto-Buyer switched on for every group it can buy in.
+   */
+  private organize(sim: Sim): void {
+    this.queue.length = 0;
+    const want = wantedJobs(sim.drones.list.length);
+    for (const job of DRONE_JOBS) {
+      const have = sim.drones.jobs[job];
+      for (let k = have; k > want[job]; k--) this.queue.push({ droneJob: { job, delta: -1 } });
+    }
+    for (const job of DRONE_JOBS) {
+      const have = sim.drones.jobs[job];
+      for (let k = have; k < want[job]; k++) this.queue.push({ droneJob: { job, delta: 1 } });
+    }
+    if (this.profile.automates && sim.blueprints.has('autoBuyer')) {
+      for (const g of GROUPS) if (!sim.autoBuy.has(g.id)) this.queue.push({ autoBuy: g.id });
+    }
+  }
+
   /** The cheapest line it can pay for; a new machine first (machines are the news of the game). */
   private cheapest(sim: Sim, cash: number, seen: ReadonlyMap<UpgradeId, number>): UpgradeId | null {
     const price = (id: UpgradeId): number => sim.cost(id) * Math.pow(1.15, seen.get(id) ?? 0);
@@ -366,9 +425,13 @@ export class Player {
     return open[0].id;
   }
 
-  /** The next pick as soon as there are the cores for it; then the cheapest other blueprint. */
+  /** The next pick as soon as there are the cores for it; then the cheapest other blueprint. Who automates builds the Automation group first. */
   private blueprint(sim: Sim): BlueprintId | null {
     const open = BLUEPRINTS.filter((b) => canBuild(b.id, sim.blueprints) && sim.cores >= b.cost);
+    if (this.profile.automates) {
+      const auto = BLUEPRINTS.find((b) => b.group === 'automation' && !sim.blueprints.has(b.id));
+      if (auto) return sim.cores >= auto.cost ? auto.id : null;
+    }
     const pick = open.find((b) => b.group === 'picks');
     if (pick) return pick.id;
     // a pick that is not affordable yet is saved for
