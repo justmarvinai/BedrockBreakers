@@ -20,7 +20,8 @@
     "verify": "npm run check && npm run smoke:dist",
     "shot": "node scripts/shot.cjs",
     "art:png": "node scripts/shot.cjs --route /art --out artifacts/art.png --full --w 1500",
-    "audio:check": "node scripts/audiocheck.cjs"
+    "audio:check": "node scripts/audiocheck.cjs",
+    "sim": "node scripts/sim.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
