@@ -1,6 +1,6 @@
 import { BRANCH_COLORS, COLORS, FAMILY_COLORS, RAMPS, RARITY_COLORS, type Color } from '../art/ramps';
 import { measure } from '../art/font';
-import { ABYSS_TOP, BIOME_COUNT, HEART_ROWS, HEART_TOP, MAIN_ROWS, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, HEART_ROWS, HEART_TOP, MAIN_ROWS, METERS_PER_TILE, TICK_DT, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
 import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementDef, achievementProgress, type AchievementGroup } from '../game/achievements';
@@ -39,7 +39,6 @@ import { SLAB_DEFS, SlabRule } from '../game/slabs';
 import { BLUEPRINTS, BLUEPRINT_GROUPS, canBuild, type BlueprintGroup } from '../game/workshop';
 import type { AbilityId } from '../game/sim';
 import { slabTopRow } from '../game/worldgen';
-import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { wrapText, type UICanvas } from './canvas';
 import type { Rect } from './layout';
 import {
@@ -87,19 +86,13 @@ import {
 
 type Cmd = (c: UICanvas) => void;
 type ButtonStyle = 'normal' | 'on' | 'off' | 'go';
-type Tab = 'shop' | 'factory' | 'workshop' | 'crew' | 'journal' | 'museum' | 'tectonics' | 'display';
+type Tab = 'shop' | 'factory' | 'workshop' | 'crew' | 'journal' | 'museum' | 'tectonics';
 
 /** The parts of the input the interface reads (a muted copy stands in under a full-screen panel). */
 type UiInput = Pick<Input, 'over' | 'pressed' | 'down' | 'released' | 'y' | 'keyPressed'>;
 const MUTED: UiInput = { over: () => false, pressed: false, down: false, released: false, y: -1, keyPressed: () => false };
 type JournalPage = 'contracts' | 'trophies' | 'records' | 'finds';
 
-const QUALITY_LABEL: Record<QualityName, StringId> = {
-  low: 'display.quality.low',
-  medium: 'display.quality.medium',
-  high: 'display.quality.high',
-  ultra: 'display.quality.ultra',
-};
 /** Holding a price button buys again after this many ticks, then at this interval. */
 const REPEAT_DELAY = 22;
 const REPEAT_EVERY = 5;
@@ -135,11 +128,13 @@ const MOST_ROWS = 7;
 /** The Workshop's groups: the icon on each group's button. */
 const WORKSHOP_ICONS: Record<BlueprintGroup, string> = { picks: 'pick', machines: 'conveyor', abilities: 'seismic', comfort: 'lens' };
 /** The Workshop abilities on the ability bar: key, icon, cooldown in seconds. */
-const COOLDOWN_ABILITIES: readonly { id: AbilityId; key: number; icon: string; seconds: number; tip: StringId }[] = [
-  { id: 'flare', key: 3, icon: 'flare', seconds: FLARE_COOLDOWN, tip: 'ability.flare.tip' },
-  { id: 'pillar', key: 4, icon: 'pillar', seconds: PILLAR_COOLDOWN, tip: 'ability.pillar.tip' },
-  { id: 'hammer', key: 5, icon: 'seismic', seconds: HAMMER_COOLDOWN, tip: 'ability.hammer.tip' },
+const COOLDOWN_ABILITIES: readonly { id: AbilityId; icon: string; seconds: number; tip: StringId }[] = [
+  { id: 'flare', icon: 'flare', seconds: FLARE_COOLDOWN, tip: 'ability.flare.tip' },
+  { id: 'pillar', icon: 'pillar', seconds: PILLAR_COOLDOWN, tip: 'ability.pillar.tip' },
+  { id: 'hammer', icon: 'seismic', seconds: HAMMER_COOLDOWN, tip: 'ability.hammer.tip' },
 ];
+/** The blueprints that give an ability, and its action (their texts name its key). */
+const BLUEPRINT_ACTION: Partial<Record<string, AbilityId>> = { flare: 'flare', pillarCharges: 'pillar', seismicHammer: 'hammer' };
 /** The slab whose rule each of The Bedrock's phases borrows. */
 const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
 /** A perk card, and the moment after the cards are dealt in which a click does not take one. */
@@ -247,6 +242,8 @@ const TREE_MAX_Y = Math.max(...TREE.map((n) => n.y));
 const CREDIT_SPEED = 16;
 const CREDIT_GAP = 30;
 const CREDIT_LINES: readonly StringId[] = ['credits.0', 'credits.1', 'credits.2', 'credits.3', 'credits.4', 'credits.5', 'credits.6'];
+/** The lines that only belong after the Heart has been broken. */
+const HEART_CREDITS: readonly StringId[] = ['credits.1', 'credits.6'];
 
 interface Toast {
   text: string;
@@ -322,8 +319,6 @@ export class Interface {
   private readonly looking = new Map<UpgradeId, number>();
   /** One short note at a time; a newer one replaces it. */
   private toastNow: Toast | null = null;
-  /** Ticks left in which a second click on "New game" really erases the save. */
-  private resetArmed = 0;
   /** Height the ability bar takes at the bottom of the play area (0 while there is none). */
   barRoom = 0;
   /** The boss bar is up (banners make room for it). */
@@ -492,6 +487,38 @@ export class Interface {
     return this.linesOf(group).some((u) => sim.unlocked(u.id));
   }
 
+  /** Another run was put on screen (a save slot opened, a new game): what the interface knew of the last one goes. */
+  forget(): void {
+    this.tab = 'shop';
+    this.slidTab = 'shop';
+    this.slide = 0;
+    this.journalPage = 'contracts';
+    this.group = 'pick';
+    this.bulk = 1;
+    this.perksOpen = false;
+    this.perkFlash = null;
+    this.treeOpen = false;
+    this.shiftConfirm = false;
+    this.nodeFlash = null;
+    this.trophyQueue.length = 0;
+    this.trophyNow = null;
+    this.toastNow = null;
+    this.paid.clear();
+    this.pulses.clear();
+    this.looking.clear();
+    this.bossChip.fill(-1);
+    this.heartChip = -1;
+    this.workshopShown = this.workshopNew = false;
+    this.museumShown = this.museumNew = false;
+    this.factoryShown = this.factoryNew = false;
+    this.tectonicsShown = this.tectonicsNew = false;
+  }
+
+  /** A panel of the interface is open over the play area: Escape closes it rather than opening the pause menu. */
+  get panelOpen(): boolean {
+    return this.perksOpen || this.treeOpen || this.shiftConfirm;
+  }
+
   /** Is anything in the shop new? (The Shop tab gets a mark.) */
   private anyNew(): boolean {
     return UPGRADES.some((u) => offered(u) && this.isNew(u.id));
@@ -501,9 +528,11 @@ export class Interface {
 
   build(session: Session): void {
     this.session = session;
-    // under a full-screen panel (the Shift's cards, the welcome, the credits) nothing else takes the pointer
+    // under a full-screen panel (the Shift's cards, the welcome, the credits) nothing else takes the pointer;
+    // under a menu of the shell (title, pause, settings) nothing of the interface does
     const full = session.shiftStage !== null || session.welcome !== null || session.credits !== null;
-    this.input = full ? MUTED : session.input;
+    const live = session.menus.isOpen ? MUTED : session.input;
+    this.input = full ? MUTED : live;
     this.cmds = [];
     this.topCmds = [];
     this.tip = '';
@@ -517,7 +546,6 @@ export class Interface {
       this.toastNow.age += TICK_DT;
       if (this.toastNow.age >= TOAST_SECONDS) this.toastNow = null;
     }
-    if (this.resetArmed > 0) this.resetArmed--;
     for (const [slot, p] of this.paid) {
       p.age += TICK_DT;
       if (p.age >= DONE_SECONDS) this.paid.delete(slot);
@@ -543,14 +571,14 @@ export class Interface {
     this.onTop = true;
     // (a level-up's cards wait while another panel is open)
     if (this.perksOpen && !panel) this.perkChoice();
-    this.input = session.input;
+    this.input = live;
     if (this.treeOpen && !full) this.treeOverlay();
     if (this.shiftConfirm && !full) this.confirmOverlay();
     if (session.shiftStage === 'heave') this.blockPlay();
     if (session.shiftStage === 'cards') this.cardOverlay();
     if (session.welcome) this.welcomeOverlay();
     if (session.credits !== null) this.creditsOverlay();
-    this.input = full ? MUTED : session.input;
+    this.input = full ? MUTED : live;
     this.trophyToast();
     this.onTop = false;
     this.dock();
@@ -682,7 +710,7 @@ export class Interface {
     const ready = left <= 0;
     const aiming = s.aim === id;
     if (hot) {
-      this.tip = t(def.tip);
+      this.tip = t(def.tip, s.keyName(id));
       if (!ready) this.tip += ' ' + t('ability.wait', Math.ceil(sim.cooldowns[id] * TICK_DT));
     }
     if (hot && this.input.pressed) {
@@ -695,7 +723,7 @@ export class Interface {
       c.nine(sprite, x, y, size, size, 4);
       c.sprite(`icon_${def.icon}`, x + 5, y + 5, ready ? COLORS.white : RAMPS.ui[6], ready ? 1 : 0.8);
       if (left > 0) c.rect(x + 2, y + 2, size - 4, Math.round((size - 4) * left), COLORS.ink, 0.5);
-      c.text(String(def.key), x + 3, y + 2, { color: aiming ? COLORS.ink : COLORS.dim });
+      c.text(s.keyShort(id), x + 3, y + 2, { color: aiming ? COLORS.ink : COLORS.dim });
     });
   }
 
@@ -707,7 +735,7 @@ export class Interface {
     const ready = ex.ready;
     const aiming = s.aim === 'dynamite';
     if (hot) {
-      this.tip = t('ability.dynamite.tip');
+      this.tip = t('ability.dynamite.tip', s.keyName('dynamite'));
       if (!ready) this.tip += ' ' + t('ability.dynamite.empty', Math.ceil(b.chargeTime - ex.timer));
     }
     if (hot && this.input.pressed) s.toggleAim();
@@ -722,7 +750,7 @@ export class Interface {
       c.nine(sprite, x, y, size, size, 4);
       c.sprite('icon_dynamite', x + 5, y + 5, ready ? COLORS.white : RAMPS.ui[6], ready ? 1 : 0.8);
       if (left > 0) c.rect(x + 2, y + 2, size - 4, Math.round((size - 4) * left), COLORS.ink, 0.5);
-      c.text('1', x + 3, y + 2, { color: aiming ? COLORS.ink : COLORS.dim });
+      c.text(s.keyShort('dynamite'), x + 3, y + 2, { color: aiming ? COLORS.ink : COLORS.dim });
       c.text(String(charges), x + size - 2, y + size - 9, { font: 'bold', align: 'right', outline: true, color: charges > 0 ? COLORS.cream : COLORS.bad });
       if (free) c.text(t('ability.free'), x + Math.floor(size / 2), y - 10, { font: 'bold', outline: true, align: 'center', color: blink ? COLORS.gold : COLORS.amber });
     });
@@ -735,7 +763,7 @@ export class Interface {
     const on = d.overdriving;
     const ready = d.cooldown === 0;
     if (hot) {
-      this.tip = t('ability.overdrive.tip', formatNumber(sim.overdriveSeconds));
+      this.tip = t('ability.overdrive.tip', formatNumber(sim.overdriveSeconds), s.keyName('overdrive'));
       if (!ready && !on) this.tip += ' ' + t('ability.overdrive.wait', Math.ceil(d.cooldown * TICK_DT));
     }
     if (hot && this.input.pressed) s.requestOverdrive();
@@ -748,7 +776,7 @@ export class Interface {
       c.nine(sprite, x, y, size, size, 4);
       c.sprite('icon_overdrive', x + 5, y + 5 + (on && flick ? -1 : 0), ready || on ? COLORS.white : RAMPS.ui[6], ready || on ? 1 : 0.8, on ? 0.6 : 0);
       if (left > 0) c.rect(x + 2, y + 2, size - 4, Math.round((size - 4) * left), COLORS.ink, 0.5);
-      c.text('2', x + 3, y + 2, { color: on ? COLORS.ink : COLORS.dim });
+      c.text(s.keyShort('overdrive'), x + 3, y + 2, { color: on ? COLORS.ink : COLORS.dim });
       if (on) {
         c.rect(x, y + size + 2, size, 3, COLORS.ink, 0.7);
         c.rect(x + 1, y + size + 3, Math.round((size - 2) * run), 1, COLORS.gold);
@@ -794,11 +822,13 @@ export class Interface {
     else if (sim.heat.overheated) hint = t('hint.heat');
     else if (prompt) hint = '';
     else if (s.stressView) hint = t('stress.on');
-    else if (s.camera.awayFromFront(s.display.h)) hint = t('hint.home');
+    else if (s.camera.awayFromFront(s.display.h)) hint = t('hint.home', s.keyName('home'), s.keyName('lookUp'), s.keyName('lookDown'));
+    // the first-time hints go with the guided start (Settings, Game)
+    else if (!s.settings.prompts) hint = '';
     else if (sim.world.tilesBroken < 6) hint = t('hint.dig');
     else if (sim.earned === 0 && lift.load === 0 && this.strayGem()) hint = t('hint.sweep');
     else if (depth * TILE - lift.restY(sim.world) > 7 * TILE) hint = t('hint.shaft');
-    else if (sim.stats.caveIns > 0 && !s.usedStress) hint = t('stress.hint');
+    else if (sim.stats.caveIns > 0 && !s.settings.tips.includes('stress')) hint = t('stress.hint', s.keyName('stress'));
     const toast = this.toastNow ? { ...this.toastNow } : null;
     const boss = this.bossBar();
     const heart = boss ? null : this.heartBar();
@@ -1202,7 +1232,7 @@ export class Interface {
     const w = dock.w;
     this.push((c) => c.nine('ui_panel', x, 0, w, dock.h, 6));
 
-    // tabs: Shop, Workshop (once there are Plate Cores), Crew, Journal, and the settings behind a gear
+    // tabs: Shop, Workshop (once there are Plate Cores), Crew, Journal; the menu behind a gear
     const sim = s.sim;
     const workshop = sim.stats.cores > 0 || sim.cores > 0 || sim.blueprints.size > 0;
     if (workshop && !this.workshopShown) {
@@ -1302,8 +1332,19 @@ export class Interface {
       );
       tx += width + 2;
     }
+    // the gear opens the pause menu: settings, saving, the title
     const gx = x + w - 7 - gearW;
-    tab('display', gx, gearW, (c, on, hot) => c.sprite('icon_gear', gx + 3, 8, on || hot ? COLORS.white : COLORS.muted), t('tab.display.tip'));
+    this.rects.set('dock:menu', { x: gx, y: 6, w: gearW, h: 20 });
+    const gearHot = this.input.over(gx, 6, gearW, 20);
+    if (gearHot) this.tip = t('tab.display.tip', 'Esc');
+    if (gearHot && this.input.pressed) {
+      s.menus.open('pause');
+      s.audio.click();
+    }
+    this.push((c) => {
+      c.nine('ui_tab', gx, 6, gearW, 20, 4);
+      c.sprite('icon_gear', gx + 3, 8, gearHot ? COLORS.white : COLORS.muted);
+    });
 
     // a new page slides up into place
     if (this.tab !== this.slidTab) {
@@ -1317,8 +1358,7 @@ export class Interface {
     else if (this.tab === 'crew') this.crewTab(x, top, w);
     else if (this.tab === 'journal') this.journalTab(x, top, w);
     else if (this.tab === 'museum') this.museumTab(x, top, w);
-    else if (this.tab === 'tectonics') this.tectonicsTab(x, top, w);
-    else this.displayTab(x, top, w);
+    else this.tectonicsTab(x, top, w);
   }
 
   private shopTab(x: number, top: number, w: number): void {
@@ -1545,10 +1585,11 @@ export class Interface {
       const pulse = (this.pulses.get(bp.id) ?? 0) / PULSE_TICKS;
       if (hot) {
         const need = bp.requires && !sim.blueprints.has(bp.requires) ? ' ' + t('workshop.needs', blueprintName(bp.requires)) : '';
-        this.tip = owned ? blueprintText(bp.id) : t('workshop.tip', blueprintText(bp.id), bp.cost) + need;
+        const key = BLUEPRINT_ACTION[bp.id] ? s.keyName(BLUEPRINT_ACTION[bp.id] as AbilityId) : '';
+        this.tip = owned ? blueprintText(bp.id, key) : t('workshop.tip', blueprintText(bp.id, key), bp.cost) + need;
       }
       const name = blueprintName(bp.id);
-      const short = blueprintShort(bp.id);
+      const short = blueprintShort(bp.id, BLUEPRINT_ACTION[bp.id] ? s.keyName(BLUEPRINT_ACTION[bp.id] as AbilityId) : '');
       this.push((c) => {
         c.nine('ui_inset', x + 6, ry, w - 12, ROW_H, 4);
         if (hot) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.white, 0.04);
@@ -1725,7 +1766,7 @@ export class Interface {
         color = COLORS.gold;
       } else if (d.cooldown > 0) state = t('crew.overdrive.wait', Math.ceil(d.cooldown * TICK_DT));
       else {
-        state = t('crew.overdrive.ready');
+        state = t('crew.overdrive.ready', s.keyName('overdrive'));
         color = COLORS.good;
       }
       line(t('crew.overdrive'), state, false, color);
@@ -2042,114 +2083,6 @@ export class Interface {
       });
       row += 32;
     }
-  }
-
-  private displayTab(x: number, y: number, w: number): void {
-    const s = this.session;
-    const set = s.settings;
-    const left = x + 10;
-    const inner = w - 20;
-    let row = y + 2;
-    const label = (text: string): void => {
-      const ly = row;
-      this.push((c) => c.text(text, left, ly, { font: 'bold', color: COLORS.dim }));
-      row += 11;
-    };
-
-    label(t('display.quality'));
-    const q = this.choice(
-      'quality', left, row, inner,
-      [t('display.quality.auto'), ...QUALITY_ORDER.map((n) => t(QUALITY_LABEL[n]))],
-      set.quality === 'auto' ? 0 : QUALITY_ORDER.indexOf(set.quality) + 1,
-      [
-        t('display.quality.auto.tip'),
-        t('display.quality.low.tip'),
-        t('display.quality.medium.tip'),
-        t('display.quality.high.tip'),
-        t('display.quality.ultra.tip'),
-      ],
-    );
-    if (q >= 0) s.setQuality(q === 0 ? 'auto' : QUALITY_ORDER[q - 1]);
-    row += 19;
-
-    label(t('display.light'));
-    const light = this.choice('light', left, row, inner, [t('display.light.smooth'), t('display.light.banded')], set.banded ? 1 : 0, [
-      t('display.light.smooth.tip'),
-      t('display.light.banded.tip'),
-    ]);
-    if (light >= 0) s.setBanded(light === 1);
-    row += 19;
-
-    label(t('display.glow'));
-    const glow = this.choice('glow', left, row, inner, [t('display.glow.grid'), t('display.glow.soft')], set.softGlow ? 1 : 0, [
-      t('display.glow.grid.tip'),
-      t('display.glow.soft.tip'),
-    ]);
-    if (glow >= 0) s.setSoftGlow(glow === 1);
-    row += 19;
-
-    label(t('display.scale'));
-    const scales = [0, 2, 3, 4];
-    const sc = this.choice(
-      'scale', left, row, inner,
-      scales.map((v) => (v === 0 ? t('display.scale.auto') : t('display.scale.times', v))),
-      Math.max(0, scales.indexOf(set.scale)),
-      [t('display.scale.auto.tip')],
-    );
-    if (sc >= 0) s.setScale(scales[sc]);
-    row += 19;
-
-    label(t('display.shake'));
-    const shakes = [0, 0.5, 1];
-    const sh = this.choice('shake', left, row, inner, [t('display.shake.off'), t('display.shake.half'), t('display.shake.full')], shakes.indexOf(set.shake));
-    if (sh >= 0) s.setShake(shakes[sh]);
-    row += 19;
-
-    label(t('display.sound'));
-    const snd = this.choice('sound', left, row, inner, [t('display.sound.on'), t('display.sound.off')], set.muted ? 1 : 0, ['', t('display.sound.off.tip')]);
-    if (snd >= 0) s.setMuted(snd === 1);
-    row += 17;
-    // the three mixes, each in quarters
-    const steps = [0, 0.25, 0.5, 0.75, 1];
-    const stepLabels = steps.map((v) => (v === 0 ? t('display.volume.off') : t('display.volume.pct', Math.round(v * 100))));
-    for (const bus of ['effects', 'music', 'ambience'] as const) {
-      const vy = row;
-      this.push((c) => c.text(t(`display.volume.${bus}`), left, vy + 3, { color: COLORS.dim }));
-      const at = steps.indexOf(set[bus]);
-      const v = this.choice(`volume:${bus}`, left + 52, row, inner - 52, stepLabels, at < 0 ? 2 : at, [t(`display.volume.${bus}.tip`)]);
-      if (v >= 0) s.setVolume(bus, steps[v]);
-      row += 15;
-    }
-    row += 6;
-
-    label(t('display.save'));
-    if (s.store) {
-      const half = Math.floor((inner - 2) / 2);
-      if (this.button('save:now', left, row, half, 13, t('display.save.now'), 'normal', t('display.save.now.tip'))) s.save();
-      const armed = this.resetArmed > 0;
-      if (this.button('save:reset', left + half + 2, row, half, 13, t(armed ? 'display.save.confirm' : 'display.save.reset'), armed ? 'on' : 'normal', t('display.save.reset.tip'))) {
-        if (armed) {
-          s.resetGame();
-          this.resetArmed = 0;
-        } else {
-          this.resetArmed = 3 * TICK_HZ;
-        }
-      }
-    } else {
-      const ny = row;
-      this.push((c) => c.text(t('display.save.none'), left, ny + 2, { color: COLORS.faint }));
-    }
-    row += 20;
-
-    const d = s.display;
-    const lines = [
-      s.store ? t('display.info.saved', Math.floor((s.ticks - s.savedAtTick) / TICK_HZ)) : t('display.info.unsaved'),
-      t('display.info.view', d.w, d.h, d.scale),
-      t('display.info.quality', t(QUALITY_LABEL[s.frame.quality.name])),
-      t('display.info.frame', s.frameMs.toFixed(1), Math.round(1000 / Math.max(1, s.frameMs))),
-    ];
-    const iy = row;
-    this.push((c) => lines.forEach((line, i) => c.text(line, left, iy + i * 10, { color: COLORS.faint })));
   }
 
   // ------------------------------------------------------------ draw
@@ -2540,18 +2473,20 @@ export class Interface {
     const cx = Math.floor(W / 2);
     const fade = Math.min(1, age / 1.5);
     const scroll = age * CREDIT_SPEED;
+    // rolled from the title by someone who has not broken the Heart, the credits say nothing of it (or of the Abyss)
+    const lines = s.menus.titleAfterCredits && !s.sim.legacy.heartBroken ? CREDIT_LINES.filter((id) => !HEART_CREDITS.includes(id)) : CREDIT_LINES;
     this.push((c) => {
       c.rect(0, 0, W, H, COLORS.ink, 0.92 * fade);
-      CREDIT_LINES.forEach((id, i) => {
+      lines.forEach((id, i) => {
         const y = Math.round(H * 0.75 - scroll + i * CREDIT_GAP + (i > 0 ? 16 : 0));
         if (y < -20 || y > H) return;
         const edge = Math.min(1, Math.max(0, (y + 10) / 50), Math.max(0, (H - y) / 50));
         if (i === 0) c.text(t(id), cx, y, { font: 'display', outline: true, align: 'center', color: RAMPS.corePink[4], alpha: edge * fade });
-        else c.text(t(id), cx, y, { align: 'center', color: i === CREDIT_LINES.length - 1 ? RAMPS.abyssGlow[4] : COLORS.cream, alpha: edge * fade });
+        else c.text(t(id), cx, y, { align: 'center', color: id === 'credits.6' ? RAMPS.abyssGlow[4] : COLORS.cream, alpha: edge * fade });
       });
       if (age > 2) c.text(t('credits.skip'), cx, H - 16, { align: 'center', color: COLORS.faint, alpha: Math.min(1, age - 2) * 0.8 });
     });
-    const done = H * 0.75 + CREDIT_LINES.length * CREDIT_GAP + 40 < scroll;
+    const done = H * 0.75 + lines.length * CREDIT_GAP + 40 < scroll;
     if (done || (age > 1 && (s.input.pressed || s.input.keyPressed('Escape')))) s.endCredits();
   }
 

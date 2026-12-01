@@ -67,7 +67,7 @@ const EN = {
   'quake.left': 'QUAKE {0}s',
   'chain.open': 'CHAIN: the next one is x{0}',
   'seismo.tip': 'Seismograph: every cave-in fills it. When it is full the mine quakes: ore is worth double and the rock cracks by itself.',
-  'stress.hint': 'Hold Shift to see what holds the rock up',
+  'stress.hint': 'Hold {0} to see what holds the rock up',
   'stress.on': 'Stress view: red tiles are keystones, yellow rock hangs on one',
   'tutorial.step': '{0}/{1}',
   // the guided start
@@ -84,7 +84,7 @@ const EN = {
   // dock
   'tab.shop': 'Shop',
   'tab.display': 'Display',
-  'tab.display.tip': 'Display, sound and the saved game',
+  'tab.display.tip': 'Menu: settings, saving, the title ({0})',
   'tab.journal': 'Journal',
   'tab.crew': 'Crew',
   'tab.workshop': 'Workshop',
@@ -191,7 +191,7 @@ const EN = {
   'upgrade.nose.effect': '{0} go for ore',
   'upgrade.nose.effect0': 'no nose for ore',
   'upgrade.powder.name': 'Powder',
-  'upgrade.powder.blurb': 'Dynamite (key 1)',
+  'upgrade.powder.blurb': 'Dynamite to throw',
   'upgrade.powder.effect': '{0} blast damage',
   'upgrade.powder.effect0': 'no dynamite yet',
   'upgrade.blastRadius.name': 'Blast Radius',
@@ -358,16 +358,16 @@ const EN = {
 
   // abilities
   'ability.dynamite': 'Dynamite',
-  'ability.dynamite.tip': 'Key 1: throw a stick of dynamite where you point. It hits buried rock too.',
+  'ability.dynamite.tip': 'Key {0}: throw a stick of dynamite where you point. It hits buried rock too.',
   'ability.dynamite.empty': 'No charge. The next one is ready in {0} s.',
   'ability.free': 'FREE',
   'ability.overdrive': 'Overdrive',
-  'ability.overdrive.tip': 'Key 2: the drill works five times as fast for {0} s.',
+  'ability.overdrive.tip': 'Key {1}: the drill works five times as fast for {0} s.',
   'ability.overdrive.wait': 'Overdrive is ready again in {0} s.',
   'ability.overdrive.none': 'Needs the drill rig.',
-  'ability.flare.tip': 'Key 3: throw a flare where you point. It burns for 20 s and lights the rock.',
-  'ability.pillar.tip': 'Key 4: blow the tile near the pointer that holds up the most rock.',
-  'ability.hammer.tip': 'Key 5: a shockwave around the pointer. Every keystone there breaks.',
+  'ability.flare.tip': 'Key {0}: throw a flare where you point. It burns for 20 s and lights the rock.',
+  'ability.pillar.tip': 'Key {0}: blow the tile near the pointer that holds up the most rock.',
+  'ability.hammer.tip': 'Key {0}: a shockwave around the pointer. Every keystone there breaks.',
   'ability.wait': 'Ready again in {0} s.',
   'ability.ready': 'Ready',
   'pillar.none': 'Nothing hangs here',
@@ -396,7 +396,7 @@ const EN = {
   'mortar.fire': 'Mortar',
   'boss.locks': 'Sealed: break its rune locks ({0} left)',
   'hint.aimOther': 'Click where it should go. Right-click cancels.',
-  'hint.home': 'Home: back to the dig front. Wheel or arrow keys: look around.',
+  'hint.home': '{0}: back to the dig front. The wheel, {1} or {2}: look around.',
   'cavein.lens': '{0} tiles, magnitude {1}',
   'pillar.holds': 'holds {0}',
   'hint.aim': 'Click where the dynamite should go. Right-click cancels.',
@@ -407,7 +407,7 @@ const EN = {
   'crew.rig.at': 'Drilling at {0} m',
   'crew.rig.speed': '{0} damage/s, {1} columns',
   'crew.overdrive': 'Overdrive',
-  'crew.overdrive.ready': 'ready, key 2',
+  'crew.overdrive.ready': 'ready, key {0}',
   'crew.overdrive.on': 'on, {0} s left',
   'crew.overdrive.wait': 'ready in {0} s',
   'crew.moles': 'Moles',
@@ -513,11 +513,11 @@ const EN = {
   'blueprint.secondCage.short': 'Two cages on one rope',
   'blueprint.secondCage.text': 'A twin on the same rope: as the full cage rides up, the empty one comes down and fills while the first unloads.',
   'blueprint.flare.name': 'Flare',
-  'blueprint.flare.short': 'Key 3: a light that burns 20 s',
-  'blueprint.flare.text': 'Key 3 throws a flare at the pointer. It drops to the floor and burns for 20 s, a light the Mirror Plate counts. Ready again after 25 s.',
+  'blueprint.flare.short': 'Key {0}: a light that burns 20 s',
+  'blueprint.flare.text': 'Key {0} throws a flare at the pointer. It drops to the floor and burns for 20 s, a light the Mirror Plate counts. Ready again after 25 s.',
   'blueprint.pillarCharges.name': 'Pillar Charges',
-  'blueprint.pillarCharges.short': 'Key 4: blow the prop of a mass',
-  'blueprint.pillarCharges.text': 'Key 4 blows the tile near the pointer that holds up the most rock. Ready again after 20 s.',
+  'blueprint.pillarCharges.short': 'Key {0}: blow the prop of a mass',
+  'blueprint.pillarCharges.text': 'Key {0} blows the tile near the pointer that holds up the most rock. Ready again after 20 s.',
   'blueprint.autoOverdrive.name': 'Auto-Overdrive',
   'blueprint.autoOverdrive.short': 'Overdrive starts by itself',
   'blueprint.autoOverdrive.text': 'The rig starts Overdrive by itself whenever it is ready.',
@@ -525,8 +525,8 @@ const EN = {
   'blueprint.autoMortar.short': 'Dynamite fires at keystones',
   'blueprint.autoMortar.text': 'While the dynamite store is full, a mortar lobs a stick at the keystone near the dig front that holds the most rock.',
   'blueprint.seismicHammer.name': 'Seismic Hammer',
-  'blueprint.seismicHammer.short': 'Key 5: drop all hanging rock',
-  'blueprint.seismicHammer.text': 'Key 5 sends a shockwave through the rows around the pointer: every exposed tile takes four pick hits, then every keystone there breaks. Ready again after 120 s.',
+  'blueprint.seismicHammer.short': 'Key {0}: drop all hanging rock',
+  'blueprint.seismicHammer.text': 'Key {0} sends a shockwave through the rows around the pointer: every exposed tile takes four pick hits, then every keystone there breaks. Ready again after 120 s.',
   'blueprint.seamFinder.name': 'Seam Finder',
   'blueprint.seamFinder.short': 'Seams show through rock',
   'blueprint.seamFinder.text': 'Soft seams show as a faint line in rock you have not reached yet.',
@@ -690,7 +690,7 @@ const EN = {
   'display.volume.pct': '{0}%',
   'display.sound.on': 'On',
   'display.sound.off': 'Off',
-  'display.sound.off.tip': 'Also the M key.',
+  'display.sound.off.tip': 'Also the {0} key.',
   'display.save': 'Saved game',
   'display.save.now': 'Save now',
   'display.save.now.tip': 'The game also saves by itself every ten seconds.',
@@ -1331,6 +1331,148 @@ const EN = {
   'floor.refinery.text': 'Refines the ore before it is sold: every sale pays more.',
   'floor.refinery.effect': '+{0}% sale price',
 
+  // the shell (milestone 10): title, slots, pause, settings
+  'menu.back': 'Back',
+  'menu.on': 'On',
+  'menu.off': 'Off',
+  'menu.sure': 'Are you sure?',
+  'menu.cancel': 'Cancel',
+  'title.continue': 'Continue',
+  'title.continue.tip': 'Slot {0}: {1} m in the {2}, {3}.',
+  'title.new': 'New Game',
+  'title.load': 'Load Game',
+  'title.settings': 'Settings',
+  'title.credits': 'Credits',
+  'title.quit': 'Quit',
+  'title.version': 'v{0}',
+  'slots.new': 'Start a new game',
+  'slots.load': 'Load a game',
+  'slots.slot': 'Slot {0}',
+  'slots.playing': 'playing now',
+  'slots.empty': 'Empty',
+  'slots.broken': 'This save cannot be read.',
+  'slots.depth': '{0} m, in the {1}',
+  'slots.cash': '{0}',
+  'slots.cash.shifts': '{0}, after {1} Tectonic Shifts',
+  'slots.time': '{0} this run, saved {1}',
+  'slots.start': 'Start here',
+  'slots.overwrite': 'Start over',
+  'slots.play': 'Play',
+  'slots.export': 'Export',
+  'slots.export.tip': 'Saves this slot to a file, to keep or to move to another computer.',
+  'slots.import': 'Import',
+  'slots.import.tip': 'Puts a saved game from a file into this slot.',
+  'slots.delete': 'Erase',
+  'slots.delete.tip': 'Erases this slot.',
+  'slots.confirm.overwrite': 'Slot {0} holds a game. Start over in it? That game is erased.',
+  'slots.confirm.delete': 'Erase the game in slot {0}? This cannot be undone.',
+  'slots.confirm.import': 'Slot {0} holds a game. Replace it with the one from the file?',
+  'slots.file': 'bedrock-breakers-slot{0}.json',
+  'slots.exported': 'Slot {0} saved to a file.',
+  'slots.imported': 'Slot {0} now holds the game from the file.',
+  'slots.import.bad': 'That file is not a saved game of BEDROCK Breakers.',
+  'slots.deleted': 'Slot {0} erased.',
+  'pause.title': 'Paused',
+  'pause.running': 'Menu (the mine keeps working)',
+  'pause.resume': 'Resume',
+  'pause.save': 'Save game',
+  'pause.save.tip': 'The game also saves by itself every ten seconds and when you close it.',
+  'pause.saved': 'Saved in slot {0}.',
+  'pause.notSaved': 'This run is not saved.',
+  'pause.toTitle': 'Exit to title',
+  'pause.toTitle.tip': 'Saves, then goes back to the title screen.',
+  'pause.slot': 'Slot {0}',
+  'settings.title': 'Settings',
+  'settings.page.graphics': 'Graphics',
+  'settings.page.audio': 'Audio',
+  'settings.page.game': 'Game',
+  'settings.page.controls': 'Controls',
+  'settings.scale.tip': 'How big a pixel of the game is on your screen; it sets the size of everything, the interface too. Sizes that would not leave room for the whole shaft are greyed out.',
+  'settings.shake.tip': 'How hard the view shakes when rock comes down. Your own digging never shakes it.',
+  'settings.flash': 'Flashes',
+  'settings.flash.tip': 'The white flashes and color splits of big moments: blasts, slab breaks, the Shift.',
+  'settings.distortion': 'Distortion',
+  'settings.distortion.tip': 'Heat haze, shock rings and the Core\'s ripple. Off at Low quality anyway.',
+  'settings.fullscreen': 'Fullscreen',
+  'settings.fullscreen.tip': 'Fills the whole screen. F11 in most browsers does the same.',
+  'settings.master': 'Volume',
+  'settings.notation': 'Numbers',
+  'settings.notation.tip': 'How big numbers are written.',
+  'settings.notation.letters': '1.2M',
+  'settings.notation.scientific': '1.2e6',
+  'settings.notation.engineering': '12.3e6',
+  'settings.notation.letters.tip': 'Letters: K thousand, M million, B billion, T trillion; past that, 1.2e15.',
+  'settings.notation.scientific.tip': 'Scientific: 1.2e6 is 1.2 times ten to the 6th.',
+  'settings.notation.engineering.tip': 'Engineering: like scientific, in steps of three (12.3e6, 123.4e6, 1.2e9).',
+  'settings.pause': 'In menus',
+  'settings.pause.tip': 'Whether the mine waits while the pause menu or the settings are open.',
+  'settings.pause.wait': 'Pause',
+  'settings.pause.run': 'Keep working',
+  'settings.prompts': 'Guided start',
+  'settings.prompts.tip': 'The numbered prompts that teach the game, and tips the first time something matters.',
+  'settings.prompts.restart': 'Start over',
+  'settings.prompts.restart.tip': 'Shows the prompts and tips again from the beginning.',
+  'settings.prompts.restarted': 'The guided start begins again.',
+  'settings.autosave': 'The game saves by itself every ten seconds and when you close it. Settings are kept for every slot.',
+  'settings.keys.change': 'Change',
+  'settings.keys.cancel': 'Cancel',
+  'settings.keys.press': 'Press a key',
+  'settings.keys.none': 'none',
+  'settings.keys.moved': '{0} was taken from {1}.',
+  'settings.keys.reset': 'Default keys',
+  'settings.keys.wasReset': 'All keys are back to their defaults.',
+  'settings.keys.fixed': 'Fixed: the left mouse button digs and clicks, the right button cancels aiming, Esc is back and pause.',
+  'action.dynamite': 'Dynamite',
+  'action.overdrive': 'Overdrive',
+  'action.flare': 'Flare',
+  'action.pillar': 'Pillar charge',
+  'action.hammer': 'Seismic Hammer',
+  'action.stress': 'Stress view (hold)',
+  'action.lookUp': 'Look up',
+  'action.lookDown': 'Look down',
+  'action.pageUp': 'Page up',
+  'action.pageDown': 'Page down',
+  'action.home': 'Back to the dig',
+  'action.mute': 'Mute',
+  'key.numpad': 'Num {0}',
+  'key.ArrowUp': 'Up',
+  'key.ArrowDown': 'Down',
+  'key.ArrowLeft': 'Left',
+  'key.ArrowRight': 'Right',
+  'key.ShiftLeft': 'L-Shift',
+  'key.ShiftRight': 'R-Shift',
+  'key.ControlLeft': 'L-Ctrl',
+  'key.ControlRight': 'R-Ctrl',
+  'key.AltLeft': 'L-Alt',
+  'key.AltRight': 'R-Alt',
+  'key.Space': 'Space',
+  'key.Enter': 'Enter',
+  'key.Tab': 'Tab',
+  'key.Backspace': 'Backspace',
+  'key.CapsLock': 'Caps Lock',
+  'key.PageUp': 'Page Up',
+  'key.PageDown': 'Page Down',
+  'key.Home': 'Home',
+  'key.End': 'End',
+  'key.Insert': 'Insert',
+  'key.Delete': 'Delete',
+  'key.Minus': '-',
+  'key.Equal': '=',
+  'key.BracketLeft': '[',
+  'key.BracketRight': ']',
+  'key.Semicolon': ';',
+  'key.Quote': "'",
+  'key.Comma': ',',
+  'key.Period': '.',
+  'key.Slash': '/',
+  'key.Backslash': '\\',
+  'key.Backquote': 'Backtick',
+  'ago.now': 'just now',
+  'ago.min': '{0} min ago',
+  'ago.hours': '{0} h ago',
+  'ago.days': '{0} days ago',
+  'presence.digging': '{0} m deep in the {1}',
+
   // ?bench: the stress scene's result
   'bench.title': 'Benchmark: {0} s of heavy play measured',
   'bench.setup': 'Quality {0}, view {1}',
@@ -1466,12 +1608,13 @@ export function blueprintName(id: string): string {
   return lookup(`blueprint.${id}.name`);
 }
 
-export function blueprintShort(id: string): string {
-  return lookup(`blueprint.${id}.short`);
+/** `key`: the key of the ability the blueprint gives, for those that give one. */
+export function blueprintShort(id: string, key = ''): string {
+  return lookup(`blueprint.${id}.short`, key);
 }
 
-export function blueprintText(id: string): string {
-  return lookup(`blueprint.${id}.text`);
+export function blueprintText(id: string, key = ''): string {
+  return lookup(`blueprint.${id}.text`, key);
 }
 
 export function slabName(id: string): string {
@@ -1713,4 +1856,33 @@ export function floorEffect(id: FloorId, level: number): string {
     case 'refinery':
       return t('floor.refinery.effect', pct(refineryMult(level)));
   }
+}
+
+/** An action the player can bind a key to, in words. */
+export function actionName(id: string): string {
+  return lookup(`action.${id}`);
+}
+
+/** A key (its `KeyboardEvent.code`) as the player knows it: 1, Q, Num 1, Up, L-Shift. */
+export function keyLabel(code: string): string {
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Numpad')) return t('key.numpad', code.slice(6));
+  if (/^F\d+$/.test(code)) return code;
+  return `key.${code}` in EN ? t(`key.${code}` as StringId) : code;
+}
+
+/** How long ago something was, from milliseconds. */
+export function agoText(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60000);
+  if (minutes < 1) return t('ago.now');
+  if (minutes < 60) return t('ago.min', minutes);
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return t('ago.hours', hours);
+  return t('ago.days', Math.floor(hours / 24));
+}
+
+/** A stretch of play time, in hours and minutes. */
+export function playTimeText(seconds: number): string {
+  return awayText(seconds);
 }

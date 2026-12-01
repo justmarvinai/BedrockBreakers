@@ -18,6 +18,7 @@ import { BIT_FRAMES, CAGE_TIERS, GEM_VARIANTS, PICK_ANGLES, buildSprites } from 
 import { ICON_NAMES, buildUiKit } from '../art/uikit';
 import { CART_FRAMES, GOLDEN_VARIANTS, buildMetaSprites } from '../art/meta';
 import { FIRE_FRAMES, buildFactorySprites } from '../art/factory';
+import { buildLogo } from '../art/logo';
 import { HEART_TOP } from '../config';
 import { ORES } from '../game/ores';
 import { Tile } from '../game/tiles';
@@ -344,6 +345,7 @@ export function mountGallery(root: HTMLElement): void {
   buildDeepSprites(builder);
   buildMetaSprites(builder);
   buildFactorySprites(builder);
+  buildLogo(builder);
   buildFonts(builder);
   buildUiKit(builder);
   const atlas = builder.build(1024);
@@ -564,6 +566,10 @@ export function mountGallery(root: HTMLElement): void {
   root.append(cracks);
 
   // ---- interface
+  root.append(el('h2', undefined, 'The title logo'));
+  const logoRow = el('div', 'row');
+  logoRow.append(view(sub(atlas, 'logo'), 'color', 3, 'logo', true));
+  root.append(logoRow);
   root.append(el('h2', undefined, 'Icons and UI frames'));
   const icons = el('div', 'row');
   for (const name of ICON_NAMES) icons.append(view(sub(atlas, `icon_${name}`), 'color', 4, name, true));

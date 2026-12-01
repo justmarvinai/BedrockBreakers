@@ -88,6 +88,12 @@ export class Input {
     return this.keysPressed.has(code);
   }
 
+  /** A key pressed this tick, if any (binding a key to an action listens for it). */
+  anyKeyPressed(): string | null {
+    for (const code of this.keysPressed) return code;
+    return null;
+  }
+
   /** Pointer is inside the given rectangle (art pixels). */
   over(x: number, y: number, w: number, h: number): boolean {
     return this.inside && this.x >= x && this.y >= y && this.x < x + w && this.y < y + h;

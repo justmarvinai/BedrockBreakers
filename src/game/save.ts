@@ -1,4 +1,4 @@
-import { BIOME_COUNT, TILE, WORLD_ROWS } from '../config';
+import { BIOME_COUNT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { KeyValueStore } from '../platform/storage';
 import { FLAG_EVERY_M, SHIFT_FROM_M, oreTileValue } from './balance';
 import { biomeIndexForRow } from './biomes';
@@ -346,6 +346,10 @@ function parseRules(x: unknown): WorldRules {
 }
 
 const isNumber = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+/** A whole number in [lo, hi]: the size of the world must be one this version can build. */
+const isCount = (x: unknown, lo: number, hi: number): x is number => isNumber(x) && Number.isInteger(x) && x >= lo && x <= hi;
+/** Wider than any shaft the game has had. */
+const MAX_COLS = 64;
 
 /**
  * Reads a save from text. Returns null for anything that is not a save this
@@ -362,7 +366,7 @@ export function parseSave(text: string | null): SaveData | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const d = raw as Partial<SaveData>;
   if (d.v !== 1 && d.v !== SAVE_VERSION) return null;
-  if (!isNumber(d.seed) || !isNumber(d.cols) || !isNumber(d.rows)) return null;
+  if (!isNumber(d.seed) || !isCount(d.cols, 1, MAX_COLS) || !isCount(d.rows, 1, WORLD_ROWS)) return null;
   if (d.v === 1 ? typeof d.dug !== 'string' : typeof d.grid !== 'string' || !isNumber(d.gridRows)) return null;
   if (!isNumber(d.cash) || d.cash < 0 || !isNumber(d.earned)) return null;
   // unknown lines are dropped and missing ones start at zero, so adding upgrades never breaks a save
@@ -452,8 +456,20 @@ function parseContract(x: unknown): Contract | null {
   return { kind: c.kind, ore: c.ore, target: c.target, progress: c.progress, cash: c.cash, cores: isNumber(c.cores) ? c.cores : 0, buff };
 }
 
-/** Rebuilds a simulation from a save. Returns null if the ground data does not fit the world. */
+/**
+ * Rebuilds a simulation from a save. Returns null if the ground data does
+ * not fit the world, or if anything in the file cannot be built: a damaged
+ * save is refused (its slot says so), it never stops the game from starting.
+ */
 export function restore(data: SaveData): Sim | null {
+  try {
+    return build(data);
+  } catch {
+    return null;
+  }
+}
+
+function build(data: SaveData): Sim | null {
   // saves from before milestone 8 had 700 rows: the deep world below is generated from the seed.
   // A Heart broken in this run stays broken in the rows the save does not cover.
   const rules = { ...data.rules, heart: data.rules.heart && !data.heartBroken };
@@ -547,19 +563,91 @@ export function restore(data: SaveData): Sim | null {
   return sim;
 }
 
-/** Writes the save, keeping the previous one as a backup. */
-export function writeSave(store: KeyValueStore, data: SaveData): boolean {
-  const previous = store.get(SAVE_KEY);
-  if (previous) store.set(BACKUP_KEY, previous);
-  return store.set(SAVE_KEY, JSON.stringify(data));
+// ---------------------------------------------------------------- slots
+
+/** Save slots. Slot 1 keeps the key of the single slot before milestone 10, so an old save simply is slot 1. */
+export const SLOTS = 3;
+/** Which slot was played last (Continue opens it). */
+export const LAST_SLOT_KEY = 'bedrock-breakers/last';
+
+export function slotKey(slot: number): string {
+  return slot <= 1 ? SAVE_KEY : `bedrock-breakers/slot${slot}`;
 }
 
-/** Loads the save, or the backup if the main one is unreadable. */
-export function readSave(store: KeyValueStore): SaveData | null {
-  return parseSave(store.get(SAVE_KEY)) ?? parseSave(store.get(BACKUP_KEY));
+export function backupKey(slot: number): string {
+  return slot <= 1 ? BACKUP_KEY : `${slotKey(slot)}.backup`;
 }
 
-export function clearSave(store: KeyValueStore): void {
-  store.remove(SAVE_KEY);
-  store.remove(BACKUP_KEY);
+/** Writes a slot, keeping its previous save as the backup. */
+export function writeSave(store: KeyValueStore, data: SaveData, slot = 1): boolean {
+  const previous = store.get(slotKey(slot));
+  if (previous) store.set(backupKey(slot), previous);
+  return store.set(slotKey(slot), JSON.stringify(data));
+}
+
+/** Loads a slot, or its backup if the main save is unreadable. */
+export function readSave(store: KeyValueStore, slot = 1): SaveData | null {
+  return parseSave(store.get(slotKey(slot))) ?? parseSave(store.get(backupKey(slot)));
+}
+
+export function clearSave(store: KeyValueStore, slot = 1): void {
+  store.remove(slotKey(slot));
+  store.remove(backupKey(slot));
+}
+
+/** The slot played last (1 when none is recorded). */
+export function lastSlot(store: KeyValueStore): number {
+  const n = Number(store.get(LAST_SLOT_KEY));
+  return Number.isInteger(n) && n >= 1 && n <= SLOTS ? n : 1;
+}
+
+export function setLastSlot(store: KeyValueStore, slot: number): void {
+  store.set(LAST_SLOT_KEY, String(slot));
+}
+
+/** What the slot picker shows of a slot. `broken`: something is stored there but neither it nor its backup reads. */
+export interface SlotSummary {
+  slot: number;
+  empty: boolean;
+  broken: boolean;
+  depth: number;
+  cash: number;
+  shifts: number;
+  /** Seconds this run has been played. */
+  runSeconds: number;
+  /** Epoch milliseconds of the save. */
+  savedAt: number;
+  heartBroken: boolean;
+}
+
+export function slotSummary(store: KeyValueStore, slot: number): SlotSummary {
+  const none: SlotSummary = { slot, empty: true, broken: false, depth: 0, cash: 0, shifts: 0, runSeconds: 0, savedAt: 0, heartBroken: false };
+  const data = readSave(store, slot);
+  if (!data) return { ...none, broken: store.get(slotKey(slot)) !== null || store.get(backupKey(slot)) !== null };
+  // the depth is where the saved ground's dug cells end: the save keeps it as the flag reached and the grid
+  const depth = Math.max(0, (data.gridRows ?? 1) - 1);
+  return {
+    slot,
+    empty: false,
+    broken: false,
+    depth,
+    cash: data.cash,
+    shifts: data.legacy.shifts,
+    runSeconds: data.stats.ticks / TICK_HZ,
+    savedAt: data.savedAt,
+    heartBroken: data.legacy.heartBroken || data.heartBroken,
+  };
+}
+
+/** A slot's save as text, to keep in a file (null for an empty slot). */
+export function exportSave(store: KeyValueStore, slot: number): string | null {
+  const data = readSave(store, slot);
+  return data ? JSON.stringify(data) : null;
+}
+
+/** Puts a save from a file into a slot. Returns false (and changes nothing) unless the text is a save this version reads. */
+export function importSave(store: KeyValueStore, slot: number, text: string): boolean {
+  const data = parseSave(text);
+  if (!data || !restore(data)) return false;
+  return writeSave(store, data, slot);
 }

@@ -4,14 +4,16 @@ import { Input } from '../engine/input';
 import { runLoop, type LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
 import { applyOffline, offlineGain, type OfflineGain } from '../game/offline';
-import { readSave, restore, type SavedSettings } from '../game/save';
+import { lastSlot, readSave, restore } from '../game/save';
 import { isUpgradeId } from '../game/shop';
 import { Sim } from '../game/sim';
+import { webHost } from '../platform/host';
 import { browserStore } from '../platform/storage';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
 import { t } from '../ui/strings';
 import { Bench } from '../debug/bench';
-import { Session, type Settings } from './session';
+import { Session } from './session';
+import { defaultSettings, loadSettings } from './settings';
 
 declare global {
   interface Window {
@@ -38,7 +40,10 @@ function explainMissingWebGL(root: HTMLElement): void {
  *   ?light=banded  ?glow=soft  ?scale=3
  *   ?seed=123   a fixed world; such a run neither loads nor writes the save
  *   ?fresh      ignore the save for this visit (and leave it alone)
+ *   ?play       skip the title screen
+ *   ?title      show the title screen even over a seeded or fresh run (screenshots)
  *   ?debug      developer keys: ] and [ change pick damage, = doubles the cash
+ * They hold for this visit only: none of them is written into the settings.
  */
 function applyParams(game: Session, params: URLSearchParams): void {
   const q = params.get('q');
@@ -48,20 +53,6 @@ function applyParams(game: Session, params: URLSearchParams): void {
   const scale = Number(params.get('scale'));
   if (scale >= 1) game.setScale(Math.floor(scale));
   game.debug = params.has('debug');
-}
-
-function applySettings(game: Session, s: SavedSettings | Settings): void {
-  const q = s.quality;
-  game.setQuality((QUALITY_ORDER as readonly string[]).includes(q) ? (q as QualityName) : 'auto');
-  game.setBanded(Boolean(s.banded));
-  game.setSoftGlow(Boolean(s.softGlow));
-  if (s.scale >= 0 && s.scale <= 8) game.setScale(Math.floor(s.scale));
-  if (s.shake >= 0 && s.shake <= 1) game.setShake(s.shake);
-  game.setMuted(Boolean(s.muted));
-  const level = (v: unknown, otherwise: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : otherwise);
-  game.setVolume('effects', level(s.effects, 1));
-  game.setVolume('music', level(s.music, 0.5));
-  game.setVolume('ambience', level(s.ambience, 0.75));
 }
 
 export interface BootOptions {
@@ -88,7 +79,9 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   const seeded = params.has('seed') || bench;
   const persist = (options.persist ?? true) && !seeded && !params.has('fresh');
   const store = persist ? browserStore() : null;
-  const saved = store ? readSave(store) : null;
+  // the slot played last opens (under the title)
+  const slot = store ? lastSlot(store) : 1;
+  const saved = store ? readSave(store, slot) : null;
   const restored = saved ? restore(saved) : null;
   // the mine went on selling while the game was closed
   let welcome: OfflineGain | null = null;
@@ -100,17 +93,27 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
 
   let game = new Session(display, device, input, sim);
   game.store = store;
+  game.slot = slot;
+  game.host = webHost();
+  // with nothing saved, the world on screen is only a backdrop until a game is started
+  game.unsaved = !restored;
   if (saved && restored) {
     game.seen.clear();
     for (const id of saved.seen) if (isUpgradeId(id)) game.seen.add(id);
   }
-  if (saved?.settings) applySettings(game, saved.settings);
-  applyParams(game, params);
+  // the player's settings are kept apart from the slots (saves before 0.11 carried them inside)
+  game.applySettings(store ? loadSettings(store, saved?.settings) : defaultSettings());
+  game.forThisVisit(() => applyParams(game, params));
   if (bench) game.bench = new Bench(game);
   if (welcome) {
     // the counter rolls up once the panel is closed
     game.welcome = welcome;
     game.cashShown = sim.cash - welcome.cash;
+  }
+  // the title stands over the mine, except in test, seeded and bench runs
+  if (params.has('title') || (persist && !params.has('play'))) {
+    game.menus.open('title');
+    game.cameraToSurface(true);
   }
 
   const loop = runLoop(
@@ -147,10 +150,14 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
     for (const id of old.seen) game.seen.add(id);
     game.loop = loop;
     game.store = old.store;
+    game.slot = old.slot;
+    game.unsaved = old.unsaved;
+    game.host = old.host;
     game.debug = old.debug;
     game.savedAtTick = 0;
     game.welcome = old.welcome;
-    applySettings(game, old.settings);
+    game.menus = old.menus;
+    game.applySettings(old.settings);
     window.__bb = { game, input, display, device, loop };
   };
   return game;

@@ -364,9 +364,12 @@ export class Frame {
     this.hazes.push({ x, y, w, h, strength });
   }
 
+  /** The player's switch for heat haze, shock rings and ripples (on top of the quality level's). */
+  distortion = true;
+
   /** Is anything written into the distortion buffer this frame? */
   private get distorting(): boolean {
-    return (this.rings.length > 0 || this.hazes.length > 0) && this.quality.distortion && this.hdr;
+    return (this.rings.length > 0 || this.hazes.length > 0) && this.quality.distortion && this.distortion && this.hdr;
   }
 
   /**

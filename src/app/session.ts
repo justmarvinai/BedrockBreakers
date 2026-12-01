@@ -36,14 +36,14 @@ import { COLLECTION_SETS, setOf } from '../game/finds';
 import type { Contract } from '../game/contracts';
 import { setComplete } from '../game/museum';
 import type { DigTarget } from '../game/digging';
-import { formatCash, formatNumber } from '../game/format';
+import { formatCash, formatNumber, setNotation } from '../game/format';
 import { GemState } from '../game/gems';
 import { MoleAct } from '../game/moles';
 import { LightGrid } from '../game/lightGrid';
 import { oreDef } from '../game/ores';
-import type { OfflineGain } from '../game/offline';
+import { applyOffline, offlineGain, type OfflineGain } from '../game/offline';
 import type { CardId } from '../game/prestige';
-import { clearSave, serialize, writeSave } from '../game/save';
+import { clearSave, readSave, restore, serialize, setLastSlot, writeSave } from '../game/save';
 import { shiftOffer, tectonicShift } from '../game/shift';
 import { treeNode, type NodeId } from '../game/tree';
 import { UPGRADES, upgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
@@ -53,11 +53,14 @@ import { FIND, RIGID, SLAB_TILES, tileDef } from '../game/tiles';
 import { CRIT_FLASH_RADIUS, CRIT_FLASH_SECONDS, type BlueprintId } from '../game/workshop';
 import { HEART_CHAMBER_TOP, slabTopRow } from '../game/worldgen';
 import type { World } from '../game/world';
+import { NULL_HOST, type Host } from '../platform/host';
 import type { KeyValueStore } from '../platform/storage';
 import { Frame, type Environment, type GridInfo, type Light } from '../render/frame';
 import { QUALITY_ORDER, type QualityName } from '../render/quality';
+import { copyKeys, defaultSettings, rebind, saveSettings, DEFAULT_KEYS, type ActionId, type Notation, type Settings } from './settings';
 import { UICanvas } from '../ui/canvas';
 import { Floaters, type NumberSize } from '../ui/floaters';
+import { Menus } from '../ui/menus';
 import { BOSS_ROOM, Interface } from '../ui/interface';
 import {
   biomeName,
@@ -70,6 +73,7 @@ import {
   extraName,
   extraText,
   floorEffect,
+  keyLabel,
   perkEffect,
   nodeName,
   perkName,
@@ -111,7 +115,6 @@ const DEFERRED = new Set(['shatter', 'impact', 'blast', 'arch']);
 /** Abilities that are aimed at a point, and their keys. */
 export type Aimed = 'dynamite' | 'flare' | 'pillar';
 const AIMED: readonly Aimed[] = ['dynamite', 'flare', 'pillar'];
-const AIM_KEYS: Record<Aimed, number> = { dynamite: 1, flare: 3, pillar: 4 };
 /** The slab whose rule each of The Bedrock's phases borrows. */
 const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
 /** World x of the museum on the surface, left of the headframe. */
@@ -127,20 +130,7 @@ const ACTIVITY_FADE = Math.exp(-TICK_DT / 4);
 /** Ticks between the Heart breaking and the credits. */
 const CREDITS_DELAY = Math.round(3.2 * TICK_HZ);
 
-export interface Settings {
-  quality: QualityName | 'auto';
-  banded: boolean;
-  softGlow: boolean;
-  /** Forced pixel scale, 0 = automatic. */
-  scale: number;
-  /** 0..1 */
-  shake: number;
-  muted: boolean;
-  /** Levels of the three mixes, 0..1. */
-  effects: number;
-  music: number;
-  ambience: number;
-}
+export type { Settings } from './settings';
 
 /**
  * One running game on screen. The rules live in `Sim`; this class feeds it
@@ -157,6 +147,8 @@ export class Session {
   readonly fx: Fx;
   readonly audio = new Audio();
   readonly ui = new Interface();
+  /** The shell: title, save slots, pause menu, settings. */
+  menus = new Menus();
   readonly floaters = new Floaters();
   private readonly canvas: UICanvas;
   private readonly backdrop: Backdrop;
@@ -171,7 +163,24 @@ export class Session {
   private gridTex: WebGLTexture;
   private gridDirty = true;
 
-  readonly settings: Settings = { quality: 'auto', banded: false, softGlow: false, scale: 0, shake: 0.5, muted: false, effects: 1, music: 0.5, ambience: 0.75 };
+  readonly settings: Settings = defaultSettings();
+  /** The save slot this run lives in (1-3). */
+  slot = 1;
+  /**
+   * The run on screen is not the player's yet (nothing was saved at boot,
+   * or its slot was just erased): it is not written until a game is
+   * started, or it would fill the slot again.
+   */
+  unsaved = false;
+  /** What the program around the game can do: fullscreen, files, quitting, achievements. */
+  host: Host = NULL_HOST;
+  /** While settings are applied in a batch (boot, URL options), they are not written back. */
+  private applying = false;
+  /** Settings a URL option changed for this visit: what to write instead, while they still hold the URL's value. */
+  private readonly visit = new Map<string, { was: unknown; now: unknown }>();
+  /** How far the shaft is moved right of its place between the panels (under the title, to the middle). */
+  private titleX = 0;
+  private wideColumns = false;
   /** Set by boot; lets effects freeze the simulation for a moment. */
   loop: LoopHandle | null = null;
   /** Where the game is saved. Null: this run is not saved (seeded runs, the effects lab). */
@@ -249,10 +258,8 @@ export class Session {
   /** The seismograph needle: recent ground shake, -1..1, a ring with the newest at traceHead - 1. */
   readonly trace = new Float32Array(48);
   traceHead = 0;
-  /** Shift is held: every tile is tinted by what it holds up. */
+  /** The stress key is held: every tile is tinted by what it holds up. */
   stressView = false;
-  /** The player has tried the stress view (its hint can go). */
-  usedStress = false;
   /** A cave-in is in the air: its crash plays when the first rock lands. */
   private falling: { size: number; big: boolean } | null = null;
   /** Cells that were broken directly this tick (redrawn at once, not deferred). */
@@ -326,44 +333,197 @@ export class Session {
 
   // ------------------------------------------------------------ settings
 
+  /**
+   * Writes the settings: they are the player's, kept apart from the save
+   * slots. A setting a URL option changed for this visit is written as it
+   * was before, until the player changes it themselves.
+   */
+  private storeSettings(): void {
+    if (!this.store || this.applying) return;
+    const out: Record<string, unknown> = { ...this.settings };
+    for (const [key, v] of this.visit) {
+      if ((this.settings as unknown as Record<string, unknown>)[key] !== v.now) this.visit.delete(key);
+      else out[key] = v.was;
+    }
+    saveSettings(this.store, out as unknown as Settings);
+  }
+
+  /** Applies a whole set of settings (boot, a restored context) without writing them back. */
+  applySettings(s: Settings): void {
+    const was = this.applying;
+    this.applying = true;
+    try {
+      this.setQuality(s.quality);
+      this.setBanded(s.banded);
+      this.setSoftGlow(s.softGlow);
+      this.setScale(s.scale);
+      this.setShake(s.shake);
+      this.setFlash(s.flash);
+      this.setDistortion(s.distortion);
+      this.setMuted(s.muted);
+      this.setMaster(s.master);
+      for (const bus of ['effects', 'music', 'ambience'] as const) this.setVolume(bus, s[bus]);
+      this.setNotation(s.notation);
+      this.settings.pauseInMenus = s.pauseInMenus;
+      this.settings.prompts = s.prompts;
+      this.settings.keys = copyKeys(s.keys);
+      this.settings.tips = [...s.tips];
+    } finally {
+      this.applying = was;
+    }
+  }
+
+  /** Runs `fn`, and what it changes in the settings holds for this visit only (the URL options). */
+  forThisVisit(fn: () => void): void {
+    const before: Record<string, unknown> = { ...this.settings };
+    const was = this.applying;
+    this.applying = true;
+    try {
+      fn();
+    } finally {
+      this.applying = was;
+    }
+    const now = this.settings as unknown as Record<string, unknown>;
+    for (const key of Object.keys(before)) {
+      if (now[key] === before[key] || this.visit.has(key)) continue;
+      this.visit.set(key, { was: before[key], now: now[key] });
+    }
+  }
+
   setQuality(q: QualityName | 'auto'): void {
     this.settings.quality = q;
     this.frame.setQuality(q === 'auto' ? 'high' : q);
     this.autoWindow = 0;
     this.autoFrames = 0;
     this.autoGood = 0;
+    this.storeSettings();
   }
 
   setBanded(on: boolean): void {
     this.settings.banded = on;
     this.frame.banded = on;
+    this.storeSettings();
   }
 
   setSoftGlow(on: boolean): void {
     this.settings.softGlow = on;
     this.frame.softGlow = on;
+    this.storeSettings();
   }
 
   setScale(scale: number): void {
     this.settings.scale = scale;
     this.display.setForcedScale(scale);
+    this.storeSettings();
   }
 
   setShake(amount: number): void {
     this.settings.shake = amount;
     this.fx.shakeScale = amount;
-    this.fx.flashScale = 0.4 + amount * 0.6;
+    this.storeSettings();
+  }
+
+  /** Flashes and the chromatic split of big moments, 0..1. */
+  setFlash(amount: number): void {
+    this.settings.flash = amount;
+    this.fx.flashScale = amount;
+    this.storeSettings();
+  }
+
+  /** Heat haze, shock rings and ripples. */
+  setDistortion(on: boolean): void {
+    this.settings.distortion = on;
+    this.frame.distortion = on;
+    this.storeSettings();
   }
 
   /** The level of one mix (effects, music, ambience), 0..1. */
   setVolume(bus: Bus, level: number): void {
     this.settings[bus] = level;
     this.audio.setLevel(bus, level);
+    this.storeSettings();
+  }
+
+  setMaster(level: number): void {
+    this.settings.master = level;
+    this.audio.setMaster(level);
+    this.storeSettings();
   }
 
   setMuted(muted: boolean): void {
     this.settings.muted = muted;
     this.audio.setMuted(muted);
+    this.storeSettings();
+  }
+
+  setNotation(n: Notation): void {
+    this.settings.notation = n;
+    setNotation(n);
+    this.storeSettings();
+  }
+
+  setPauseInMenus(on: boolean): void {
+    this.settings.pauseInMenus = on;
+    this.storeSettings();
+  }
+
+  /** The guided start's prompts on or off. */
+  setPrompts(on: boolean): void {
+    this.settings.prompts = on;
+    this.storeSettings();
+  }
+
+  /** Starts the guided start over (for this run). */
+  restartPrompts(): void {
+    this.sim.onboarding = 0;
+    this.sim.tutorial = 0;
+    this.settings.prompts = true;
+    this.settings.tips = [];
+    this.storeSettings();
+  }
+
+  /** Binds a key to an action (taking it from any other action). Returns the action that lost it. */
+  bindKey(action: ActionId, code: string): ActionId | null {
+    const took = rebind(this.settings.keys, action, code);
+    this.storeSettings();
+    return took;
+  }
+
+  resetKeys(): void {
+    this.settings.keys = copyKeys(DEFAULT_KEYS);
+    this.storeSettings();
+  }
+
+  /** A first-time tip was shown: it is not shown again. */
+  tipSeen(id: string): void {
+    if (this.settings.tips.includes(id)) return;
+    this.settings.tips.push(id);
+    this.storeSettings();
+  }
+
+  /** Was one of an action's keys pressed this tick? */
+  pressedKey(action: ActionId): boolean {
+    return this.settings.keys[action].some((k) => this.input.keyPressed(k));
+  }
+
+  /** Is one of an action's keys held? */
+  heldKey(action: ActionId): boolean {
+    return this.settings.keys[action].some((k) => this.input.keyDown(k));
+  }
+
+  /** The first key of an action, as the ability bar writes it in a corner ('1', 'Q', 'Sp'); empty when it has none. */
+  keyShort(action: ActionId): string {
+    const code = this.settings.keys[action][0];
+    if (!code) return '';
+    if (code.startsWith('Numpad')) return code.slice(6);
+    const label = keyLabel(code).replace(/^[LR]-/, '');
+    return label.length <= 3 ? label : label.slice(0, 2);
+  }
+
+  /** An action's first key in words, for tips and hints ('1', 'L-Shift'). */
+  keyName(action: ActionId): string {
+    const code = this.settings.keys[action][0];
+    return code ? keyLabel(code) : t('settings.keys.none');
   }
 
   /** Lowers or raises the quality level when "Auto" is selected, from measured frame times. */
@@ -400,8 +560,17 @@ export class Session {
     this.camera.snap(d.h);
   }
 
-  /** Only the ground that can be seen between the rail and the dock is baked. */
+  /**
+   * Only the ground that can be seen between the rail and the dock is baked.
+   * Under the title (and while the shaft slides back) the whole width shows,
+   * the shaft in the middle: the ground beside it too.
+   */
   private syncColumns(): void {
+    if (this.wideColumns) {
+      const side = Math.ceil((this.display.w - SHAFT_W) / 2 / TILE) + 1;
+      this.terrain.setColumns(-side, this.world.cols - 1 + side);
+      return;
+    }
     const { play, shaftX } = this.layout;
     const c0 = Math.floor((play.x - shaftX) / TILE) - 2;
     const c1 = Math.floor((play.x + play.w - shaftX) / TILE) + 2;
@@ -419,7 +588,7 @@ export class Session {
 
   /** World pixel shown at the left edge of the view. */
   get camX(): number {
-    return -this.layout.shaftX;
+    return -(this.layout.shaftX + this.titleX);
   }
 
   /** Throws the running game away and starts a new one. */
@@ -513,6 +682,12 @@ export class Session {
   endCredits(): void {
     if (this.credits === null) return;
     this.credits = null;
+    // credits rolled from the title go back to it; after the Heart, the Abyss is named
+    if (this.menus.titleAfterCredits) {
+      this.menus.titleAfterCredits = false;
+      this.menus.toTitle(this);
+      return;
+    }
     this.floaters.showBanner(t('abyss.name'), t('heart.break.sub'), RAMPS.abyssGlow[4], 3.5);
   }
 
@@ -536,22 +711,100 @@ export class Session {
     this.floaters.update();
     this.fx.update(this.world);
     this.machines.update();
+    this.factory.update(this.sim, this.fx, this.camera.y, this.display.h);
+    this.camera.update(this.display.h, 0);
+    this.musicTick();
+  }
+
+  /** The view to the surface (the title stands over it), with the shaft in the middle of the screen. */
+  cameraToSurface(instant = false): void {
+    this.camera.title(this.display.h, instant);
+    if (instant) this.slideTitle(true);
+  }
+
+  /**
+   * Under the title the panels are gone and the shaft stands in the middle
+   * of the screen; when the title closes it slides back between them. The
+   * offset stays whole pixels: the world is drawn on the art grid.
+   */
+  private slideTitle(instant: boolean): void {
+    const title = this.menus.hidesInterface;
+    const want = title ? Math.floor((this.display.w - SHAFT_W) / 2) - this.layout.shaftX : 0;
+    const d = want - this.titleX;
+    this.titleX = instant || Math.abs(d) <= 1 ? want : this.titleX + (Math.round(d * 0.2) || Math.sign(d));
+    // the whole width is baked from the moment the title opens until the shaft is back between the panels
+    const wide = title || this.titleX !== 0;
+    if (wide !== this.wideColumns) {
+      this.wideColumns = wide;
+      this.syncColumns();
+    }
+  }
+
+  /** Rolls the credits (from the title; after the Heart they come by themselves). */
+  rollCredits(): void {
+    this.credits = 0;
+    this.creditsDelay = 0;
+    this.audio.credits();
+  }
+
+  /** The run on screen lost its save (its slot was erased): a fresh run, unsaved until it is played, takes its place. */
+  discardRun(): void {
+    this.welcome = null;
+    this.newWorld();
+    this.ui.forget();
+    this.unsaved = true;
   }
 
   // ------------------------------------------------------------ saving
 
-  /** Writes the save. Returns false when this run is not saved or storage refused. */
+  /** Writes the run into its slot. Returns false when this run is not saved or storage refused. */
   save(): boolean {
-    if (!this.store) return false;
+    if (!this.store || this.unsaved) return false;
     this.savedAtTick = this.ticks;
-    return writeSave(this.store, serialize(this.sim, { ...this.settings }, Date.now(), [...this.seen]));
+    setLastSlot(this.store, this.slot);
+    return writeSave(this.store, serialize(this.sim, undefined, Date.now(), [...this.seen]), this.slot);
   }
 
-  /** Erases the saved game and starts over. */
+  /** Erases this slot's saved game and starts over in it. */
   resetGame(): void {
-    if (this.store) clearSave(this.store);
+    this.newGame(this.slot);
+  }
+
+  /** A new game in a slot: what was there is gone, and the new run is saved at once. */
+  newGame(slot: number): void {
+    if (this.store) clearSave(this.store, slot);
+    this.slot = slot;
+    this.unsaved = false;
+    this.welcome = null;
     this.newWorld();
-    this.savedAtTick = this.ticks;
+    this.ui.forget();
+    this.save();
+  }
+
+  /**
+   * Opens a save slot: its run (with what the mine earned while nobody
+   * played), or a new game when the slot is empty. The slots are opened
+   * from the title, and the run on screen was saved when the title came
+   * up (or is the one read at boot, which is still in its slot).
+   */
+  openSlot(slot: number): void {
+    const saved = this.store ? readSave(this.store, slot) : null;
+    const restored = saved ? restore(saved) : null;
+    if (!saved || !restored) {
+      this.newGame(slot);
+      return;
+    }
+    this.slot = slot;
+    this.unsaved = false;
+    const gain = offlineGain(restored, (Date.now() - saved.savedAt) / 1000);
+    if (gain) applyOffline(restored, gain);
+    this.adopt(restored);
+    this.ui.forget();
+    this.seen.clear();
+    for (const id of saved.seen) if (UPGRADES.some((u) => u.id === id)) this.seen.add(id as UpgradeId);
+    this.welcome = gain;
+    if (gain) this.cashShown = restored.cash - gain.cash;
+    this.save();
   }
 
   // ------------------------------------------------------------ update
@@ -562,8 +815,12 @@ export class Session {
     this.seconds += TICK_DT;
     const input = this.input;
     if (input.gesture) this.audio.unlock();
+    this.slideTitle(false);
 
-    this.keys();
+    if (!this.menus.listening) this.keys();
+    // Escape: back in a menu, or the pause menu, unless something else takes it (aiming, a panel)
+    const canPause = this.aim === null && !this.ui.panelOpen && this.shiftStage === null && this.welcome === null && this.credits === null;
+    this.menus.keys(this, canPause);
     this.buyQueue.length = 0;
     this.overdriveQueued = false;
     this.hammerQueued = false;
@@ -579,23 +836,27 @@ export class Session {
       this.audio.credits();
     }
     this.ui.build(this);
-    if (this.shiftStage !== null || this.welcome !== null || this.credits !== null) {
+    this.menus.build(this, this.ui.rects);
+    if (this.menus.pauses(this.settings) || this.shiftStage !== null || this.welcome !== null || this.credits !== null) {
       this.pausedTick();
       return;
     }
-    // the ability bar lies on the play area: the pointer over it is not over the ground
-    const inPlay = input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
+    // the ability bar lies on the play area: the pointer over it is not over the ground;
+    // under a menu (the pause menu, while the mine keeps working) nothing reaches the mine
+    const shell = this.menus.isOpen;
+    const inPlay = !shell && input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
     const pointer = inPlay ? { x: input.x + this.camX, y: input.y + this.camera.y } : null;
-    const aimed = this.abilityKeys(pointer);
-    this.stressView = inPlay && (input.keyDown('ShiftLeft') || input.keyDown('ShiftRight'));
-    if (this.stressView) this.usedStress = true;
+    const aimed = shell ? { dynamite: null, flare: null, pillar: null } : this.abilityKeys(pointer);
+    this.stressView = inPlay && this.heldKey('stress');
+    // (the hint about the stress view goes for good once it has been used)
+    if (this.stressView) this.tipSeen('stress');
     // the camera may rise above the surface view as far as the factory's tower reaches (its roof clear of the HUD)
     this.camera.sky = Math.max(0, SKY_ROOM - this.factory.top(this.sim) - Math.round(this.display.h * SURFACE_AT));
-    this.camera.update(this.display.h, this.scrollRows(inPlay));
+    this.camera.update(this.display.h, shell ? 0 : this.scrollRows(inPlay));
 
     // a press that threw dynamite does not dig, even while it is held
     if (this.holdOff && !input.down) this.holdOff = false;
-    const digs = !this.holdOff && this.aim === null;
+    const digs = !shell && !this.holdOff && this.aim === null;
     const sim = this.sim;
     sim.step({
       pointer,
@@ -622,7 +883,7 @@ export class Session {
       this.audio.heartbeat(depth);
       this.fx.ripple(this.layout.play.x + this.layout.play.w / 2 + this.camX, this.camera.y + this.display.h, this.display.h * 0.9, 1.6 * depth);
     }
-    this.tutorial.update(sim, this.ui.tab);
+    this.tutorial.update(sim, this.ui.tab, this.settings.prompts);
     if (this.stressView || sim.stressRange > 0 || sim.extras.has('fallNumbers')) sim.collapse.support.stress();
 
     const gap = sim.cash - this.cashShown;
@@ -656,12 +917,12 @@ export class Session {
   private scrollRows(inPlay: boolean): number {
     const input = this.input;
     let rows = inPlay ? input.wheel * ROWS_PER_NOTCH : 0;
-    if (input.keyDown('ArrowUp') || input.keyDown('KeyW')) rows -= KEY_SCROLL_ROWS * TICK_DT;
-    if (input.keyDown('ArrowDown') || input.keyDown('KeyS')) rows += KEY_SCROLL_ROWS * TICK_DT;
+    if (this.heldKey('lookUp')) rows -= KEY_SCROLL_ROWS * TICK_DT;
+    if (this.heldKey('lookDown')) rows += KEY_SCROLL_ROWS * TICK_DT;
     const page = Math.floor((this.display.h / TILE) * 0.75);
-    if (input.keyPressed('PageUp')) rows -= page;
-    if (input.keyPressed('PageDown')) rows += page;
-    if (input.keyPressed('Home')) this.camera.home(this.display.h);
+    if (this.pressedKey('pageUp')) rows -= page;
+    if (this.pressedKey('pageDown')) rows += page;
+    if (this.pressedKey('home')) this.camera.home(this.display.h);
     return rows;
   }
 
@@ -676,11 +937,10 @@ export class Session {
     const input = this.input;
     const out: Record<Aimed, { x: number; y: number } | null> = { dynamite: null, flare: null, pillar: null };
     if (this.aim && !this.owns(this.aim)) this.aim = null;
-    if (input.keyPressed('Digit2') || input.keyPressed('Numpad2')) this.requestOverdrive();
-    if (input.keyPressed('Digit5') || input.keyPressed('Numpad5')) this.requestHammer();
+    if (this.pressedKey('overdrive')) this.requestOverdrive();
+    if (this.pressedKey('hammer')) this.requestHammer();
     for (const kind of AIMED) {
-      const digit = AIM_KEYS[kind];
-      if (!input.keyPressed(`Digit${digit}`) && !input.keyPressed(`Numpad${digit}`)) continue;
+      if (!this.pressedKey(kind)) continue;
       if (!this.owns(kind)) continue;
       if (!pointer) {
         this.toggleAim(kind);
@@ -742,7 +1002,7 @@ export class Session {
 
   private keys(): void {
     const input = this.input;
-    if (input.keyPressed('KeyM')) this.setMuted(!this.settings.muted);
+    if (this.pressedKey('mute')) this.setMuted(!this.settings.muted);
     if (input.keyPressed('F3')) this.showOverlay = !this.showOverlay;
     if (input.keyPressed('F4')) this.frame.debugView = (this.frame.debugView + 1) % Frame.DEBUG_VIEWS.length;
     if (!this.debug) return;
@@ -1213,6 +1473,7 @@ export class Session {
           break;
         case 'achievement':
           this.ui.achievement(e.id);
+          this.host.unlockAchievement(e.id);
           trophies++;
           break;
         case 'event':
@@ -1755,8 +2016,9 @@ export class Session {
     COLLECTION_SETS.forEach((set, i) => {
       if (setComplete(sim.collection, set)) sets |= 1 << i;
     });
-    const museum = { x: this.layout.shaftX + MUSEUM_X, open: sim.collection.size > 0, sets };
-    this.backdrop.draw(frame, camY, surfaceCamY, this.seconds, this.layout.play.x + this.layout.play.w * 0.8, museum);
+    const museum = { x: this.layout.shaftX + this.titleX + MUSEUM_X, open: sim.collection.size > 0, sets };
+    // (the sun keeps its place over the ground: under the title it moves aside with the shaft, clear of the logo)
+    this.backdrop.draw(frame, camY, surfaceCamY, this.seconds, this.layout.play.x + this.layout.play.w * 0.8 + this.titleX, museum);
     this.terrain.draw(frame);
     this.debris.draw(frame, sim, this.terrain, alpha);
     frame.useTextures(assets.color, assets.aux, assets.w, assets.h);
@@ -1804,13 +2066,15 @@ export class Session {
     this.machines.drawScorch(frame);
     frame.external(() => fx.dust.draw(grid, env, dustColor(this.biome.wall), frame.banded));
     frame.external(() => fx.particles.draw(frame));
-    const pointer = inPlay ? { x: input.x + camX, y: input.y + camY } : null;
+    // (under a menu the lantern still follows the pointer over the mine, but nothing is aimed at)
+    const shell = this.menus.isOpen || this.menus.hidesInterface;
+    const pointer = inPlay && !shell ? { x: input.x + camX, y: input.y + camY } : null;
     this.drawGroundMarks(pointer);
     this.deep.drawSight(frame, sim);
     if (this.aim === 'dynamite') this.drawBlastArea(pointer);
     else if (this.aim === 'pillar') this.drawPillarTarget(pointer);
     else if (this.aim === 'flare') this.drawFlareLanding(pointer);
-    else this.drawSelection();
+    else if (!shell) this.drawSelection();
     frame.endEffects();
     // a quake tints the picture and pulls the vignette in, in a slow pulse
     const throb = sim.quaking ? 0.5 + Math.sin(this.seconds * 9) * 0.5 : 0;
@@ -1825,18 +2089,25 @@ export class Session {
     // ---- interface
     frame.beginUI();
     this.canvas.begin();
-    this.drawFlags(camY);
-    this.ui.draw(this.canvas);
-    this.drawLiftArrow(liftY - camY);
-    this.drawGuides(camX, camY, inPlay);
-    this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2), this.ui.bossShown ? BOSS_ROOM : 0);
-    this.ui.drawTop(this.canvas, input.x, input.y, display.w, display.h);
-    this.drawControlPointer();
+    if (!this.menus.hidesInterface) {
+      this.drawFlags(camY);
+      this.ui.draw(this.canvas);
+      this.drawLiftArrow(liftY - camY);
+      this.drawGuides(camX, camY, inPlay && !this.menus.isOpen);
+      this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2), this.ui.bossShown ? BOSS_ROOM : 0);
+      this.ui.drawTop(this.canvas, input.x, input.y, display.w, display.h);
+      this.drawControlPointer();
+    } else if (this.credits !== null) {
+      // credits rolled from the title: only their own layer, over the mine
+      this.ui.drawTop(this.canvas, input.x, input.y, display.w, display.h);
+    }
+    this.menus.draw(this.canvas, input.x, input.y, display.w, display.h);
     if (this.showOverlay) this.drawOverlay();
     if (this.bench?.report) this.drawBenchReport();
     if (input.inside) {
-      // over the interface that lies on the play area (the ability bar, the perk cards), the plain arrow
-      if (inPlay && this.ui.blocksPointer) this.canvas.sprite('cursor_arrow', input.x, input.y);
+      // over a menu, and over the interface that lies on the play area (the ability bar, the perk cards), the plain arrow
+      if (this.menus.isOpen || this.menus.hidesInterface) this.canvas.sprite('cursor_arrow', input.x, input.y);
+      else if (inPlay && this.ui.blocksPointer) this.canvas.sprite('cursor_arrow', input.x, input.y);
       else if (inPlay && this.aim === 'dynamite') this.drawStick(input.x, input.y);
       else if (inPlay && this.aim === 'flare') this.canvas.sprite('flare', input.x - 1, input.y - 7 + Math.round(Math.sin(this.seconds * 8)));
       else if (inPlay && this.aim === 'pillar') this.canvas.sprite('icon_pillar', input.x - 8, input.y - 8);
@@ -2119,6 +2390,7 @@ export class Session {
    */
   private musicTick(): void {
     const sim = this.sim;
+    if (this.ticks % (30 * TICK_HZ) === 1) this.host.setRichPresence(t('presence.digging', sim.depth, biomeName(this.biome.id)));
     this.activity *= ACTIVITY_FADE;
     if (this.byHand.length > 0 || this.sim.sinceSwing < 0.3) this.activity = Math.min(1, this.activity + 0.006);
     let floor = 0;

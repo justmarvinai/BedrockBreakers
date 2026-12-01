@@ -649,6 +649,9 @@ export function buildUiKit(atlas: AtlasBuilder): void {
   add('ui_btn_on_hover', { size: 12, top: 0xefc86e, bottom: 0xcf9a3c, lit: 0xfffbe0, shade: 0x8a6226, round: 1 });
   add('ui_btn_go', { size: 12, top: 0x58b455, bottom: 0x459646, lit: 0xb6f08a, shade: 0x2c6a39, round: 1 });
   add('ui_btn_go_hover', { size: 12, top: 0x6fcf63, bottom: 0x55ad50, lit: 0xdcffb0, shade: 0x34793f, round: 1 });
+  // what cannot be undone (erasing a slot, starting over) is red
+  add('ui_btn_bad', { size: 12, top: 0xb8483c, bottom: 0x9a3a32, lit: 0xf4987a, shade: 0x5e2028, round: 1 });
+  add('ui_btn_bad_hover', { size: 12, top: 0xcf5a48, bottom: 0xb2483a, lit: 0xffbc9c, shade: 0x6e2a2c, round: 1 });
   add('ui_tab', { size: 12, top: U[2], bottom: U[2], lit: U[4], shade: U[1], round: 1 });
   add('ui_tab_on', { size: 12, top: U[4], bottom: U[3], lit: BRASS[4], shade: U[2], round: 1 });
   add('ui_bar', { size: 8, top: U[0], bottom: U[1], lit: U[0], shade: U[3], round: 1 });

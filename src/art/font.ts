@@ -142,6 +142,11 @@ function bitmap(src: string): boolean[][] {
   return src.split('/').map((row) => Array.from(row, (c) => c === '#'));
 }
 
+/** A glyph of the body face as rows of pixels (unknown characters give '?'). */
+export function glyphBits(ch: string): boolean[][] {
+  return bitmap(GLYPHS[resolveChar(ch)]);
+}
+
 function thicken(b: boolean[][]): boolean[][] {
   return b.map((row) => {
     const out = new Array<boolean>(row.length + 1).fill(false);
@@ -156,7 +161,7 @@ function thicken(b: boolean[][]): boolean[][] {
 }
 
 /** Scale2x / EPX: doubles a bitmap while keeping diagonals smooth. */
-function double(b: boolean[][]): boolean[][] {
+export function double(b: boolean[][]): boolean[][] {
   const h = b.length;
   const w = b[0].length;
   const at = (x: number, y: number): boolean => (x >= 0 && y >= 0 && x < w && y < h ? b[y][x] : false);

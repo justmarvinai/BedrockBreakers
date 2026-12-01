@@ -8,9 +8,10 @@
  * several resolutions, pointer positions land on the right tiles, clicking
  * and holding dig, the camera follows, ore becomes gems that ride the lift
  * and sell, the shop sells upgrades, a block of rock that is cut loose comes
- * down as a cave-in and leaves rubble, the game saves and loads, interface
- * controls work, the renderer survives a lost GPU context, and the debug
- * pages render.
+ * down as a cave-in and leaves rubble, the game saves and loads, the title
+ * screen, pause menu, settings and save slots work (with export to a file
+ * and import from one), the renderer survives a lost GPU context, and the
+ * debug pages render.
  *
  *   node scripts/smoke.cjs          against the Vite dev server
  *   node scripts/smoke.cjs --dist   against the production build in dist/
@@ -113,6 +114,11 @@ async function main() {
       await page.keyboard.press(code);
       await page.waitForTimeout(90); // keys are read once per simulation tick
     };
+    /** The menu screen on top (title, slots, pause, settings), or null. */
+    const menu = () => page.evaluate(() => window.__bb.game.menus.screen);
+    const simTicks = () => page.evaluate(() => window.__bb.game.sim.ticks);
+    /** After a menu closes the shaft slides back between the panels: wait until it is there before aiming at cells. */
+    const settle = () => page.waitForFunction(() => window.__bb.game.camX === -window.__bb.game.layout.shaftX && Math.abs(window.__bb.game.camera.y - window.__bb.game.camera.prevY) < 0.01);
 
     // ---- boot
     step = 'boot';
@@ -530,24 +536,60 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__bb.game.sim.randomEvents.cart), null, 'the caught cart is gone');
     assert.equal((await state()).glError, '', 'the meta layer renders without WebGL errors');
 
-    // ---- interface
+    // ---- interface: the pause menu and the settings
     step = 'interface';
-    await press('tab:display');
-    assert.equal((await state()).tab, 'display', 'the Display tab opens');
-    await press('light:1');
+    await key('Escape');
+    assert.equal(await menu(), 'pause', 'Escape opens the pause menu');
+    let ticks = await simTicks();
+    await page.waitForTimeout(300);
+    assert.equal(await simTicks(), ticks, 'the run waits under the pause menu');
+    await press('pause:settings');
+    assert.equal(await menu(), 'settings', 'Settings opens from the pause menu');
+    await press('settings:light:1');
     assert.equal((await state()).settings.banded, true, 'Banded light can be selected');
-    await press('light:0');
-    await press('glow:1');
+    await press('settings:light:0');
+    await press('settings:glow:1');
     assert.equal((await state()).settings.softGlow, true, 'Soft glow can be selected');
-    await press('quality:2');
+    await press('settings:quality:2');
     s = await state();
     assert.equal(s.settings.quality, 'medium');
     assert.equal(s.quality, 'medium', 'the quality buttons change the renderer');
-    await press('quality:1');
+    await press('settings:quality:1');
+    await press('settings:page:audio');
+    const music = await page.evaluate(() => window.__bb.game.ui.rects.get('settings:music'));
+    await moveTo(music.x + 2, music.y + 5);
+    await click();
+    assert.ok((await state()).settings.music < 0.1, 'a click at the left end of a slider turns that mix down');
+    await press('settings:page:controls');
+    await press('settings:key:dynamite');
+    await key('KeyM');
+    s = await state();
+    assert.deepEqual(s.settings.keys.dynamite, ['KeyM'], 'a key can be bound to an action');
+    assert.deepEqual(s.settings.keys.mute, [], 'and is taken from the action that had it');
+    assert.equal(s.settings.muted, false, 'the key being bound does nothing else');
+    await press('settings:keys:reset');
+    assert.deepEqual((await state()).settings.keys.mute, ['KeyM'], 'Default keys puts them back');
+    await key('Escape');
+    assert.equal(await menu(), 'pause', 'Escape goes back one screen');
+    await press('pause:resume');
+    assert.equal(await menu(), null, 'Resume closes the menu');
+    ticks = await simTicks();
+    await page.waitForTimeout(200);
+    assert.ok((await simTicks()) > ticks, 'the run goes on');
+    await press('dock:menu');
+    assert.equal(await menu(), 'pause', 'the gear opens the pause menu');
+    await key('Escape');
+    assert.equal(await menu(), null);
     await key('KeyM');
     assert.equal((await state()).settings.muted, true, 'M mutes');
-    await click(); // clicking on the dock must not dig (the machines break tiles meanwhile, so ask the pick)
+    // clicking on the dock must not dig (the machines break tiles meanwhile, so ask the pick);
+    // a plain spot at its foot, away from the gear and the buttons
+    const dock = await page.evaluate(() => window.__bb.game.layout.dock);
+    await moveTo(dock.x + Math.floor(dock.w / 2), dock.h - 4);
+    await page.waitForTimeout(120);
+    await click();
     assert.ok((await page.evaluate(() => window.__bb.game.sim.sinceSwing)) > 0.15, 'clicks on the interface do not reach the ground');
+    assert.equal(await menu(), null, 'and open nothing');
 
     // ---- any window size: whole-number scale, canvas fills the window
     step = 'resize';
@@ -558,6 +600,7 @@ async function main() {
       [3840, 2160, 640, 360, 6],
       [1280, 800, 640, 400, 2],
       [1366, 768, 683, 384, 2],
+      [1920, 1200, 640, 400, 3],
     ]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(350);
@@ -640,6 +683,20 @@ async function main() {
     s = await state();
     assert.equal(s.saved, true, 'a normal run is saved');
     assert.equal(s.depth, 0, 'no save yet: a new game');
+    // the title screen comes first; with nothing saved it offers no Continue
+    assert.equal(await menu(), 'title', 'the title screen comes first');
+    assert.equal(await has('title:continue'), false, 'nothing to continue yet');
+    ticks = await simTicks();
+    await page.waitForTimeout(250);
+    assert.equal(await simTicks(), ticks, 'the mine waits under the title');
+    await press('title:credits');
+    assert.ok(await page.evaluate(() => window.__bb.game.credits !== null), 'the credits roll from the title');
+    await page.waitForTimeout(1200); // (they take no key in their first second)
+    await key('Escape');
+    assert.equal(await menu(), 'title', 'and end back at the title');
+    await press('title:new');
+    assert.equal(await menu(), null, 'New Game starts at once while no slot holds a game');
+    await settle();
     [x, y] = await cell(10, 0);
     await moveTo(x, y);
     await page.waitForTimeout(150);
@@ -651,13 +708,19 @@ async function main() {
       sim.levels.reach = 2;
       sim.recompute();
     });
-    await press('tab:display');
-    await press('light:1');
-    await press('save:now');
+    await key('Escape');
+    await press('pause:settings');
+    await press('settings:light:1');
+    await key('Escape');
+    await press('pause:save');
+    await press('pause:resume');
     const seedBefore = await page.evaluate(() => window.__bb.game.world.seed);
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__bb !== undefined);
     await page.waitForTimeout(400);
+    assert.equal(await menu(), 'title');
+    await press('title:continue');
+    assert.equal(await menu(), null, 'Continue goes back to the run');
     s = await state();
     assert.equal(await page.evaluate(() => window.__bb.game.world.seed), seedBefore, 'the same world came back');
     assert.equal(s.broken, 1, 'with the dug tile');
@@ -690,6 +753,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__bb !== undefined);
     await page.waitForTimeout(300);
+    await press('title:continue');
     const away = await page.evaluate(() => {
       const g = window.__bb.game;
       return { welcome: g.welcome !== null, cash: g.sim.cash, ticks: g.sim.ticks };
@@ -703,13 +767,18 @@ async function main() {
     await page.evaluate(() => {
       window.__bb.game.sim.cash = 123;
     });
-    // "New game" needs two clicks and erases the save
-    await press('tab:display');
-    await press('save:reset');
-    assert.equal((await state()).cash, 123, 'one click on New game does nothing yet');
-    await click();
+    // starting over in a slot that holds a game asks first, then erases it
+    await key('Escape');
+    await press('pause:title');
+    assert.equal(await menu(), 'title', 'Exit to title');
+    await press('title:new');
+    assert.equal(await menu(), 'slots', 'with a game saved, New Game asks for a slot');
+    await press('slot:1:play');
+    assert.equal((await state()).cash, 123, 'starting over in a full slot asks first');
+    await press('confirm:yes');
     s = await state();
-    assert.equal(s.cash, 0, 'the second click starts over');
+    assert.equal(await menu(), null);
+    assert.equal(s.cash, 0, 'the slot starts over');
     assert.equal(s.broken, 0);
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__bb !== undefined);
@@ -717,6 +786,41 @@ async function main() {
     s = await state();
     assert.equal(s.broken, 0, 'the old save is gone');
     assert.equal(s.cash, 0);
+
+    // ---- the shell: a second slot, a file out of it, the file into a third, erasing
+    step = 'slots';
+    await press('title:new');
+    await press('slot:2:play');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 55;
+      window.__bb.game.save();
+    });
+    assert.equal(await page.evaluate(() => window.__bb.game.slot), 2, 'a new game in slot 2');
+    await key('Escape');
+    await press('pause:title');
+    await press('title:load');
+    assert.equal(await menu(), 'slots');
+    const [download] = await Promise.all([page.waitForEvent('download'), press('slot:2:export')]);
+    const file = await download.path();
+    const text = require('node:fs').readFileSync(file, 'utf8');
+    assert.equal(JSON.parse(text).cash, 55, 'Export writes the slot to a file');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('slot:3:import')]);
+    await chooser.setFiles({ name: 'slot.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('bedrock-breakers/slot3')).cash), 55, 'Import puts the file into a slot');
+    // (slot 3 holds a game now: the import asks first)
+    await press('slot:3:import');
+    const [bad] = await Promise.all([page.waitForEvent('filechooser'), press('confirm:yes')]);
+    await bad.setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"hello": 1}') });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('bedrock-breakers/slot3')).cash), 55, 'a file that is not a save changes nothing');
+    await press('slot:3:delete');
+    await press('confirm:yes');
+    assert.equal(await page.evaluate(() => localStorage.getItem('bedrock-breakers/slot3')), null, 'Erase empties the slot');
+    await press('slot:1:play');
+    assert.equal(await page.evaluate(() => window.__bb.game.slot), 1, 'Play opens a slot');
+    assert.equal((await state()).cash, 0);
+    assert.equal((await state()).glError, '', 'the menus render without WebGL errors');
 
     // ---- debug pages, both route forms
     for (const route of ['/art', '/#/art']) {
@@ -751,6 +855,43 @@ async function main() {
       }
       await page.waitForTimeout(1200);
       assert.equal((await state()).glError, '', 'the effects of the deep biomes render without WebGL errors');
+    }
+
+    // ---- a browser without WebGL2 gets an explanation, not a blank page
+    step = 'no webgl2';
+    {
+      const bare = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      await bare.addInitScript(() => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+          return kind === 'webgl2' ? null : get.call(this, kind, ...rest);
+        };
+      });
+      await bare.goto(base + '/?q=low&seed=7', { waitUntil: 'networkidle' });
+      await bare.waitForSelector('.notice h1', { timeout: 5000 });
+      assert.match(await bare.locator('.notice').innerText(), /WebGL2/, 'it says what is missing');
+      await bare.close();
+    }
+
+    // ---- without float render targets (an optional extension) the frame falls back to 8-bit targets
+    step = 'no float targets';
+    {
+      const plain = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      plain.on('pageerror', (e) => errors.push(`[${step}] ${e}`));
+      await plain.addInitScript(() => {
+        const get = WebGL2RenderingContext.prototype.getExtension;
+        WebGL2RenderingContext.prototype.getExtension = function (name) {
+          return /color_buffer_(half_)?float/i.test(name) ? null : get.call(this, name);
+        };
+      });
+      await plain.goto(base + '/?q=high&seed=7', { waitUntil: 'networkidle' });
+      await plain.waitForFunction(() => window.__bb !== undefined);
+      await plain.waitForTimeout(1200);
+      const r = await plain.evaluate(() => ({ hdr: window.__bb.game.frame.hdr, err: window.__bb.device.error(), frames: window.__bb.game.ticks }));
+      assert.equal(r.hdr, false, 'the frame uses 8-bit targets');
+      assert.equal(r.err, '', 'and renders without WebGL errors');
+      assert.ok(r.frames > 0, 'and runs');
+      await plain.close();
     }
 
     assert.deepEqual(errors, [], 'no console or page errors');

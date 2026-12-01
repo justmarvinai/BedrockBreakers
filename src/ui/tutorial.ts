@@ -62,14 +62,19 @@ export class Tutorial {
   private cave = 0;
   private lastTicks = 0;
   private factoryTicks = 0;
+  private shown = true;
 
   /** The first cave-in's prompt on screen (0 = none; 3 is prompt 2 while a keystone is hovered). */
   get caveStep(): number {
     return this.cave;
   }
 
-  /** Call once per simulation tick. `tab`: the dock tab that is open. */
-  update(sim: Sim, tab: string): void {
+  /**
+   * Call once per simulation tick. `tab`: the dock tab that is open.
+   * `show`: the player wants the prompts (Settings, Game); without them
+   * the steps still count as they are done, but nothing is said.
+   */
+  update(sim: Sim, tab: string, show = true): void {
     let o = sim.onboarding;
     if (o === Onboard.Dig && sim.world.tilesBroken >= DUG_TILES) o = Onboard.Ore;
     if (o === Onboard.Ore && (sim.lift.load > 0 || sim.trips > 0)) o = Onboard.Sell;
@@ -87,6 +92,8 @@ export class Tutorial {
     this.label = '';
     this.icon = '';
     this.control = '';
+    this.shown = show;
+    if (!show) return;
     if (o < Onboard.Basics) {
       this.text = t(`onboard.${o + 1}` as StringId);
       this.label = t('tutorial.step', o + 1, STEPS);
@@ -134,6 +141,7 @@ export class Tutorial {
    * seam, then at the next seam tile on each side of it.
    */
   pointers(sim: Sim): Pointer[] {
+    if (!this.shown) return [];
     const o = sim.onboarding;
     const w = sim.world;
     const mid = sim.lift.col0;

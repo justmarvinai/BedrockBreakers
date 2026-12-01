@@ -2,6 +2,9 @@
  * World size, tile size and layout metrics. Pure data: safe to import anywhere.
  */
 
+/** The game's version, shown on the title screen (a test keeps it equal to package.json's). */
+export const VERSION = '0.11.0';
+
 /** Tile edge length in art pixels. */
 export const TILE = 16;
 /** Diggable shaft width in tiles. The whole width is always on screen. */

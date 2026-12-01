@@ -7,6 +7,8 @@ export const ROWS_PER_NOTCH = 3;
 const REVEAL_BELOW = 0.82;
 /** ...so that the dug row sits here. */
 const REVEAL_AT = 0.55;
+/** Under the title the surface lies across the middle of the view: the sky for the logo, the ground for the menu. */
+export const TITLE_SURFACE_AT = 0.5;
 
 /**
  * The vertical camera, moved by the player: the wheel, the arrow keys (or
@@ -24,6 +26,8 @@ export class Camera {
   private started = false;
   /** How far above the usual surface view the camera may rise, in pixels (the factory's tower). */
   sky = 0;
+  /** The title holds the view where the player could not put it: the surface at this share of the view's height. */
+  private pinnedAt: number | null = null;
 
   constructor(private readonly world: World) {}
 
@@ -58,7 +62,7 @@ export class Camera {
       this.y = this.target = this.followY(viewH);
     }
     this.prevY = this.y;
-    this.target = this.clamp(this.target + rows * TILE, viewH);
+    this.target = this.pinnedAt !== null ? -Math.round(viewH * this.pinnedAt) : this.clamp(this.target + rows * TILE, viewH);
     const dy = this.target - this.y;
     this.y = Math.abs(dy) < 0.05 ? this.target : this.y + dy * 0.18;
   }
@@ -70,13 +74,25 @@ export class Camera {
     this.target = this.clamp(y + TILE / 2 - Math.round(viewH * REVEAL_AT), viewH);
   }
 
-  /** Back to the dig front, easing (Home). */
+  /** Back to the dig front, easing (Home; leaving the title). */
   home(viewH: number): void {
+    this.pinnedAt = null;
     this.target = this.followY(viewH);
+  }
+
+  /** The title's view of the surface, held until `home` or `snap`; at once, or easing. */
+  title(viewH: number, instant = false): void {
+    this.pinnedAt = TITLE_SURFACE_AT;
+    this.target = -Math.round(viewH * TITLE_SURFACE_AT);
+    if (instant) {
+      this.y = this.prevY = this.target;
+      this.started = true;
+    }
   }
 
   /** Jumps straight to the dig front (new world, load, debug). */
   snap(viewH: number): void {
+    this.pinnedAt = null;
     this.y = this.prevY = this.target = this.followY(viewH);
     this.started = true;
   }

@@ -18,6 +18,16 @@ const LAYERS: Layer[] = [
   { sprite: 'hills_near', bottom: 30, parallax: 0.86 },
 ];
 
+/** The ground beside the shaft from the surface down: a grass edge, then earth darkening (rows, color; 0 rows: to the bottom). */
+const GROUND_BANDS: readonly (readonly [number, number])[] = [
+  [2, RAMPS.grass[2]],
+  [2, RAMPS.grass[1]],
+  [6, RAMPS.soilWall[3]],
+  [10, RAMPS.soilWall[2]],
+  [14, RAMPS.soilWall[1]],
+  [0, RAMPS.soilWall[0]],
+];
+
 const CLOUDS = [
   { sprite: 'cloud_2', x: 40, y: -150, speed: 2.2, parallax: 0.34 },
   { sprite: 'cloud_0', x: 260, y: -118, speed: 3.4, parallax: 0.4 },
@@ -84,6 +94,16 @@ export class Backdrop {
       const r = a.rect(l.sprite);
       const y = surfaceHorizon + l.bottom - r.h - moved * l.parallax;
       for (let x = -MARGIN - 64; x < frame.w + MARGIN; x += r.w) quad(l.sprite, x, y);
+    }
+
+    // the ground beside the shaft, where the screen is wider than the mine (the title, wide screens): the
+    // earth around the cut, in the dark, in front of the hills. Drawn across the whole width; the terrain covers its middle.
+    let gy = horizon;
+    for (const [rows, c] of GROUND_BANDS) {
+      const y0 = ty(gy);
+      const y1 = rows > 0 ? ty(gy + rows) : frame.th;
+      if (y1 > y0) b.quad(0, y0, frame.tw, y1 - y0, white.x + 1, white.y + 1, white.x + 2, white.y + 2, red(c) / 255, green(c) / 255, blue(c) / 255, 1, 0, 0, 0, 1);
+      gy += rows;
     }
 
     // the museum stands on the ground (it moves with the world; its steps sink into the grass)

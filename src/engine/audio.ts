@@ -44,7 +44,9 @@ export class Audio {
   private noise: AudioBuffer | null = null;
   private voices = 0;
   muted = false;
-  volume = 0.6;
+  /** The master gain at 100 %: the mix was balanced at this level. */
+  static readonly FULL = 0.6;
+  volume = Audio.FULL;
   /** Each bus's level, 0..1 (from the settings). */
   readonly levels: Record<Bus, number> = { effects: 1, music: 0.5, ambience: 0.75 };
 
@@ -101,6 +103,12 @@ export class Audio {
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.master) this.master.gain.value = muted ? 0 : this.volume;
+  }
+
+  /** The master level, 0..1 of full. */
+  setMaster(level: number): void {
+    this.volume = Audio.FULL * level;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05);
   }
 
   /** Sets one bus's level (0..1), smoothly. */
