@@ -7,6 +7,7 @@
 import { WORLD_COLS } from '../config';
 import { FRAGMENT_TILES, LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, SHIFT_CARDS, lanternRadius, type CardEffect } from '../game/balance';
 import { formatCash, formatNumber } from '../game/format';
+import { assemblyMult, droneShare, dronesAt, forgeMult, refineryMult, smeltRate, type FloorId } from '../game/factory';
 import type { CardId } from '../game/prestige';
 import { treeNode, type NodeId } from '../game/tree';
 import { upgradeDef, type ExtraId, type Unlock, type UpgradeGroup, type UpgradeId } from '../game/shop';
@@ -68,7 +69,13 @@ const EN = {
   'seismo.tip': 'Seismograph: every cave-in fills it. When it is full the mine quakes: ore is worth double and the rock cracks by itself.',
   'stress.hint': 'Hold Shift to see what holds the rock up',
   'stress.on': 'Stress view: red tiles are keystones, yellow rock hangs on one',
-  'tutorial.step': '{0}/4',
+  'tutorial.step': '{0}/{1}',
+  // the guided start
+  'onboard.1': 'Welcome to the mine! Hold the mouse button on the ground to dig. The pick strikes where the lantern shines.',
+  'onboard.2': 'Dark specks in the earth are ore. Break it and it bursts into gems: sweep the pointer over them and they fly into the cage.',
+  'onboard.3': 'The cage rides up by itself when it is full, or after a short wait, and sells what it carries. Keep digging meanwhile.',
+  'onboard.4': 'Cash! Spend it in the shop: Pick Power makes every hit stronger. Then dig deeper: deeper ore is worth more.',
+  'onboard.factory': 'At {0} m the ground is firm enough to build on. Open the Factory and build a Smelter: it melts the ore you sell into ingots, and ingots build machines.',
   'tutorial.1': 'Rock needs something to stand on. Dig along the pale sand seam, from your shaft toward a wall.',
   'tutorial.2': 'Keep going. When a single tile is all that holds the rock above, it lights up.',
   'tutorial.3': 'That is a keystone. Break it and everything in the outline comes down.',
@@ -389,6 +396,7 @@ const EN = {
   'mortar.fire': 'Mortar',
   'boss.locks': 'Sealed: break its rune locks ({0} left)',
   'hint.aimOther': 'Click where it should go. Right-click cancels.',
+  'hint.home': 'Home: back to the dig front. Wheel or arrow keys: look around.',
   'cavein.lens': '{0} tiles, magnitude {1}',
   'pillar.holds': 'holds {0}',
   'hint.aim': 'Click where the dynamite should go. Right-click cancels.',
@@ -1275,6 +1283,46 @@ const EN = {
   'journal.heart.broken': 'broken',
   'journal.heart.whole': 'whole',
 
+  // the factory on the surface (milestone 9)
+  'tab.factory': 'Factory',
+  'factory.intro': 'Ore the cage sells also goes to the Smelter and comes out as ingots. Ingots build the floors above it.',
+  'factory.intro.more': 'The sale pays as before: the Smelter melts what was sold, it takes nothing from it.',
+  'factory.ingots': '{0} ingots',
+  'factory.hopper': 'Hopper',
+  'factory.hopper.value': '{0}/{1} ore',
+  'factory.next': 'Next ingot',
+  'factory.waiting': 'Waiting for ore',
+  'factory.none': 'At {0} m the ground is firm enough to build on: a Smelter can go up beside the headframe.',
+  'factory.locked': 'Opens at {0} m',
+  'factory.needs': 'Build the {0} first',
+  'factory.max': 'Top level',
+  'factory.level': 'Lv {0}',
+  'factory.next.effect': 'Next: {0}',
+  'factory.tip': '{0} Next level: {1}.',
+  'factory.built': '{0} built',
+  'factory.upgraded': '{0} Lv {1}',
+  'factory.ingot': '+{0} ingot',
+  'factory.drones': 'Drones',
+  'factory.drone.flying': 'flying down',
+  'factory.drone.digging': 'digging',
+  'factory.drone.waiting': 'waiting',
+  'floor.smelter': 'Smelter',
+  'floor.smelter.text': 'Melts the ore the cage sells into ingots (better ore is worth more ingots). Every level melts faster and holds more.',
+  'floor.smelter.effect': 'melts {0} ore/s',
+  'floor.forge': 'Forge',
+  'floor.forge.text': 'Forges better pick heads: more pick power with every level.',
+  'floor.forge.effect': '+{0}% pick power',
+  'floor.droneBay': 'Drone Bay',
+  'floor.droneBay.text': 'Builds mining drones that fly down and dig at the front by themselves. Every level makes them stronger; every {0} levels adds a drone, up to {1}.',
+  'floor.droneBay.effect': '{0} drones, {1}% pick power each',
+  'floor.droneBay.effect1': '1 drone, {0}% pick power',
+  'floor.assembly': 'Assembly Line',
+  'floor.assembly.text': 'Builds parts for every machine: the rig, the moles, dynamite and the drones all hit harder.',
+  'floor.assembly.effect': '+{0}% machine power',
+  'floor.refinery': 'Refinery',
+  'floor.refinery.text': 'Refines the ore before it is sold: every sale pays more.',
+  'floor.refinery.effect': '+{0}% sale price',
+
   // shown instead of the game when the browser cannot run it
   'boot.noWebGL': 'This game needs WebGL2, which this browser or graphics driver does not provide.',
   'boot.noWebGL.help': 'Try a current version of Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is turned on.',
@@ -1631,4 +1679,21 @@ export function cardCost(id: CardId): string {
 export function awayText(seconds: number): string {
   const minutes = Math.max(1, Math.floor(seconds / 60));
   return minutes >= 60 ? t('welcome.time.hm', Math.floor(minutes / 60), minutes % 60) : t('welcome.time.m', minutes);
+}
+
+/** What a floor of the factory does at a level, in words. */
+export function floorEffect(id: FloorId, level: number): string {
+  const pct = (f: number): number => Math.round((f - 1) * 100);
+  switch (id) {
+    case 'smelter':
+      return t('floor.smelter.effect', smeltRate(level).toFixed(2).replace(/\.?0+$/, ''));
+    case 'forge':
+      return t('floor.forge.effect', pct(forgeMult(level)));
+    case 'droneBay':
+      return dronesAt(level) <= 1 ? t('floor.droneBay.effect1', Math.round(droneShare(level) * 100)) : t('floor.droneBay.effect', dronesAt(level), Math.round(droneShare(level) * 100));
+    case 'assembly':
+      return t('floor.assembly.effect', pct(assemblyMult(level)));
+    case 'refinery':
+      return t('floor.refinery.effect', pct(refineryMult(level)));
+  }
 }

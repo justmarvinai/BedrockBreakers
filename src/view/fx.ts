@@ -48,12 +48,16 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
  * the effect catalog in docs/RENDERING.md. Purely cosmetic, so it may use
  * Math.random.
  */
+/** The most falling rock moves the view, in art pixels (at full shake and full trauma). */
+const SHAKE_MAX = 2.5;
+
 export class Fx {
   readonly particles: GpuParticles;
   readonly chips = new Chips();
   readonly dust: DustField;
   /** 0..1; shake grows with its square, so small hits barely move the view. */
   private trauma = 0;
+  private seismic = 0;
   shakeX = 0;
   shakeY = 0;
   flash = 0;
@@ -73,9 +77,24 @@ export class Fx {
     this.dust = new DustField(frame);
   }
 
-  /** How hard the ground is shaking right now, 0..1 (drives the seismograph needle). */
+  /** How hard the ground is shaking right now, 0..1 (drives the seismograph needle, not the camera). */
   get tremor(): number {
-    return this.trauma;
+    return Math.max(this.trauma, this.seismic);
+  }
+
+  /**
+   * Falling rock shakes the view, and nothing else does: a few art pixels
+   * at most, mostly up and down, and only the biggest falls are felt
+   * (the shake grows with the square of `trauma`). Digging, blasts, crits
+   * and bosses flash and spark instead.
+   */
+  private rockShake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** The ground moves without the view moving: the seismograph's needle swings. */
+  private groundShake(amount: number): void {
+    this.seismic = Math.min(1, this.seismic + amount);
   }
 
   private light(x: number, y: number, radius: number, r: number, g: number, b: number, intensity: number, life: number, rise = 0): void {
@@ -128,7 +147,6 @@ export class Fx {
     for (let i = 0; i < 2; i++) {
       this.chips.spawn(x + rand(-3, 3), y + rand(-3, 3), rand(-60, 60), rand(-130, -30), rand(0.5, 0.9), 1, colors[i % colors.length]);
     }
-    this.trauma = Math.min(1, this.trauma + 0.05);
   }
 
   /** A tile breaks apart. */
@@ -146,11 +164,11 @@ export class Fx {
     this.tierSparks(x, y, 6);
     this.puff(x, y, mat, 1);
     this.light(x, y, 58, 1, 0.86, 0.6, 0.7, 0.14);
-    this.trauma = Math.min(1, this.trauma + (isStone(mat) ? 0.14 : 0.1));
   }
 
   /** A big blast (effects lab now; dynamite and cave-in impacts later). */
   blast(x: number, y: number, scale = 1): void {
+    this.groundShake(0.6 * scale);
     this.sparks(x, y, Math.round(140 * scale), 300 * scale, 60);
     for (let i = 0; i < 26 * scale; i++) {
       // embers that hang in the air
@@ -172,7 +190,6 @@ export class Fx {
     this.rings.push({ x, y, age: 0, life: 0.5, reach: 150 * scale, strength: 7 * scale });
     this.flash = Math.max(this.flash, 0.5 * this.flashScale);
     this.chroma = Math.max(this.chroma, 3 * this.flashScale);
-    this.trauma = Math.min(1, this.trauma + 0.75 * scale);
   }
 
   /** An ore tile bursts: a pulse of light in the ore's color and a spray of glints. */
@@ -260,12 +277,12 @@ export class Fx {
       this.puff(x, y - 6, mat, 0.8 + weight * 1.2);
     }
     if (isStone(mat) && weight > 0.3) this.sparks(x, y - 2, 3 + Math.round(weight * 5), 140, 50);
-    this.trauma = Math.min(1, this.trauma + 0.02 + weight * 0.05);
+    this.rockShake(0.02 + weight * 0.05);
   }
 
   /** A cave-in lets go or hits the ground: shake, and for big ones a shock ring and a flash. `size` 0..1. */
   quakeHit(x: number, y: number, size: number, ring: boolean): void {
-    this.trauma = Math.min(1, this.trauma + 0.12 + size * 0.6);
+    this.rockShake(0.12 + size * 0.6);
     if (!ring) return;
     this.rings.push({ x, y, age: 0, life: 0.45 + size * 0.25, reach: 70 + size * 170, strength: 3 + size * 6 });
     // rock does not light up when it lands: the picture jolts instead
@@ -277,8 +294,8 @@ export class Fx {
 
   /** While a quake lasts: embers and grit everywhere, and the ground never quite stops moving. */
   quaking(x: number, y: number): void {
+    this.seismic = Math.max(this.seismic, 0.3);
     this.particles.spawn(x, y, rand(-20, 20), rand(-60, -10), rand(0.8, 1.8), -20, 1, 1, 0.5, 0.2, rand(1.2, 2.2), 1.4, 0.8);
-    this.trauma = Math.max(this.trauma, 0.3);
   }
 
   /** A critical hit: a radial flash, a ring of sparks, a small shock ring. */
@@ -291,7 +308,6 @@ export class Fx {
       this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rand(0.16, 0.28), 60, 1, 1, 0.9, 0.55, rand(2.4, 3.4), 3.5, 0.3);
     }
     this.rings.push({ x, y, age: 0, life: 0.25, reach: big ? 44 : 30, strength: big ? 3 : 2 });
-    this.trauma = Math.min(1, this.trauma + (big ? 0.18 : 0.1));
   }
 
   /** Spark Strike: a spark streaks from one tile to another. */
@@ -346,7 +362,6 @@ export class Fx {
     this.light(x, y, 56, 1, 0.8, 0.45, 1.5, 0.12);
     this.sparks(x, y, 10, 160, 30);
     this.puff(x, y, Mat.Rock, 0.5);
-    this.trauma = Math.min(1, this.trauma + 0.12);
   }
 
   /** A burning fuse spits sparks. */
@@ -386,11 +401,11 @@ export class Fx {
   /** The rig thumps down a row. */
   drillStep(x: number, y: number): void {
     this.puff(x, y, Mat.Rock, 0.35);
-    this.trauma = Math.min(1, this.trauma + 0.03);
   }
 
+  /** Rock came down somewhere (the session's call): the view jolts a little. */
   shake(amount: number): void {
-    this.trauma = Math.min(1, this.trauma + amount);
+    this.rockShake(amount);
   }
 
   /** A slow drift of motes in the air, so light has something to catch. */
@@ -455,7 +470,6 @@ export class Fx {
     this.sparks(x, y, heavy ? 10 : 4, heavy ? 200 : 130, 30);
     this.light(x, y, heavy ? 70 : 46, 1, 0.85, 0.6, heavy ? 1.2 : 0.7, 0.12);
     if (heavy) this.puff(x, y, mat, 0.8);
-    this.trauma = Math.min(1, this.trauma + (heavy ? 0.12 : 0.04));
   }
 
   /**
@@ -489,10 +503,10 @@ export class Fx {
    * shock ring and, for a moment, shafts of light through the breach.
    */
   slabBreak(x0: number, x1: number, y: number, mat: MatId): void {
+    this.groundShake(1);
     const cx = (x0 + x1) / 2;
     this.flash = Math.max(this.flash, 0.9 * this.flashScale);
     this.chroma = 1;
-    this.trauma = 1;
     this.rings.push({ x: cx, y, age: 0, life: 0.5, reach: 160, strength: 6 });
     this.rings.push({ x: cx, y, age: -0.12, life: 0.6, reach: 240, strength: 3 });
     const colors = chipColors(mat);
@@ -525,7 +539,6 @@ export class Fx {
       this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 80, rand(0.5, 1.1), 160, 1, r, g, b, rand(2, 3.4), 1.6, 0.6);
     }
     this.light(x, y, 70 + rarity * 30, r, g, b, 1.3 + rarity * 0.5, 0.8 + rarity * 0.3);
-    this.trauma = Math.min(1, this.trauma + 0.08 + rarity * 0.08);
   }
 
   /** A geode cracks: crystal shards fly, and a good one stands in a beam of its rarity. */
@@ -581,7 +594,42 @@ export class Fx {
     }
     this.steam(x, y - 4, seep ? 0.6 : 1);
     this.light(x, y, seep ? 80 : 120, 1, 0.5, 0.16, seep ? 1.4 : 2.2, 0.6);
-    this.trauma = Math.min(1, this.trauma + (seep ? 0.1 : 0.2));
+  }
+
+  /** A puff of smoke from the factory's stack: grey, slow, spreading as it climbs. */
+  smoke(x: number, y: number): void {
+    const g = rand(0.55, 0.72);
+    this.particles.spawn(x + rand(-2, 2), y, rand(4, 14), rand(-26, -14), rand(1.6, 2.6), -6, 3, g, g * 0.98, g * 0.96, 0.22, 0.9, 0, 3.4);
+  }
+
+  /** The Forge's hammer lands: a spray of sparks off the hot bar. */
+  forgeHit(x: number, y: number): void {
+    this.sparks(x, y, 6, 120, 40);
+    this.light(x, y, 30, 1, 0.6, 0.25, 1, 0.12);
+  }
+
+  /** The Smelter pours an ingot: a bright splash on the casting table. */
+  pour(x: number, y: number): void {
+    this.sparks(x, y, 8, 90, 50);
+    this.light(x, y, 40, 1, 0.65, 0.3, 1.4, 0.3);
+  }
+
+  /** A floor of the factory goes up: dust along its deck, sparks from the welds, a warm flash. */
+  floorBuilt(x0: number, x1: number, y0: number, y1: number): void {
+    for (let x = x0 + 8; x < x1; x += 16) this.puff(x, y1 - 2, Mat.Rock, 0.8);
+    for (let i = 0; i < 4; i++) this.sparks(rand(x0, x1), rand(y0, y1), 6, 140, 40);
+    this.light((x0 + x1) / 2, (y0 + y1) / 2, 110, 1, 0.85, 0.55, 1.6, 0.5);
+  }
+
+  /** A drone's bit on rock: grit and a few cold sparks. */
+  droneHit(x: number, y: number, mat: MatId): void {
+    const colors = chipColors(mat);
+    for (let i = 0; i < 2; i++) this.chips.spawn(x + rand(-3, 3), y + rand(-3, 3), rand(-60, 60), rand(-90, -20), rand(0.25, 0.45), 1, colors[i % colors.length]);
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(40, 110);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 20, rand(0.12, 0.3), 260, 1, 0.75, 0.92, 1, rand(1.6, 2.4), 2.2, 0.4);
+    }
   }
 
   /** Steam rising: lava setting, something dropped into it, an overheated pick. */
@@ -606,7 +654,7 @@ export class Fx {
   /** An arch comes down: dust and stone chips along its whole span. */
   archFall(x: number, y: number, stones: number): void {
     for (let i = 0; i < Math.min(5, 1 + Math.floor(stones / 4)); i++) this.puff(x + rand(-40, 40), y + rand(0, 50), Mat.Masonry, 1.4);
-    this.trauma = Math.min(1, this.trauma + 0.35);
+    this.rockShake(0.3);
   }
 
   /** A rune stone opens: its glyph's light rises in green sparks, and the cave lights up green for a moment. */
@@ -627,7 +675,6 @@ export class Fx {
     if (!last) return;
     this.flash = Math.max(this.flash, 0.5 * this.flashScale);
     this.rings.push({ x, y, age: 0, life: 0.6, reach: 200, strength: 5 });
-    this.trauma = Math.min(1, this.trauma + 0.6);
   }
 
   /** Core rock grows back: pink motes drawn into the cell, a soft glow. */
@@ -647,7 +694,6 @@ export class Fx {
     this.rings.push({ x, y, age: 0, life: 0.7, reach: 260, strength: 5 });
     this.light(x, y, 200, r, g, b, 2.4, 0.8);
     this.chroma = Math.max(this.chroma, 2 * this.flashScale);
-    this.trauma = Math.min(1, this.trauma + 0.5);
   }
 
   /** A soft ripple through the picture (the Core's heartbeat). */
@@ -668,7 +714,7 @@ export class Fx {
 
   /** The Seismic Hammer: the whole view jumps, rings spread, dust everywhere. */
   hammer(x: number, y: number): void {
-    this.trauma = 1;
+    this.groundShake(1);
     this.flash = Math.max(this.flash, 0.35 * this.flashScale);
     this.chroma = Math.max(this.chroma, 4 * this.flashScale);
     this.rings.push({ x, y, age: 0, life: 0.7, reach: 320, strength: 8 });
@@ -736,7 +782,6 @@ export class Fx {
     this.lucky(x, y);
     this.coins(x, y - 4, value);
     this.light(x, y, 90, 1, 0.82, 0.35, 2, 0.4);
-    this.trauma = Math.min(1, this.trauma + 0.12);
   }
 
   /** The lost cart is caught: splinters of wood and iron, sparks, dust. */
@@ -748,7 +793,6 @@ export class Fx {
     }
     this.sparks(x, y, 10, 160, 30);
     this.puff(x, y, Mat.Rock, 0.8);
-    this.trauma = Math.min(1, this.trauma + 0.2);
   }
 
   // ---------------------------------------------------- milestone 8
@@ -766,7 +810,6 @@ export class Fx {
       this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.25, 0.5), 300, 1, r, g, b, rand(1.4, 2.2), 1.6, 0.4);
     }
     this.light(x, y, heavy ? 80 : 50, r, g, b, heavy ? 1.5 : 0.8, 0.14);
-    this.trauma = Math.min(1, this.trauma + (heavy ? 0.14 : 0.04));
   }
 
   /**
@@ -776,9 +819,9 @@ export class Fx {
    * fills the chamber and fades slowly.
    */
   heartBreak(x: number, y: number): void {
+    this.groundShake(1);
     this.flash = Math.max(this.flash, 1 * this.flashScale);
     this.chroma = Math.max(this.chroma, 6 * this.flashScale);
-    this.trauma = 1;
     this.rings.push({ x, y, age: 0, life: 0.6, reach: 260, strength: 9 });
     this.rings.push({ x, y, age: -0.15, life: 0.9, reach: 420, strength: 5 });
     this.rings.push({ x, y, age: -0.4, life: 1.2, reach: 560, strength: 3 });
@@ -803,7 +846,7 @@ export class Fx {
 
   /** The ground heaves before a Tectonic Shift: the view shakes ever harder and dust falls everywhere. */
   shiftHeave(x0: number, x1: number, y0: number, y1: number, k: number): void {
-    this.trauma = Math.min(1, Math.max(this.trauma, 0.3 + k * 0.7));
+    this.seismic = Math.max(this.seismic, 0.3 + k * 0.7);
     this.chroma = Math.max(this.chroma, k * 2 * this.flashScale);
     if (Math.random() < 0.3 + k * 0.5) this.puff(rand(x0, x1), rand(y0, y1), Mat.Rock, 0.6 + k * 0.6);
   }
@@ -823,9 +866,9 @@ export class Fx {
     this.beams.push({ x, y, r, g, b, age: 0, life: 1.1, height: 80 });
   }
 
-  /** A tremor: the view shakes hard and dust comes down all over it. */
+  /** A tremor: dust comes down all over the view (the needle swings; the view does not shake). */
   tremorShake(x0: number, x1: number, y0: number, y1: number): void {
-    this.trauma = Math.min(1, this.trauma + 0.7);
+    this.groundShake(0.7);
     for (let i = 0; i < 8; i++) this.puff(rand(x0, x1), rand(y0, y1), Mat.Rock, 0.9);
   }
 
@@ -834,10 +877,12 @@ export class Fx {
     this.seconds += TICK_DT;
     this.particles.time = this.seconds;
     this.chips.update(world);
-    this.trauma = Math.max(0, this.trauma - 1.7 * TICK_DT);
-    const power = this.trauma * this.trauma * 6 * this.shakeScale;
-    this.shakeX = Math.round(Math.sin(this.seconds * 71.3) * power);
-    this.shakeY = Math.round(Math.cos(this.seconds * 93.7) * power);
+    this.trauma = Math.max(0, this.trauma - 2.4 * TICK_DT);
+    this.seismic = Math.max(0, this.seismic - 1.7 * TICK_DT);
+    // a slow jolt, not a buzz: a few art pixels at most, mostly vertical
+    const power = this.trauma * this.trauma * SHAKE_MAX * this.shakeScale;
+    this.shakeX = Math.round(Math.cos(this.seconds * 23) * power * 0.4);
+    this.shakeY = Math.round(Math.sin(this.seconds * 31) * power);
     this.flash = Math.max(0, this.flash - 3.2 * TICK_DT);
     this.chroma = Math.max(0, this.chroma - 9 * TICK_DT);
     for (let i = this.flashes.length - 1; i >= 0; i--) {

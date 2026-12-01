@@ -4,7 +4,7 @@ import { ihash } from '../art/noise';
 import { oreAt } from '../art/ore';
 import { ABYSS_LOOK, BIOME_LOOKS, COLORS, RAMPS, RARITY_COLORS, rgb01, type BiomeLook } from '../art/ramps';
 import { CRACK_VARIANTS, PICK_ANGLES, PICK_PIVOT, PICK_STYLES, PICK_TIP } from '../art/sprites';
-import { ABYSS_TOP, BIOME_COUNT, METERS_PER_TILE, SHAFT_W, SLAB_ROWS, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, FACTORY_X, FLOOR_H, FLOOR_W, METERS_PER_TILE, SHAFT_W, SLAB_ROWS, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
 import { Audio } from '../engine/audio';
 import type { Display } from '../engine/display';
 import type { Device } from '../engine/gl/device';
@@ -28,6 +28,7 @@ import {
   magnitude,
 } from '../game/balance';
 import { BIOMES, Biome, biomeForRow, biomeIndexForRow, type BiomeDef } from '../game/biomes';
+import { FLOOR_IDS, type FloorId } from '../game/factory';
 import { COLLECTION_SETS, setOf } from '../game/finds';
 import type { Contract } from '../game/contracts';
 import { setComplete } from '../game/museum';
@@ -65,6 +66,7 @@ import {
   cardName,
   extraName,
   extraText,
+  floorEffect,
   perkEffect,
   nodeName,
   perkName,
@@ -82,7 +84,8 @@ import { Tutorial } from '../ui/tutorial';
 import { computeLayout, inside, type Layout } from '../ui/layout';
 import { Assets } from '../view/assets';
 import { Backdrop } from '../view/backdrop';
-import { Camera } from '../view/camera';
+import { FactoryView } from '../view/factory';
+import { Camera, ROWS_PER_NOTCH } from '../view/camera';
 import { DebrisView } from '../view/debris';
 import { EntityView } from '../view/entities';
 import { dustColor, Fx } from '../view/fx';
@@ -92,6 +95,8 @@ import { MetaView } from '../view/meta';
 import { TerrainView } from '../view/terrain';
 
 const AUTOSAVE_TICKS = 10 * TICK_HZ;
+/** Rows a second the view moves while an arrow key (or W / S) is held. */
+const KEY_SCROLL_ROWS = 20;
 /**
  * Tiles broken by the pick, a machine or a spark that are redrawn at once in
  * one tick. Re-baking is slow, so the rest wait a few frames as stale rows.
@@ -148,13 +153,14 @@ export class Session {
   private readonly machines: MachineView;
   private readonly deep: DeepView;
   private readonly meta: MetaView;
+  private readonly factory: FactoryView;
   private debris: DebrisView;
   readonly tutorial = new Tutorial();
   layout: Layout;
   private gridTex: WebGLTexture;
   private gridDirty = true;
 
-  readonly settings: Settings = { quality: 'auto', banded: false, softGlow: false, scale: 0, shake: 1, muted: false };
+  readonly settings: Settings = { quality: 'auto', banded: false, softGlow: false, scale: 0, shake: 0.5, muted: false };
   /** Set by boot; lets effects freeze the simulation for a moment. */
   loop: LoopHandle | null = null;
   /** Where the game is saved. Null: this run is not saved (seeded runs, the effects lab). */
@@ -177,6 +183,8 @@ export class Session {
   swapQueue: number | null = null;
   /** A node of the Tectonic Tree the interface asked to buy this tick. */
   treeQueue: NodeId | null = null;
+  /** A floor of the factory the interface asked to build or upgrade this tick. */
+  floorQueue: FloorId | null = null;
   /**
    * A Tectonic Shift under way: the ground heaves, then a card is chosen.
    * The run is paused meanwhile, and nothing is saved until a card is taken.
@@ -193,6 +201,7 @@ export class Session {
   /** Ticks until the perk cards come up after a level-up (0: none waiting). */
   private perkDelay = 0;
   private lastClack = 0;
+  private lastDroneSound = 0;
   private lastSlabNumber = 0;
   private lastSlabSound = 0;
   private lastBlockNote = 0;
@@ -258,8 +267,10 @@ export class Session {
     this.machines = new MachineView(this.assets);
     this.deep = new DeepView(this.assets);
     this.meta = new MetaView(this.assets);
+    this.factory = new FactoryView(this.assets);
     this.debris = new DebrisView(this.assets, sim.world.cols, sim.world.rows);
     this.fx = new Fx(this.frame);
+    this.setShake(this.settings.shake);
     this.layout = computeLayout(display.w, display.h);
     this.sim = sim;
     this.cashShown = sim.cash;
@@ -398,6 +409,7 @@ export class Session {
     this.creditsDelay = 0;
     this.entities.emptied();
     this.machines.clear();
+    this.factory.clear();
     this.aim = null;
     this.camera = new Camera(this.world);
     this.terrain.reset();
@@ -531,6 +543,7 @@ export class Session {
     this.perkQueue = null;
     this.swapQueue = null;
     this.treeQueue = null;
+    this.floorQueue = null;
     if (this.perkDelay > 0 && --this.perkDelay === 0) this.ui.openPerks();
     if (this.creditsDelay > 0 && --this.creditsDelay === 0) {
       this.credits = 0;
@@ -547,7 +560,9 @@ export class Session {
     const aimed = this.abilityKeys(pointer);
     this.stressView = inPlay && (input.keyDown('ShiftLeft') || input.keyDown('ShiftRight'));
     if (this.stressView) this.usedStress = true;
-    this.camera.update(this.display.h, inPlay ? input.wheel : 0);
+    // the camera may rise above the surface view as far as the factory's tower reaches
+    this.camera.sky = Math.max(0, 16 - this.factory.top(this.sim) - Math.round(this.display.h * SURFACE_AT));
+    this.camera.update(this.display.h, this.scrollRows(inPlay));
 
     // a press that threw dynamite does not dig, even while it is held
     if (this.holdOff && !input.down) this.holdOff = false;
@@ -568,6 +583,7 @@ export class Session {
       perk: this.perkQueue,
       swapContract: this.swapQueue,
       treeNode: this.treeQueue,
+      floor: this.floorQueue,
     });
     this.react();
     if (this.deep.update(sim, this.fx, this.camera.y, this.display.h)) {
@@ -576,7 +592,7 @@ export class Session {
       this.audio.heartbeat(depth);
       this.fx.ripple(this.layout.play.x + this.layout.play.w / 2 + this.camX, this.camera.y + this.display.h, this.display.h * 0.9, 1.6 * depth);
     }
-    this.tutorial.update(sim);
+    this.tutorial.update(sim, this.ui.tab);
     if (this.stressView || sim.stressRange > 0 || sim.extras.has('fallNumbers')) sim.collapse.support.stress();
 
     const gap = sim.cash - this.cashShown;
@@ -595,9 +611,27 @@ export class Session {
       this.audio.cartClack();
     }
     this.machines.update();
+    if (this.factory.update(sim, this.fx, this.camera.y, this.display.h)) this.audio.forgeClank();
     this.ambient();
     this.machineFx();
     if (this.ticks - this.savedAtTick >= AUTOSAVE_TICKS) this.save();
+  }
+
+  /**
+   * How far the player moves the view this tick, in rows: the wheel over the
+   * play area, the arrow keys or W and S held, Page Up and Down; Home eases
+   * back to the dig front.
+   */
+  private scrollRows(inPlay: boolean): number {
+    const input = this.input;
+    let rows = inPlay ? input.wheel * ROWS_PER_NOTCH : 0;
+    if (input.keyDown('ArrowUp') || input.keyDown('KeyW')) rows -= KEY_SCROLL_ROWS * TICK_DT;
+    if (input.keyDown('ArrowDown') || input.keyDown('KeyS')) rows += KEY_SCROLL_ROWS * TICK_DT;
+    const page = Math.floor((this.display.h / TILE) * 0.75);
+    if (input.keyPressed('PageUp')) rows -= page;
+    if (input.keyPressed('PageDown')) rows += page;
+    if (input.keyPressed('Home')) this.camera.home(this.display.h);
+    return rows;
   }
 
   /**
@@ -727,6 +761,7 @@ export class Session {
     const lift = sim.lift;
     let hardest = -1;
     let broke = false;
+    let pickRow = -1;
     // machines and sparks break tiles too; their crumble is quieter and only heard nearby
     let worked = -1;
     let cracked = false;
@@ -763,6 +798,7 @@ export class Session {
           const hard = isStone(e.mat) ? 1 : 0.15;
           if (e.by === 'pick') {
             broke = true;
+            pickRow = Math.max(pickRow, e.row);
             hardest = Math.max(hardest, hard);
             this.byHand.push(e.row * cols + e.col);
             fx.breakTile(e.x, e.y, e.mat);
@@ -822,10 +858,10 @@ export class Session {
           break;
         case 'dock':
           audio.clunk();
-          fx.shake(0.05);
           break;
         case 'sale': {
           this.entities.emptied();
+          this.factory.sold(sim, e.gems);
           const text = t('hud.gain', formatCash(e.amount));
           fx.coins(lift.centerX, e.y - 14, e.amount);
           audio.sale();
@@ -857,6 +893,31 @@ export class Session {
         case 'denied':
           audio.deny();
           break;
+        case 'floor': {
+          this.factory.built(e.id, fx);
+          this.ui.pulse(`floor:${e.id}`);
+          audio.build();
+          const name = t(`floor.${e.id}`);
+          if (e.level === 1) this.floaters.showBanner(t('factory.built', name), floorEffect(e.id, e.level), RAMPS.ingot[4], 3);
+          else this.floaters.add(t('factory.upgraded', name, e.level), FACTORY_X + FLOOR_W / 2, -FLOOR_H * (FLOOR_IDS.indexOf(e.id) + 1), RAMPS.ingot[5], true);
+          break;
+        }
+        case 'ingot':
+          this.factory.pour();
+          if (this.inView(-FLOOR_H, 0)) {
+            audio.ingot();
+            this.floaters.add(t('factory.ingot', e.count), FACTORY_X + 100, -FLOOR_H + 20, RAMPS.ingot[5], true);
+          }
+          break;
+        case 'droneHit':
+          if (this.inView(e.y)) {
+            fx.droneHit(e.x, e.y, e.mat);
+            if (this.ticks - this.lastDroneSound > 9) {
+              this.lastDroneSound = this.ticks;
+              audio.droneHit();
+            }
+          }
+          break;
         case 'flag':
           audio.flag();
           this.floaters.showBanner(t('hud.meters', e.depth), t('flag.reached', formatCash(e.reward)));
@@ -870,7 +931,6 @@ export class Session {
             this.lastRumble = this.ticks;
             audio.rumble(size);
           }
-          fx.shake(0.03 + size * 0.12);
           break;
         }
         case 'cavein':
@@ -885,12 +945,11 @@ export class Session {
         case 'quake':
           if (e.on) {
             audio.quake();
-            fx.shake(1);
             this.floaters.showBanner(t('quake.title'), t('quake.sub'));
           }
           break;
         case 'drillDown': {
-          const x = lift.col0 * TILE + TILE;
+          const x = (sim.drill.lane(lift.col0) + 1) * TILE;
           const y = (e.row + 1) * TILE;
           fx.drillStep(x, y);
           if (this.ticks - this.lastStep > 20 && this.inView(y)) {
@@ -903,8 +962,7 @@ export class Session {
           audio.overdrive(e.on);
           if (e.on) {
             const y = sim.drill.y;
-            this.floaters.add(t('overdrive.on'), lift.col0 * TILE + TILE, y - 6, COLORS.gold, true, true);
-            fx.shake(0.25);
+            this.floaters.add(t('overdrive.on'), (sim.drill.lane(lift.col0) + 1) * TILE, y - 6, COLORS.gold, true, true);
           }
           break;
         case 'throw':
@@ -934,7 +992,6 @@ export class Session {
           const def = SLAB_DEFS[e.biome];
           this.floaters.showBanner(slabName(def.id), t('slab.met'), BIOMES[e.biome].color, 3.4);
           audio.slabMet();
-          fx.shake(0.4);
           break;
         }
         case 'slabHit': {
@@ -1152,7 +1209,6 @@ export class Session {
         case 'heartMet':
           this.floaters.showBanner(t('heart.met.title'), t('heart.met.sub'), RAMPS.heart[5], 4);
           audio.heartMet();
-          fx.shake(0.6);
           break;
         case 'heartHit': {
           const heavy = e.cause === 'impact' || e.cause === 'blast';
@@ -1231,7 +1287,8 @@ export class Session {
     }
     if (impacts > 0) this.crashed(impactX / impacts, impactY / impacts);
     if (opened.length > 0) this.opened(opened);
-    if (sim.sinceSwing === 0) this.camera.resetLook();
+    // a dig at the bottom edge of the view brings the view down after it; nothing else moves it
+    if (pickRow >= 0) this.camera.reveal(pickRow, this.display.h);
     for (let i = 0; i < sim.gems.count; i++) {
       if (sim.gems.state[i] === GemState.Flying) fx.trail(sim.gems.x[i], sim.gems.y[i] - 4, oreDef(sim.gems.ore[i]).light);
     }
@@ -1683,6 +1740,7 @@ export class Session {
     this.deep.lights(frame, sim, camY, display.h, lights);
     this.meta.lights(frame, sim, lights);
     this.machines.light(frame, sim, alpha, lights);
+    this.factory.light(frame, sim, alpha, lights);
     // the work lamp on the headframe
     lights.push({ x: SHAFT_W / 2 - 17, y: -44, radius: 64, r: 1, g: 0.8, b: 0.5, intensity: 0.5, height: 24, shadow: false });
     fx.emit(lights);
@@ -1731,6 +1789,7 @@ export class Session {
     this.drawGuides(camX, camY, inPlay);
     this.floaters.draw(this.canvas, camX, camY, this.layout.play.x + Math.floor(this.layout.play.w / 2), this.ui.bossShown ? BOSS_ROOM : 0);
     this.ui.drawTop(this.canvas, input.x, input.y, display.w, display.h);
+    this.drawControlPointer();
     if (this.showOverlay) this.drawOverlay();
     if (input.inside) {
       // over the interface that lies on the play area (the ability bar, the perk cards), the plain arrow
@@ -1815,6 +1874,7 @@ export class Session {
     const ox = frame.originX;
     const oy = frame.originY;
 
+    this.factory.draw(frame, this.sim);
     this.machines.draw(frame, this.sim, alpha, this.entities.ropeTop);
     this.entities.drawLift(frame, this.sim, liftY, alpha);
     this.deep.drawWorld(frame, this.sim, alpha);
@@ -1833,6 +1893,7 @@ export class Session {
     }
 
     this.entities.drawGems(frame, this.sim, alpha, this.seconds);
+    this.factory.drawDrones(frame, this.sim, alpha);
     this.fx.chips.draw(frame, assets.rect('white'), alpha);
   }
 
@@ -1997,6 +2058,15 @@ export class Session {
     }
   }
 
+  /** The guided start points at an interface control (a tab, a price): an arrow beside it, nudging toward it. */
+  private drawControlPointer(): void {
+    const id = this.tutorial.control;
+    const r = id ? this.ui.rects.get(id) : undefined;
+    if (!r) return;
+    const bob = Math.round(Math.sin(this.seconds * 6) * 2);
+    this.canvas.sprite('point_right', r.x - 14 + bob, r.y + Math.floor(r.h / 2) - 5);
+  }
+
   /** Interface-layer guidance that follows the world: tutorial arrows and the size of the fall under the pointer. */
   private drawGuides(camX: number, camY: number, inPlay: boolean): void {
     const c = this.canvas;
@@ -2005,7 +2075,7 @@ export class Session {
     for (const p of this.tutorial.pointers(sim)) {
       const x = p.col * TILE - camX;
       const y = p.row * TILE - camY;
-      if (p.sprite === 'point_down') c.sprite(p.sprite, x + 10, y - 14 + bob);
+      if (p.sprite === 'point_down') c.sprite(p.sprite, x + 4 + (p.inside ? 0 : 6), y + (p.inside ? 3 + Math.round(bob / 2) : -14 + bob));
       else c.sprite(p.sprite, x + 2 + (p.sprite === 'point_left' ? -bob : bob), y + 2);
     }
     // Fall Numbers: what each marked keystone holds up
@@ -2035,9 +2105,14 @@ export class Session {
 
   private drawSelection(): void {
     const hover = this.hover;
-    if (!hover || this.targets.length === 0) return;
+    if (!hover) return;
     const { frame, assets } = this;
     const pulse = 0.75 + Math.sin(this.seconds * 6) * 0.2;
+    // the box under the pointer is always there, dimmer where the pick cannot bite: the player always sees where it points
+    if (!this.targets.some((t) => t.col === hover.col && t.row === hover.row)) {
+      const s = assets.rect('select');
+      frame.batch.quad(hover.col * TILE - 1 - frame.originX, hover.row * TILE - 1 - frame.originY, s.w, s.h, s.x, s.y, s.x + s.w, s.y + s.h, 1, 1, 1, 0.45, 0, 0.3, 0, 0);
+    }
     for (const t of this.targets) {
       const center = t.col === hover.col && t.row === hover.row;
       const s = assets.rect(center ? 'select' : 'select_dot');

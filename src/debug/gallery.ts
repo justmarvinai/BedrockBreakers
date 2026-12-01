@@ -17,6 +17,7 @@ import { RAMPS, blue, green, red, type Color } from '../art/ramps';
 import { BIT_FRAMES, CAGE_TIERS, GEM_VARIANTS, PICK_ANGLES, buildSprites } from '../art/sprites';
 import { ICON_NAMES, buildUiKit } from '../art/uikit';
 import { CART_FRAMES, GOLDEN_VARIANTS, buildMetaSprites } from '../art/meta';
+import { FIRE_FRAMES, buildFactorySprites } from '../art/factory';
 import { HEART_TOP } from '../config';
 import { ORES } from '../game/ores';
 import { Tile } from '../game/tiles';
@@ -342,6 +343,7 @@ export function mountGallery(root: HTMLElement): void {
   buildSprites(builder, ORES);
   buildDeepSprites(builder);
   buildMetaSprites(builder);
+  buildFactorySprites(builder);
   buildFonts(builder);
   buildUiKit(builder);
   const atlas = builder.build(1024);
@@ -533,6 +535,23 @@ export function mountGallery(root: HTMLElement): void {
   for (let v = 0; v < GOLDEN_VARIANTS; v++) meta.append(view(sub(atlas, `golden_${v}`), 'color', 5, `golden vein ${v}`, true));
   meta.append(view(sub(atlas, 'museum'), 'color', 4, 'museum', true));
   root.append(meta);
+  // milestone 9: the factory's floors (color and lit), its moving parts, the drones
+  for (const id of ['smelter', 'forge', 'droneBay', 'assembly', 'refinery']) {
+    const row = el('div', 'row');
+    const l = sub(atlas, `floor_${id}`);
+    row.append(view(l, 'color', 3, `floor: ${id}`, true), view(l, 'lit', 3, 'lit', true), view(l, 'emissive', 3, 'emissive'));
+    root.append(row);
+  }
+  const works = el('div', 'row');
+  for (const name of ['factory_roof', 'scaffold', 'stack', 'stack_top', 'conveyor']) works.append(view(sub(atlas, name), 'color', 3, name, true));
+  root.append(works);
+  const parts = el('div', 'row');
+  for (let f = 0; f < FIRE_FRAMES; f++) parts.append(view(sub(atlas, `smelter_fire_${f}`), 'color', 5, `fire ${f}`, true));
+  for (const name of ['hopper_ore', 'forge_ram', 'arm_0', 'arm_1', 'part_0', 'part_1', 'press_head', 'gauge_glow', 'beacon', 'ingot', 'drone_0', 'drone_1']) {
+    parts.append(view(sub(atlas, name), 'color', 5, name, true));
+  }
+  parts.append(view(sub(atlas, 'drone_0'), 'lit', 5, 'drone, lit', true));
+  root.append(parts);
 
   // cave-in pieces: wall covers, stand-in blocks, speed streaks, markers
   const pieces = el('div', 'row');

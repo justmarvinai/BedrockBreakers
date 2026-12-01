@@ -1,70 +1,83 @@
-import { FOLLOW_AT, SURFACE_AT, TICK_DT, TILE } from '../config';
+import { FOLLOW_AT, SURFACE_AT, TILE } from '../config';
 import type { World } from '../game/world';
 
-const LOOK_ROWS_PER_NOTCH = 3;
-const LOOK_HOLD_SECONDS = 3;
+/** Rows the view moves per notch of the wheel. */
+export const ROWS_PER_NOTCH = 3;
+/** A dig by the pick below this share of the view's height brings the view down after it... */
+const REVEAL_BELOW = 0.82;
+/** ...so that the dug row sits here. */
+const REVEAL_AT = 0.55;
 
 /**
- * Vertical camera: follows the deepest dug row. The shaft is always fully
- * visible, so there is no horizontal movement. `y` is the world pixel at the
- * top of the view; `prevY` lets the renderer interpolate between ticks.
+ * The vertical camera, moved by the player: the wheel, the arrow keys (or
+ * W and S), Page Up and Down, and Home back to the dig front. It does not
+ * follow the dig front by itself; the one exception keeps the pick in view
+ * when it digs at the bottom edge (`reveal`). The shaft is always fully
+ * visible, so there is no horizontal movement. `y` is the world pixel at
+ * the top of the view; `prevY` lets the renderer interpolate between ticks.
  */
 export class Camera {
   y = 0;
   prevY = 0;
-  private lookRows = 0;
-  private lookTimer = 0;
+  /** Where the view is easing to. */
+  private target = 0;
   private started = false;
+  /** How far above the usual surface view the camera may rise, in pixels (the factory's tower). */
+  sky = 0;
 
   constructor(private readonly world: World) {}
 
   private minY(viewH: number): number {
-    return -Math.round(viewH * SURFACE_AT);
+    return -Math.round(viewH * SURFACE_AT) - this.sky;
   }
 
   private maxY(viewH: number): number {
     return this.world.rows * TILE - viewH + 2 * TILE;
   }
 
-  /** Camera y that keeps the dig front at FOLLOW_AT of the view height. */
-  followY(viewH: number): number {
-    const y = (this.world.deepestDug + 1) * TILE - Math.round(viewH * FOLLOW_AT);
+  private clamp(y: number, viewH: number): number {
     return Math.min(this.maxY(viewH), Math.max(this.minY(viewH), y));
   }
 
-  update(viewH: number, wheel: number): void {
-    const follow = this.followY(viewH);
+  /** Camera y that puts the dig front at FOLLOW_AT of the view height (the surface for a new mine). */
+  followY(viewH: number): number {
+    const y = (this.world.deepestDug + 1) * TILE - Math.round(viewH * FOLLOW_AT);
+    return Math.min(this.maxY(viewH), Math.max(-Math.round(viewH * SURFACE_AT), y));
+  }
+
+  /** Is the dig front far from the view (more than a screen below its bottom, or above its top)? */
+  awayFromFront(viewH: number): boolean {
+    const front = (this.world.deepestDug + 1) * TILE;
+    return front > this.target + viewH * 2 || front < this.target - viewH;
+  }
+
+  /** One tick. `rows`: how far the player moved the view this tick (wheel, keys), in rows. */
+  update(viewH: number, rows: number): void {
     if (!this.started) {
       this.started = true;
-      this.y = follow;
+      this.y = this.target = this.followY(viewH);
     }
     this.prevY = this.y;
-    if (wheel !== 0) {
-      this.lookRows += wheel * LOOK_ROWS_PER_NOTCH;
-      this.lookTimer = LOOK_HOLD_SECONDS;
-    }
-    const minLook = Math.floor((this.minY(viewH) - follow) / TILE);
-    this.lookRows = Math.min(8, Math.max(minLook, this.lookRows));
-    if (this.lookTimer > 0) {
-      this.lookTimer -= TICK_DT;
-      if (this.lookTimer <= 0) this.lookRows = 0;
-    }
-    const target = Math.min(this.maxY(viewH), Math.max(this.minY(viewH), follow + this.lookRows * TILE));
-    const dy = target - this.y;
-    this.y = Math.abs(dy) < 0.05 ? target : this.y + dy * 0.12;
+    this.target = this.clamp(this.target + rows * TILE, viewH);
+    const dy = this.target - this.y;
+    this.y = Math.abs(dy) < 0.05 ? this.target : this.y + dy * 0.18;
   }
 
-  /** Cancels free look, e.g. when the player digs. */
-  resetLook(): void {
-    this.lookRows = 0;
-    this.lookTimer = 0;
+  /** The pick broke a tile in `row`: if that is at the bottom edge of the view, the view comes down to it. */
+  reveal(row: number, viewH: number): void {
+    const y = row * TILE;
+    if (y + TILE <= this.target + viewH * REVEAL_BELOW) return;
+    this.target = this.clamp(y + TILE / 2 - Math.round(viewH * REVEAL_AT), viewH);
   }
 
-  /** Jumps straight to the follow position (new world, load, debug). */
+  /** Back to the dig front, easing (Home). */
+  home(viewH: number): void {
+    this.target = this.followY(viewH);
+  }
+
+  /** Jumps straight to the dig front (new world, load, debug). */
   snap(viewH: number): void {
-    this.lookRows = 0;
-    this.y = this.followY(viewH);
-    this.prevY = this.y;
+    this.y = this.prevY = this.target = this.followY(viewH);
     this.started = true;
   }
 

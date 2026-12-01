@@ -379,6 +379,36 @@ export class Audio {
     }
   }
 
+  /** The Smelter pours an ingot: a hot hiss and a bright metal clink. */
+  ingot(): void {
+    this.burst(5200, 2, 0.002, 0.08, 0.07, 'highpass');
+    this.tone(1760, 1740, 0.25, 0.07, 'triangle');
+    setTimeout(() => this.tone(2637, 2600, 0.2, 0.04, 'sine'), 40);
+  }
+
+  /** A floor of the factory goes up: rivets hammered in, then a rising chord. */
+  build(): void {
+    for (let i = 0; i < 4; i++) {
+      setTimeout(() => {
+        this.burst(2400, 4, 0.001, 0.04, 0.22);
+        this.tone(900, 860, 0.08, 0.08, 'square');
+      }, i * 90);
+    }
+    [392, 494, 587, 784].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.35, 0.1, 'triangle'), 380 + i * 80));
+  }
+
+  /** A drone's bit on rock: a thin, quick buzz. */
+  droneHit(): void {
+    this.burst(3600, 6, 0.001, 0.03, 0.06);
+    this.tone(740, 620, 0.04, 0.03, 'square');
+  }
+
+  /** The Forge's hammer lands, heard from the surface: a dull clank. */
+  forgeClank(): void {
+    this.burst(1800, 3, 0.001, 0.06, 0.07);
+    this.tone(330, 300, 0.12, 0.05, 'triangle');
+  }
+
   /** A new biome: a short sting in its own key. */
   sting(biome: number): void {
     const root = [262, 220, 247, 294, 196, 233, 277][biome % 7];

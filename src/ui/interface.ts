@@ -6,6 +6,10 @@ import type { Input } from '../engine/input';
 import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementDef, achievementProgress, type AchievementGroup } from '../game/achievements';
 import {
   CONTRACTS_FROM_M,
+  DRONE_EVERY,
+  DRONE_MAX,
+  FACTORY_MAX_LEVEL,
+  SMELT_UNITS_PER_INGOT,
   FLARE_COOLDOWN,
   HAMMER_COOLDOWN,
   OVERDRIVE_COOLDOWN,
@@ -21,6 +25,7 @@ import {
 } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
 import { formatCash, formatNumber } from '../game/format';
+import { FLOORS, FLOOR_IDS, floorDef } from '../game/factory';
 import { COLLECTION_SETS, PIECE_IDS } from '../game/finds';
 import type { Contract, ContractKind } from '../game/contracts';
 import { completeSets, piecesOwned } from '../game/museum';
@@ -54,6 +59,7 @@ import {
   blueprintText,
   extraName,
   extraText,
+  floorEffect,
   pieceName,
   pieceText,
   groupName,
@@ -81,7 +87,7 @@ import {
 
 type Cmd = (c: UICanvas) => void;
 type ButtonStyle = 'normal' | 'on' | 'off' | 'go';
-type Tab = 'shop' | 'workshop' | 'crew' | 'journal' | 'museum' | 'tectonics' | 'display';
+type Tab = 'shop' | 'factory' | 'workshop' | 'crew' | 'journal' | 'museum' | 'tectonics' | 'display';
 
 /** The parts of the input the interface reads (a muted copy stands in under a full-screen panel). */
 type UiInput = Pick<Input, 'over' | 'pressed' | 'down' | 'released' | 'y' | 'keyPressed'>;
@@ -264,6 +270,8 @@ export class Interface {
   /** The Workshop tab appeared and has not been opened yet (it gets a mark). */
   private workshopNew = false;
   private workshopShown = false;
+  private factoryNew = false;
+  private factoryShown = false;
   /** The Workshop group on show. */
   private workshopGroup: BlueprintGroup = 'picks';
   /** The boss bar's white chip: HP as it was a moment ago, catching up with the real value. */
@@ -293,7 +301,7 @@ export class Interface {
   private heldTicks = 0;
   private tip = '';
   /** Shop rows that were just bought flash for a few ticks. */
-  private readonly pulses = new Map<UpgradeId, number>();
+  private readonly pulses = new Map<string, number>();
   /** Ticks each new line has been on screen. */
   private readonly looking = new Map<UpgradeId, number>();
   /** One short note at a time; a newer one replaces it. */
@@ -393,8 +401,8 @@ export class Interface {
     return fire;
   }
 
-  /** Flashes a shop row (called when its line was bought). */
-  pulse(id: UpgradeId): void {
+  /** Flashes a row (a shop line, a blueprint or a floor of the factory, when it was bought). */
+  pulse(id: string): void {
     this.pulses.set(id, PULSE_TICKS);
   }
 
@@ -741,7 +749,8 @@ export class Interface {
     const chainLeft = sim.collapse.chainTimer / Math.max(1, sim.chainTicks);
     const chain = sim.collapse.chainTimer > 0 && sim.stats.caveIns > 0 ? t('chain.open', sim.collapse.chain + 2) : '';
     const prompt = s.tutorial.text;
-    const promptStep = s.tutorial.step;
+    const promptLabel = s.tutorial.label;
+    const promptIcon = s.tutorial.icon;
     // the arrow to a cage below the view sits at the bottom too (see Session.drawLiftArrow)
     const cageBelow = lift.y - s.camera.y - 26 >= s.display.h;
     const bottom = play.h - this.barRoom - (cageBelow ? 26 : 0);
@@ -753,6 +762,7 @@ export class Interface {
     else if (sim.heat.overheated) hint = t('hint.heat');
     else if (prompt) hint = '';
     else if (s.stressView) hint = t('stress.on');
+    else if (s.camera.awayFromFront(s.display.h)) hint = t('hint.home');
     else if (sim.world.tilesBroken < 6) hint = t('hint.dig');
     else if (sim.earned === 0 && lift.load === 0 && this.strayGem()) hint = t('hint.sweep');
     else if (depth * TILE - lift.restY(sim.world) > 7 * TILE) hint = t('hint.shaft');
@@ -881,7 +891,8 @@ export class Interface {
         c.rect(px + 2, py + 2, pw, ph, COLORS.ink, 0.4);
         c.nine('ui_tip', px, py, pw, ph, 4);
         c.rect(px + 3, py + 3, 26, ph - 6, COLORS.ink, 0.35);
-        c.text(t('tutorial.step', promptStep), px + 16, py + Math.floor(ph / 2) - 3, { font: 'bold', align: 'center', color: COLORS.gold });
+        if (promptIcon) c.sprite(promptIcon, px + 8, py + Math.floor(ph / 2) - 8);
+        else c.text(promptLabel, px + 16, py + Math.floor(ph / 2) - 3, { font: 'bold', align: 'center', color: COLORS.gold });
         lines.forEach((line, i) => c.text(line, px + 36, py + 7 + i * 11));
         hintY = py - 14;
       }
@@ -1183,8 +1194,17 @@ export class Interface {
       if (lg.shifts === 0) this.tectonicsNew = true;
     }
     if (!tectonics && this.tab === 'tectonics') this.tab = 'shop';
+    // the Factory, once the ground is firm enough to build on
+    const factory = sim.depth >= FLOORS[0].opensAt || sim.factory.floors > 0;
+    if (factory && !this.factoryShown) {
+      this.factoryShown = true;
+      this.factoryNew = sim.factory.floors === 0;
+    }
+    if (!factory && this.tab === 'factory') this.tab = 'shop';
+    const buildable = factory && FLOOR_IDS.some((id) => sim.factory.canBuy(id, sim.depth, sim.cash));
     const tabs: { id: Tab; label: string; icon: string }[] = [
       { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
+      ...(factory ? [{ id: 'factory' as Tab, label: t('tab.factory'), icon: 'icon_factory' }] : []),
       ...(workshop ? [{ id: 'workshop' as Tab, label: t('tab.workshop'), icon: 'icon_anvil' }] : []),
       { id: 'crew', label: t('tab.crew'), icon: 'icon_mole' },
       { id: 'journal', label: t('tab.journal'), icon: 'icon_journal' },
@@ -1192,6 +1212,7 @@ export class Interface {
       ...(tectonics ? [{ id: 'tectonics' as Tab, label: t('tab.tectonics'), icon: 'icon_shard' }] : []),
     ];
     if (this.tab === 'workshop') this.workshopNew = false;
+    if (this.tab === 'factory') this.factoryNew = false;
     if (this.tab === 'museum') this.museumNew = false;
     if (this.tab === 'tectonics') this.tectonicsNew = false;
     const gearW = 22;
@@ -1225,6 +1246,7 @@ export class Interface {
       const mark =
         (tb.id === 'shop' && fresh) ||
         (tb.id === 'workshop' && this.workshopNew) ||
+        (tb.id === 'factory' && this.factoryNew) ||
         (tb.id === 'museum' && this.museumNew) ||
         (tb.id === 'tectonics' && (this.tectonicsNew || TREE.some((n) => canTake(n.id, lg.tree, lg.shards))));
       tab(
@@ -1242,6 +1264,7 @@ export class Interface {
             c.sprite(tb.icon, left + Math.floor((width - 16) / 2), 8, hot ? COLORS.white : COLORS.muted);
           }
           if (mark) c.rect(left + width - 7, 9, 4, 4, blink ? COLORS.gold : COLORS.amber);
+          else if (tb.id === 'factory' && buildable && !isOn) c.rect(left + width - 6, 19, 3, 3, COLORS.good);
         },
         showLabel ? '' : tb.label,
       );
@@ -1251,6 +1274,7 @@ export class Interface {
     tab('display', gx, gearW, (c, on, hot) => c.sprite('icon_gear', gx + 3, 8, on || hot ? COLORS.white : COLORS.muted), t('tab.display.tip'));
 
     if (this.tab === 'shop') this.shopTab(x, 32, w);
+    else if (this.tab === 'factory') this.factoryTab(x, 32, w);
     else if (this.tab === 'workshop') this.workshopTab(x, 32, w);
     else if (this.tab === 'crew') this.crewTab(x, 32, w);
     else if (this.tab === 'journal') this.journalTab(x, 32, w);
@@ -1480,7 +1504,7 @@ export class Interface {
       const ready = !owned && canBuild(bp.id, sim.blueprints);
       const afford = ready && cores >= bp.cost;
       const hot = this.input.over(x + 6, ry, w - 12, ROW_H);
-      const pulse = (this.pulses.get(bp.id as UpgradeId) ?? 0) / PULSE_TICKS;
+      const pulse = (this.pulses.get(bp.id) ?? 0) / PULSE_TICKS;
       if (hot) {
         const need = bp.requires && !sim.blueprints.has(bp.requires) ? ' ' + t('workshop.needs', blueprintName(bp.requires)) : '';
         this.tip = owned ? blueprintText(bp.id) : t('workshop.tip', blueprintText(bp.id), bp.cost) + need;
@@ -1507,6 +1531,117 @@ export class Interface {
       if (this.button(`blueprint:${bp.id}`, bx + 12, ry + 3, 30, 13, String(bp.cost), afford ? 'go' : 'off')) s.blueprintQueue = bp.id;
       this.push((c) => c.sprite('icon_core', bx - 6, ry + 1, afford ? COLORS.white : RAMPS.ui[6], afford ? 1 : 0.7));
     });
+  }
+
+  /**
+   * The factory: ingots in store, the Smelter's hopper and the next ingot,
+   * then a row per floor (build or upgrade, what it does now and next).
+   */
+  private factoryTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const f = sim.factory;
+    const left = x + 10;
+    const right = x + w - 10;
+    const ingots = f.ingots;
+    this.push((c) => {
+      c.sprite('icon_ingot', left - 2, y);
+      c.text(t('factory.ingots', formatNumber(ingots)), left + 17, y + 4, { font: 'bold', color: RAMPS.ingot[5] });
+    });
+    if (this.input.over(left - 2, y, w - 16, 16)) this.tip = t('factory.intro.more');
+    let row = y + 20;
+    if (f.built('smelter')) {
+      // the hopper, and the melt toward the next ingot
+      const hy = row;
+      const fill = f.hopperSize > 0 ? Math.min(1, f.hopper / f.hopperSize) : 0;
+      const melt = Math.min(1, f.melt / SMELT_UNITS_PER_INGOT);
+      const hopper = t('factory.hopper.value', Math.floor(f.hopper), Math.round(f.hopperSize));
+      const waiting = f.hopper <= 0 && f.melt <= 0;
+      const barW = w - 20;
+      this.push((c) => {
+        c.text(t('factory.hopper'), left, hy, { color: COLORS.dim });
+        c.text(hopper, right, hy, { align: 'right', color: COLORS.cream });
+        c.nine('ui_bar', left, hy + 10, barW, 6, 3);
+        if (fill > 0) c.rect(left + 1, hy + 11, Math.max(1, Math.round((barW - 2) * fill)), 4, RAMPS.brick[4]);
+        c.text(waiting ? t('factory.waiting') : t('factory.next'), left, hy + 20, { color: waiting ? COLORS.faint : COLORS.dim });
+        c.text(floorEffect('smelter', f.levels.smelter), right, hy + 20, { align: 'right', color: COLORS.faint });
+        c.nine('ui_bar', left, hy + 30, barW, 6, 3);
+        if (melt > 0) c.rect(left + 1, hy + 31, Math.max(1, Math.round((barW - 2) * melt)), 4, RAMPS.ingot[4]);
+      });
+      row += 42;
+    } else {
+      const intro = wrapText(t('factory.intro'), w - 20);
+      const iy = row;
+      this.push((c) => intro.forEach((line, i) => c.text(line, left, iy + i * 10, { color: COLORS.faint })));
+      row += intro.length * 10 + 4;
+    }
+
+    FLOOR_IDS.forEach((id, i) => {
+      const def = floorDef(id);
+      const ry = row + i * (ROW_H + ROW_GAP);
+      const level = f.levels[id];
+      const open = f.open(id, sim.depth);
+      const below = i > 0 && !f.built(FLOOR_IDS[i - 1]);
+      const max = level >= FACTORY_MAX_LEVEL;
+      const cost = f.cost(id);
+      const afford = open && f.canBuy(id, sim.depth, sim.cash);
+      const hot = this.input.over(x + 6, ry, w - 12, ROW_H);
+      const name = t(`floor.${id}`);
+      const now = level > 0 ? floorEffect(id, level) : '';
+      const next = max ? '' : floorEffect(id, level + 1);
+      if (hot) {
+        const text = id === 'droneBay' ? t('floor.droneBay.text', DRONE_EVERY, DRONE_MAX) : t(`floor.${id}.text`);
+        this.tip = max ? text : t('factory.tip', text, next);
+      }
+      // the second line: what it does now, or why it cannot be built yet
+      let line = now;
+      let lineColor: Color = COLORS.dim;
+      if (level === 0) {
+        if (below) {
+          line = t('factory.needs', t(`floor.${FLOOR_IDS[i - 1]}`));
+          lineColor = COLORS.faint;
+        } else if (sim.depth < def.opensAt) {
+          line = t('factory.locked', def.opensAt);
+          lineColor = COLORS.faint;
+        } else line = next;
+      }
+      const lit = level > 0 || open;
+      const pulse = (this.pulses.get(`floor:${id}`) ?? 0) / PULSE_TICKS;
+      this.push((c) => {
+        c.nine('ui_inset', x + 6, ry, w - 12, ROW_H, 4);
+        if (hot) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.white, 0.04);
+        if (pulse > 0) c.rect(x + 8, ry + 2, w - 16, ROW_H - 4, COLORS.gold, 0.35 * pulse);
+        c.nine('ui_slot', x + 10, ry + 5, 20, 20, 4);
+        c.sprite(`icon_${def.icon}`, x + 12, ry + 7, lit ? COLORS.white : RAMPS.ui[5], lit ? 1 : 0.7);
+        c.text(name, x + 35, ry + 5, { font: 'bold', color: level > 0 ? COLORS.cream : lit ? COLORS.cream : COLORS.faint });
+        if (level > 0) c.text(t('factory.level', level), x + 35 + measure(name, 'bold') + 4, ry + 5, { color: COLORS.gold });
+        c.text(line, x + 35, ry + 17, { color: lineColor });
+      });
+      if (!open && level === 0) return;
+      const bx = x + w - 52;
+      if (max) {
+        this.button(`floor:${id}`, bx, ry + 3, 42, 13, t('factory.max'), 'off');
+        return;
+      }
+      // the price: a coin for the Smelter's foundations, ingots for everything else
+      const label = cost.cash > 0 ? formatCash(cost.cash) : formatNumber(cost.ingots);
+      if (this.button(`floor:${id}`, bx + 12, ry + 3, 30, 13, label, afford ? 'go' : 'off')) s.floorQueue = id;
+      const icon = cost.cash > 0 ? 'icon_coin' : 'icon_ingot';
+      this.push((c) => c.sprite(icon, bx - 6, ry + 1, afford ? COLORS.white : RAMPS.ui[6], afford ? 1 : 0.7));
+    });
+
+    // the drones at work
+    const drones = sim.drones.list;
+    if (drones.length > 0) {
+      const dy = row + FLOOR_IDS.length * (ROW_H + ROW_GAP) + 4;
+      const busy = drones.filter((d) => d.digging).length;
+      const flying = drones.filter((d) => !d.digging && d.target >= 0).length;
+      const state = busy > 0 ? t('factory.drone.digging') : flying > 0 ? t('factory.drone.flying') : t('factory.drone.waiting');
+      this.push((c) => {
+        c.text(t('factory.drones'), left, dy, { font: 'bold', color: COLORS.gold });
+        c.text(`${drones.length} x ${state}`, right, dy, { align: 'right', color: COLORS.dim });
+      });
+    }
   }
 
   /** The machines and helpers: what each is doing right now. */

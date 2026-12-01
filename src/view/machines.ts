@@ -81,7 +81,8 @@ export class MachineView {
     const top = frame.originY - TILE * 2;
     const bottom = frame.originY + frame.th + TILE;
     const d = sim.drill;
-    const col0 = sim.lift.col0;
+    // the rig hangs in its own lane, beside the lift's columns
+    const col0 = d.lane(sim.lift.col0);
 
     if (d.installed) {
       const y = Math.round(this.rigY(sim, alpha));
@@ -101,9 +102,9 @@ export class MachineView {
         const f = Math.floor(d.spin * 18) % BIT_FRAMES;
         const hot = d.overdriving ? 0.3 + Math.sin(this.seconds * 30) * 0.1 : 0;
         const glow = d.overdriving ? 3 : 1;
-        const [c0, c1] = d.span(col0);
-        // side bits first, the housing over their struts
-        for (const c of [c0, c1]) {
+        const [c0, c1] = d.span(sim.lift.col0);
+        // side bits first (toward the lift's columns), the housing over their struts
+        for (let c = c0; c <= c1; c++) {
           if (c === col0 || c === col0 + 1) continue;
           const s = this.side[f];
           this.sprite(frame, s, c * TILE + 8 - s.w / 2 + shake, y + 9, c > col0, hot, glow);
@@ -183,7 +184,7 @@ export class MachineView {
   /** The machines' lights: the rig's lamp, a hot bit, helmet lamps, burning fuses. */
   light(frame: Frame, sim: Sim, alpha: number, out: Light[]): void {
     const d = sim.drill;
-    const col0 = sim.lift.col0;
+    const col0 = sim.drill.lane(sim.lift.col0);
     if (d.installed) {
       const y = this.rigY(sim, alpha);
       out.push({ x: col0 * TILE + 5, y: y + 8, radius: 54, r: 1, g: 0.82, b: 0.5, intensity: 0.45, height: 18, shadow: false });

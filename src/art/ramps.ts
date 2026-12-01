@@ -64,6 +64,9 @@ export const RAMPS = {
   steel: r('14151f', '262a3a', '3d4558', '5b667a', '8591a0', 'b9c3c7'),
   wood: r('2a1a1c', '4a2c22', '6e4428', '946033', 'b88448', 'd8ac68'),
   brass: r('3a2a1c', '6a4a26', '9a7034', 'c89a48', 'efc86e', 'fff0a8'),
+  // ---- The factory: furnace brick, ingots (a cool silver, apart from the gold of cash)
+  brick: r('231417', '3c1c1d', '5a2823', '7a382a', '985034', 'b46c46'),
+  ingot: r('1e2230', '34405a', '52668a', '7c96b4', 'aac4d8', 'e0f0f8'),
   // ---- Sky and distance
   sky: r('2c5fb8', '3f7fd6', '5aa0e6', '86c2ee', 'b8ddf0', 'e2eedd', 'fcf3d2'),
   farHills: r('6f9fc0', '86b3cc'),

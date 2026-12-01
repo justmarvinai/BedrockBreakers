@@ -67,7 +67,8 @@ async function main() {
           cores: game.sim.cores,
           tier: game.sim.pickTier,
           stressView: game.stressView,
-          tutorial: game.tutorial.step,
+          tutorial: game.tutorial.caveStep,
+          onboarding: game.sim.onboarding,
           seismo: game.sim.seismo,
           saved: game.store !== null,
           hover: game.hover,
@@ -153,7 +154,8 @@ async function main() {
     assert.equal(s.depth, 1);
     assert.ok(s.chips > 0, 'breaking a tile throws chips');
 
-    // ---- holding digs repeatedly; the camera follows
+    // ---- holding digs repeatedly; the view stays where it is while the dig is in view,
+    // the wheel moves it, and Home brings it back to the dig front
     step = 'hold';
     await key('BracketRight');
     assert.equal(await page.evaluate(() => window.__bb.game.sim.cheatPower), 1, 'developer keys are off without ?debug');
@@ -162,17 +164,41 @@ async function main() {
     });
     const camBefore = (await state()).camY;
     await page.mouse.down();
-    for (let row = 1; row <= 12; row++) {
+    for (let row = 1; row <= 6; row++) {
       [x, y] = await cell(10, row);
       await moveTo(x, y);
       await page.waitForTimeout(420);
     }
     await page.mouse.up();
     s = await state();
-    assert.ok(s.depth >= 8, `holding the button dug down (depth ${s.depth})`);
-    await page.waitForTimeout(1000);
+    assert.ok(s.depth >= 5, `holding the button dug down (depth ${s.depth})`);
+    await page.waitForTimeout(600);
     s = await state();
-    assert.ok(s.camY > camBefore, `the camera followed the dig front (${camBefore} -> ${s.camY})`);
+    assert.equal(s.camY, camBefore, 'digging in view does not move the view');
+    // at the bottom edge of the view, the view comes down after the pick
+    await page.mouse.down();
+    for (let row = 7; row <= 12; row++) {
+      [x, y] = await cell(10, row);
+      await moveTo(x, y);
+      await page.waitForTimeout(420);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+    s = await state();
+    assert.ok(s.depth >= 8, `holding the button dug on down (depth ${s.depth})`);
+    assert.ok(s.camY > camBefore, `a dig at the bottom edge brings the view down (${camBefore} -> ${s.camY})`);
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(600);
+    const scrolled = (await state()).camY;
+    assert.ok(scrolled > camBefore, `the wheel moves the view down (${camBefore} -> ${scrolled})`);
+    await page.mouse.wheel(0, -900);
+    await page.waitForTimeout(600);
+    assert.ok((await state()).camY < scrolled, 'and up again');
+    await key('Home');
+    await page.waitForTimeout(800);
+    s = await state();
+    const home = await page.evaluate(() => window.__bb.game.camera.followY(window.__bb.display.h));
+    assert.ok(Math.abs(s.camY - home) < 2, `Home goes back to the dig front (${s.camY} vs ${home})`);
     assert.equal(s.glError, '');
 
     // ---- ore -> gems -> lift -> sale. Column 10, row 1 is coal in this seed, and
@@ -366,6 +392,29 @@ async function main() {
     s = await state();
     assert.equal(s.tier, 1, 'Plate Cores build the Copper Pick');
     assert.equal(coresBefore - s.cores, 3, 'for three of them');
+    await press('tab:shop');
+
+    // ---- the factory: below 30 m its tab is there; the Smelter is built with cash, the Forge with ingots
+    step = 'factory';
+    assert.ok(await has('tab:factory'), 'the Factory tab appears below 30 m');
+    await press('tab:factory');
+    assert.equal((await state()).tab, 'factory', 'the Factory tab opens');
+    await page.evaluate(() => {
+      const sim = window.__bb.game.sim;
+      sim.cash = Math.max(sim.cash, 1000);
+    });
+    await press('floor:smelter');
+    let floors = await page.evaluate(() => ({ ...window.__bb.game.sim.factory.levels }));
+    assert.equal(floors.smelter, 1, 'the Smelter is built for cash');
+    const power = await page.evaluate(() => window.__bb.game.sim.power);
+    await page.evaluate(() => {
+      window.__bb.game.sim.factory.ingots = 3;
+    });
+    await press('floor:forge');
+    floors = await page.evaluate(() => ({ ...window.__bb.game.sim.factory.levels }));
+    assert.equal(floors.forge, 1, 'ingots build the Forge');
+    assert.ok((await page.evaluate(() => window.__bb.game.sim.power)) > power, 'the Forge makes the pick stronger');
+    assert.equal((await state()).glError, '', 'the factory renders without WebGL errors');
     await press('tab:shop');
 
     // ---- the deep biomes: the shaft is cut into the Magma (a debug edit); then real input
