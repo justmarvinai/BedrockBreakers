@@ -3,6 +3,7 @@ import { Device, WebGL2Missing } from '../engine/gl/device';
 import { Input } from '../engine/input';
 import { runLoop, type LoopHandle } from '../engine/loop';
 import { randomSeed } from '../engine/rng';
+import { applyOffline, offlineGain, type OfflineGain } from '../game/offline';
 import { readSave, restore, type SavedSettings } from '../game/save';
 import { isUpgradeId } from '../game/shop';
 import { Sim } from '../game/sim';
@@ -82,6 +83,12 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   const store = persist ? browserStore() : null;
   const saved = store ? readSave(store) : null;
   const restored = saved ? restore(saved) : null;
+  // the mine went on selling while the game was closed
+  let welcome: OfflineGain | null = null;
+  if (saved && restored) {
+    welcome = offlineGain(restored, (Date.now() - saved.savedAt) / 1000);
+    if (welcome) applyOffline(restored, welcome);
+  }
   const sim = restored ?? new Sim(seeded ? Number(params.get('seed')) : randomSeed());
 
   let game = new Session(display, device, input, sim);
@@ -92,6 +99,11 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
   }
   if (saved?.settings) applySettings(game, saved.settings);
   applyParams(game, params);
+  if (welcome) {
+    // the counter rolls up once the panel is closed
+    game.welcome = welcome;
+    game.cashShown = sim.cash - welcome.cash;
+  }
 
   const loop = runLoop(
     () => {
@@ -129,6 +141,7 @@ export function boot(root: HTMLElement, options: BootOptions = {}): Session | nu
     game.store = old.store;
     game.debug = old.debug;
     game.savedAtTick = 0;
+    game.welcome = old.welcome;
     applySettings(game, old.settings);
     window.__bb = { game, input, display, device, loop };
   };

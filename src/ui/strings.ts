@@ -4,8 +4,11 @@
  * for them live here, so the game can be reworded or translated in one file.
  * `{0}`, `{1}` are filled in by `t()`.
  */
-import { LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, lanternRadius } from '../game/balance';
-import { formatNumber } from '../game/format';
+import { WORLD_COLS } from '../config';
+import { FRAGMENT_TILES, LIFT_IDLE_SECONDS, PERK_STEP, SECOND_WIND_BASE, SECOND_WIND_MIN, SHIFT_CARDS, lanternRadius, type CardEffect } from '../game/balance';
+import { formatCash, formatNumber } from '../game/format';
+import type { CardId } from '../game/prestige';
+import { treeNode, type NodeId } from '../game/tree';
 import { upgradeDef, type ExtraId, type Unlock, type UpgradeGroup, type UpgradeId } from '../game/shop';
 
 const EN = {
@@ -1050,6 +1053,228 @@ const EN = {
   'journal.carts': 'Carts caught',
   'journal.golden': 'Golden tiles',
 
+  // ---- the Tectonic Shift, the tree, the cards (milestone 8)
+  'tab.tectonics': 'Tectonics',
+  'tectonics.shards': 'Core Shards: {0}',
+  'tectonics.stats': 'Shifts: {0}. Shards earned: {1}',
+  'tectonics.intro': 'Core Shards buy the Tectonic Tree: power every run keeps.',
+  'tectonics.tree': 'Tectonic Tree',
+  'tectonics.tree.count': '{0} of {1} nodes',
+  'tectonics.tree.open': 'Open the tree',
+  'tectonics.tree.tip': 'Spend Core Shards on nodes. A node counts at once and stays through every Shift.',
+  'tectonics.shift': 'Tectonic Shift',
+  'tectonics.shift.locked': 'Reach the Core ({0} m) to make a Shift.',
+  'tectonics.shift.text': 'End this run for Core Shards and a Shift card. A new world begins.',
+  'tectonics.shift.gain': '+{0} Core Shards',
+  'tectonics.part.base': 'Base',
+  'tectonics.part.slabs': 'Slabs broken: {0}',
+  'tectonics.part.cash': 'Cash earned this run',
+  'tectonics.part.heart': 'The Heart',
+  'tectonics.part.bonus': 'Museum and tree',
+  'tectonics.shift.button': 'Shift',
+  'tectonics.cards': 'Shift cards',
+  'tectonics.cards.none': 'Every Shift adds a card: a rule for every world after it.',
+  'tectonics.heart': 'The Heart is broken. The Abyss is open.',
+
+  'tree.title': 'Tectonic Tree',
+  'tree.shards': 'Core Shards: {0}',
+  'tree.sub': 'Click a lit node to take it. Each line ends in a keystone.',
+  'tree.close': 'Close',
+  'tree.owned': 'Owned',
+  'tree.price': '{0} Core Shards',
+  'tree.needs': 'Take {0} first.',
+  'tree.short': 'Not enough Core Shards.',
+  'tree.keystone': 'Keystone',
+  'tree.branch.spine': 'Gravity',
+  'tree.branch.force': 'Force',
+  'tree.branch.fortune': 'Fortune',
+  'tree.branch.machines': 'Machines',
+  'tree.taken': '{0}',
+
+  'tree.faultLine': 'Fault Line',
+  'tree.faultLine.text': '+{0} Collapse Power',
+  'tree.longMemory': 'Long Memory',
+  'tree.longMemory.text': 'Chains stay open {0} s longer',
+  'tree.aftershocks': 'Aftershocks',
+  'tree.aftershocks.text': 'Cave-ins pay +{0}',
+  'tree.secondSight': 'Second Sight',
+  'tree.secondSight.text': 'Every run starts with Stress Sense {0}',
+  'tree.longQuake': 'Long Quake',
+  'tree.longQuake.text': 'Quakes last {0} longer',
+  'tree.deepFault': 'Deep Fault',
+  'tree.deepFault.text': '+{0} Collapse Power',
+  'tree.seismicEar': 'Seismic Ear',
+  'tree.seismicEar.text': 'The seismograph fills {0} faster',
+  'tree.brittleBones': 'Brittle Bones',
+  'tree.brittleBones.text': '+{0} chance that falling rock shatters',
+  'tree.plateTectonics': 'Plate Tectonics',
+  'tree.plateTectonics.text': 'A cave-in of {1} tiles or more has a {0} chance to bring up a Plate Core',
+  'tree.heavierHead': 'Heavier Head',
+  'tree.heavierHead.text': '+{0} pick power',
+  'tree.keenEdge': 'Keen Edge',
+  'tree.keenEdge.text': '+{0} crit chance',
+  'tree.sharpEye': 'Sharp Eye',
+  'tree.sharpEye.text': '+{0} crit damage',
+  'tree.copperStart': 'Copper Start',
+  'tree.copperStart.text': 'Every run starts with the Copper Pick',
+  'tree.powderMonkey': 'Powder Monkey',
+  'tree.powderMonkey.text': '+{0} dynamite damage',
+  'tree.powderStart': 'Powder Start',
+  'tree.powderStart.text': 'Every run starts with dynamite',
+  'tree.ironGrip': 'Iron Grip',
+  'tree.ironGrip.text': '+{0} pick power',
+  'tree.quickWrists': 'Quick Wrists',
+  'tree.quickWrists.text': '+{0} swing speed',
+  'tree.wideSwing': 'Wide Swing',
+  'tree.wideSwing.text': '+{0} tiles of reach',
+  'tree.ironStart': 'Iron Start',
+  'tree.ironStart.text': 'Every run starts with the Iron Pick',
+  'tree.titansGrip': "Titan's Grip",
+  'tree.titansGrip.text': 'x{0} pick power',
+  'tree.breaker': 'Breaker',
+  'tree.breaker.text': 'Every {0}th pick hit is a free Seismic Hammer',
+  'tree.prospector': 'Prospector',
+  'tree.prospector.text': '+{0} ore value',
+  'tree.quickStudy': 'Quick Study',
+  'tree.quickStudy.text': '+{0} XP',
+  'tree.luckyStrike': 'Lucky Strike',
+  'tree.luckyStrike.text': "+{0} Prospector's Luck",
+  'tree.coreSense': 'Core Sense',
+  'tree.coreSense.text': 'Every slab drops {0} more Plate Core',
+  'tree.seedMoney': 'Seed Money',
+  'tree.seedMoney.text': 'Every run starts with {0}',
+  'tree.nightOwl': 'Night Owl',
+  'tree.nightOwl.text': '+{0} of the income while away',
+  'tree.goldenTouch': 'Golden Touch',
+  'tree.goldenTouch.text': '+{0} ore value',
+  'tree.collectorsEye': "Collector's Eye",
+  'tree.collectorsEye.text': 'Museum pieces turn up {0} more often',
+  'tree.rareFinds': 'Rare Finds',
+  'tree.rareFinds.text': 'Perk cards roll their rarity twice and keep the better',
+  'tree.shardSeeker': 'Shard Seeker',
+  'tree.shardSeeker.text': '+{0} Core Shards from a Shift',
+  'tree.midas': 'Midas',
+  'tree.midas.text': 'x{0} ore value',
+  'tree.motherLode': 'Mother Lode',
+  'tree.motherLode.text': 'Every biome hides one giant vein of its rare ore (from the next world on)',
+  'tree.oiledGears': 'Oiled Gears',
+  'tree.oiledGears.text': '+{0} drill damage',
+  'tree.strongCables': 'Strong Cables',
+  'tree.strongCables.text': '+{0} lift speed',
+  'tree.rigStart': 'Rig Start',
+  'tree.rigStart.text': 'Every run starts with the drill rig',
+  'tree.burrowStart': 'Burrow Start',
+  'tree.burrowStart.text': 'Every run starts with a mole',
+  'tree.bigCage': 'Big Cage',
+  'tree.bigCage.text': '+{0} cage capacity',
+  'tree.sharpClaws': 'Sharp Claws',
+  'tree.sharpClaws.text': '+{0} mole damage',
+  'tree.overdriveTuning': 'Overdrive Tuning',
+  'tree.overdriveTuning.text': 'Overdrive lasts {0} longer',
+  'tree.fastFuses': 'Fast Fuses',
+  'tree.fastFuses.text': 'Dynamite charges come {0} faster',
+  'tree.extraHands': 'Extra Hands',
+  'tree.extraHands.text': '+{0} mole, once there is one',
+  'tree.twinBits': 'Twin Bits',
+  'tree.twinBits.text': 'x{0} drill damage',
+  'tree.expressWinch': 'Express Winch',
+  'tree.expressWinch.text': 'x{0} lift speed',
+  'tree.clockwork': 'Clockwork',
+  'tree.clockwork.text': 'Machines keep {0} of their levels through a Shift',
+
+  'card.label': 'SHIFT CARD',
+  'card.taken': 'Taken {0}x',
+  'card.brittleWorld': 'Brittle World',
+  'card.brittleWorld.gain': 'Cave-ins pay +{0}',
+  'card.brittleWorld.cost': 'Rock HP +{0}',
+  'card.heavyWorld': 'Heavy World',
+  'card.heavyWorld.gain': '+{0} Collapse Power',
+  'card.heavyWorld.cost': 'The lift is {0} slower',
+  'card.richSeams': 'Rich Seams',
+  'card.richSeams.gain': 'Ore is worth +{0}',
+  'card.richSeams.cost': 'Rock HP +{0}',
+  'card.narrowShaft': 'Narrow Shaft',
+  'card.narrowShaft.gain': 'Ore is worth +{0}',
+  'card.narrowShaft.cost': 'The shaft is {0} tiles wide',
+  'card.restlessGround': 'Restless Ground',
+  'card.restlessGround.gain': 'A Tremor every {0} s, quakes {1} sooner',
+  'card.restlessGround.cost': 'Rock HP +{0}',
+  'card.deepRoots': 'Deep Roots',
+  'card.deepRoots.gain': 'Cave-ins pay +{0}',
+  'card.deepRoots.cost': 'Rubble HP +{0}',
+  'card.glassCore': 'Glass Core',
+  'card.glassCore.gain': '+{0} crit damage',
+  'card.glassCore.cost': 'Slabs have +{0} HP',
+  'card.lanternDark': 'Lantern Dark',
+  'card.lanternDark.gain': 'Ore +{0}, finds +{1}',
+  'card.lanternDark.cost': 'Every light reaches {0} less far',
+  'card.longSlabs': 'Long Slabs',
+  'card.longSlabs.gain': 'Slabs pay x{0} and +{1} Plate Core',
+  'card.longSlabs.cost': 'Slabs have +{0} HP',
+  'card.fossilFlood': 'Fossil Flood',
+  'card.fossilFlood.gain': 'Finds come x{0} as often',
+  'card.fossilFlood.cost': 'Leaner ore veins',
+  'card.twinVeins': 'Twin Veins',
+  'card.twinVeins.gain': 'Richer ore veins',
+  'card.twinVeins.cost': 'Ore is worth {0} less',
+  'card.quietEarth': 'Quiet Earth',
+  'card.quietEarth.gain': '+{0} pick power',
+  'card.quietEarth.cost': 'Cave-ins pay {0} less',
+
+  'shift.confirm.title': 'Make a Tectonic Shift?',
+  'shift.confirm.gain': 'You get {0} Core Shards and a Shift card.',
+  'shift.keeps': 'Kept: Core Shards, the tree, Shift cards, the museum and trophies.',
+  'shift.resets': 'Gone: cash, the shop, Plate Cores, blueprints, perks, contracts and this world.',
+  'shift.go': 'Shift',
+  'shift.cancel': 'Not yet',
+  'shift.cards.title': 'Choose a Shift card',
+  'shift.cards.sub': 'It holds for every world from now on.',
+  'shift.back': 'Back',
+  'shift.banner': 'Tectonic Shift {0}',
+  'shift.banner.sub': 'A new world. {0} Core Shards to spend.',
+  'shift.open.title': 'The Core',
+  'shift.open.sub': 'A Tectonic Shift is possible now: see Tectonics.',
+  'shift.open.toast': 'Tectonic Shift open',
+  'node.toast': '{0}',
+
+  'welcome.title': 'Welcome back',
+  'welcome.away': 'You were away {0}.',
+  'welcome.earned': 'The mine earned {0} while you were gone.',
+  'welcome.rate': '{0} of its income, for at most {1} hours.',
+  'welcome.collect': 'Collect',
+  'welcome.time.hm': '{0} h {1} min',
+  'welcome.time.m': '{0} min',
+
+  'heart.name': 'The Heart',
+  'heart.rule': 'Heals each beat, more when left alone',
+  'heart.met.title': 'The Heart',
+  'heart.met.sub': 'It beats. Outpace it.',
+  'heart.break.title': 'The Heart is broken',
+  'heart.break.sub': 'The Abyss opens below.',
+  'heart.hp': '{0} / {1}',
+  'abyss.name': 'The Abyss',
+  'fragment.text': '+1 Plate Core: a slab fragment',
+  'breaker.text': 'Breaker!',
+
+  'credits.0': 'BEDROCK Breakers',
+  'credits.1': 'The Heart of the world is broken.',
+  'credits.2': 'A game about rock that needs support.',
+  'credits.3': 'Every tile, light and sound in it is made in code.',
+  'credits.4': 'TypeScript, Vite and a renderer of its own on WebGL2.',
+  'credits.5': 'Thank you for playing.',
+  'credits.6': 'The Abyss is open. Nobody knows how deep it goes.',
+  'credits.skip': 'Click to go on',
+
+  'journal.legacy': 'All runs',
+  'journal.shifts': 'Tectonic Shifts',
+  'journal.shardsEarned': 'Core Shards earned',
+  'journal.bestDepth': 'Deepest',
+  'journal.fastest': 'Fastest run to the Core',
+  'journal.lifetime': 'Cash, all runs',
+  'journal.heart': 'The Heart',
+  'journal.heart.broken': 'broken',
+  'journal.heart.whole': 'whole',
+
   // shown instead of the game when the browser cannot run it
   'boot.noWebGL': 'This game needs WebGL2, which this browser or graphics driver does not provide.',
   'boot.noWebGL.help': 'Try a current version of Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is turned on.',
@@ -1313,4 +1538,97 @@ export function contractGoal(kind: string, target: number, ore: string): string 
 
 export function eventName(kind: string): string {
   return lookup(`event.${kind}`);
+}
+
+export function nodeName(id: NodeId): string {
+  return lookup(`tree.${id}`);
+}
+
+/** What a node of the Tectonic Tree does, in words, from its value. */
+export function nodeText(id: NodeId): string {
+  const v = treeNode(id).value;
+  switch (id) {
+    // counts, seconds, tiles and factors are shown as they are; the rest are shares
+    case 'longMemory':
+    case 'secondSight':
+    case 'coreSense':
+    case 'extraHands':
+    case 'breaker':
+    case 'wideSwing':
+    case 'titansGrip':
+    case 'midas':
+    case 'twinBits':
+    case 'expressWinch':
+      return lookup(`tree.${id}.text`, factor(v));
+    case 'seedMoney':
+      return lookup(`tree.${id}.text`, formatCash(v));
+    case 'plateTectonics':
+      return lookup(`tree.${id}.text`, percent(v), FRAGMENT_TILES);
+    default:
+      return lookup(`tree.${id}.text`, percent(v));
+  }
+}
+
+export function branchName(branch: string): string {
+  return lookup(`tree.branch.${branch}`);
+}
+
+export function cardName(id: CardId): string {
+  return lookup(`card.${id}`);
+}
+
+/** What a Shift card gives, in words, from its numbers. */
+export function cardGain(id: CardId): string {
+  const e: CardEffect = SHIFT_CARDS[id];
+  const more = (f = 1): string => percent(f - 1);
+  switch (id) {
+    case 'restlessGround':
+      return lookup('card.restlessGround.gain', e.tremorSeconds ?? 0, more(e.seismo));
+    case 'lanternDark':
+      return lookup('card.lanternDark.gain', more(e.ore), more(e.finds));
+    case 'longSlabs':
+      return lookup('card.longSlabs.gain', factor(e.slabCash ?? 1), e.slabCores ?? 0);
+    case 'fossilFlood':
+      return lookup('card.fossilFlood.gain', factor(e.finds ?? 1));
+    case 'twinVeins':
+      return lookup('card.twinVeins.gain');
+    case 'quietEarth':
+      return lookup('card.quietEarth.gain', more(e.pick));
+    default: {
+      const f = e.bounty ?? e.collapse ?? e.ore ?? e.critDamage ?? 1;
+      return lookup(`card.${id}.gain`, more(f));
+    }
+  }
+}
+
+/** What a Shift card costs, in words, from its numbers. */
+export function cardCost(id: CardId): string {
+  const e: CardEffect = SHIFT_CARDS[id];
+  switch (id) {
+    case 'heavyWorld':
+      return lookup('card.heavyWorld.cost', percent(1 - (e.lift ?? 1)));
+    case 'narrowShaft':
+      return lookup('card.narrowShaft.cost', WORLD_COLS - 2);
+    case 'deepRoots':
+      return lookup('card.deepRoots.cost', percent((e.rubbleHp ?? 1) - 1));
+    case 'glassCore':
+    case 'longSlabs':
+      return lookup(`card.${id}.cost`, percent((e.slabHp ?? 1) - 1));
+    case 'lanternDark':
+      return lookup('card.lanternDark.cost', percent(1 - (e.light ?? 1)));
+    case 'fossilFlood':
+      return lookup('card.fossilFlood.cost');
+    case 'twinVeins':
+      return lookup('card.twinVeins.cost', percent(1 - (e.ore ?? 1)));
+    case 'quietEarth':
+      return lookup('card.quietEarth.cost', percent(1 - (e.bounty ?? 1)));
+    default:
+      return lookup(`card.${id}.cost`, percent((e.hp ?? 1) - 1));
+  }
+}
+
+/** A stretch of time away, in hours and minutes. */
+export function awayText(seconds: number): string {
+  const minutes = Math.max(1, Math.floor(seconds / 60));
+  return minutes >= 60 ? t('welcome.time.hm', Math.floor(minutes / 60), minutes % 60) : t('welcome.time.m', minutes);
 }

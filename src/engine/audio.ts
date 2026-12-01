@@ -529,6 +529,73 @@ export class Audio {
     setTimeout(() => this.tone(58, 38, 0.16, 0.25 * level), 230);
   }
 
+  /** A blow on the Heart: a deep, wet thump, and a note the Heart gives back. */
+  heartHit(heavy: boolean): void {
+    this.tone(70, 44, 0.22, heavy ? 0.6 : 0.35);
+    this.burst(260, 1.4, 0.003, heavy ? 0.22 : 0.12, heavy ? 0.5 : 0.25, 'lowpass');
+    this.tone(330, 310, 0.3, heavy ? 0.06 : 0.03, 'triangle');
+  }
+
+  /** The Heart's chamber opens: a low horn, then the beat, close now. */
+  heartMet(): void {
+    this.tone(73, 69, 1.4, 0.25, 'sawtooth');
+    this.tone(110, 104, 1.4, 0.12, 'sawtooth');
+    this.burst(70, 0.8, 0.2, 1.4, 0.35, 'lowpass');
+    setTimeout(() => this.heartbeat(1), 900);
+  }
+
+  /** The Heart breaks: a crack through the world, a long fall, and a chord rising out of it. */
+  heartBreak(): void {
+    this.burst(120, 0.5, 0.002, 2.4, 1.6, 'lowpass');
+    this.burst(2400, 0.8, 0.001, 0.6, 0.5);
+    this.tone(80, 20, 2.6, 1);
+    [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, f, 2.6 - i * 0.2, 0.09, 'triangle'), 900 + i * 180));
+  }
+
+  /** The ground heaves before a Tectonic Shift: a long rumble that swells. */
+  shiftRumble(): void {
+    this.burst(60, 0.6, 1.1, 0.8, 1.1, 'lowpass');
+    this.tone(41, 30, 1.9, 0.7);
+    this.tone(55, 40, 1.9, 0.3, 'sawtooth');
+  }
+
+  /** The Shift: a sweep up through the noise into a wide, bright chord. */
+  shift(): void {
+    this.burst(400, 0.6, 0.01, 1.2, 0.6, 'lowpass');
+    this.tone(110, 880, 0.9, 0.12, 'sawtooth');
+    [220, 277, 330, 440, 554, 659].forEach((f, i) => setTimeout(() => this.tone(f, f, 2.2, 0.08, 'triangle'), 500 + i * 60));
+  }
+
+  /** A Shift card is taken: stone sliding on stone, and a chime. */
+  card(): void {
+    this.burst(900, 1.2, 0.01, 0.25, 0.25, 'lowpass');
+    setTimeout(() => this.tone(784, 784, 0.6, 0.1, 'triangle'), 120);
+    setTimeout(() => this.tone(1175, 1175, 0.7, 0.08, 'triangle'), 220);
+  }
+
+  /** A node of the tree lights up; a keystone rings a chord. */
+  node(keystone: boolean): void {
+    this.tone(880, 1320, 0.18, 0.1, 'triangle');
+    if (keystone) [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 1.2, 0.08, 'triangle'), 80 + i * 90));
+  }
+
+  /** Welcome back: coins, and a warm chord. */
+  welcome(): void {
+    for (let i = 0; i < 6; i++) setTimeout(() => this.tone(1400 + i * 120, 1600 + i * 120, 0.08, 0.06, 'square'), i * 60);
+    [392, 494, 587].forEach((f, i) => setTimeout(() => this.tone(f, f, 1.2, 0.08, 'triangle'), 380 + i * 40));
+  }
+
+  /** The credits: a slow progression of soft chords. */
+  credits(): void {
+    const chords = [
+      [196, 247, 294],
+      [175, 220, 262],
+      [165, 208, 247],
+      [196, 247, 294, 392],
+    ];
+    chords.forEach((ch, i) => setTimeout(() => ch.forEach((f) => this.tone(f, f, 3.4, 0.06, 'triangle')), i * 2800));
+  }
+
   /** A flare is struck: a hiss that catches. */
   flare(): void {
     this.burst(2600, 0.7, 0.04, 0.5, 0.3);

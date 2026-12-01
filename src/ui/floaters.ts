@@ -64,6 +64,14 @@ export class Floaters {
     this.shoutNow = { title, sub, color, age: 0 };
   }
 
+  /** Forgets everything on show and waiting (a new run begins: the old one's news is stale). */
+  clear(): void {
+    this.list.length = 0;
+    this.banner = null;
+    this.waiting.length = 0;
+    this.shoutNow = null;
+  }
+
   /** One simulation tick. */
   update(): void {
     if (this.shoutNow) {

@@ -1,6 +1,6 @@
-import { COLORS, FAMILY_COLORS, RAMPS, RARITY_COLORS, type Color } from '../art/ramps';
+import { BRANCH_COLORS, COLORS, FAMILY_COLORS, RAMPS, RARITY_COLORS, type Color } from '../art/ramps';
 import { measure } from '../art/font';
-import { BIOME_COUNT, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, HEART_ROWS, HEART_TOP, MAIN_ROWS, METERS_PER_TILE, TICK_DT, TICK_HZ, TILE, WORLD_ROWS } from '../config';
 import type { Session } from '../app/session';
 import type { Input } from '../engine/input';
 import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementDef, achievementProgress, type AchievementGroup } from '../game/achievements';
@@ -10,7 +10,13 @@ import {
   HAMMER_COOLDOWN,
   OVERDRIVE_COOLDOWN,
   PERK_POINTS,
+  OFFLINE_CAP_SECONDS,
   PILLAR_COOLDOWN,
+  SHARDS_BASE,
+  SHARDS_CASH_UNIT,
+  SHARDS_HEART,
+  SHARDS_PER_SLAB,
+  SHIFT_FROM_M,
   SLAB_REGROW_AFTER,
 } from '../game/balance';
 import { BIOMES, biomeIndexForRow } from '../game/biomes';
@@ -20,6 +26,8 @@ import type { Contract, ContractKind } from '../game/contracts';
 import { completeSets, piecesOwned } from '../game/museum';
 import { oreDef } from '../game/ores';
 import { perkDef } from '../game/perks';
+import { CARD_IDS, type CardId } from '../game/prestige';
+import { TREE, canTake, reachable, treeNode, type Branch, type NodeId } from '../game/tree';
 import { MoleAct, type Mole } from '../game/moles';
 import { GROUPS, UPGRADES, bulkCost, nextMilestone, offered, type UpgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
@@ -33,7 +41,14 @@ import {
   achievementGroupName,
   achievementName,
   achievementText,
+  awayText,
   biomeName,
+  branchName,
+  cardCost,
+  cardGain,
+  cardName,
+  nodeName,
+  nodeText,
   blueprintName,
   blueprintShort,
   blueprintText,
@@ -66,7 +81,11 @@ import {
 
 type Cmd = (c: UICanvas) => void;
 type ButtonStyle = 'normal' | 'on' | 'off' | 'go';
-type Tab = 'shop' | 'workshop' | 'crew' | 'journal' | 'museum' | 'display';
+type Tab = 'shop' | 'workshop' | 'crew' | 'journal' | 'museum' | 'tectonics' | 'display';
+
+/** The parts of the input the interface reads (a muted copy stands in under a full-screen panel). */
+type UiInput = Pick<Input, 'over' | 'pressed' | 'down' | 'released' | 'y' | 'keyPressed'>;
+const MUTED: UiInput = { over: () => false, pressed: false, down: false, released: false, y: -1, keyPressed: () => false };
 type JournalPage = 'contracts' | 'trophies' | 'records' | 'finds';
 
 const QUALITY_LABEL: Record<QualityName, StringId> = {
@@ -134,6 +153,82 @@ const BUFF_ICONS: Record<string, string> = { frenzy: 'crit', goldRush: 'ore', qu
 /** A contract that was just paid stays on the tracker this long, saying so. */
 const DONE_SECONDS = 2.2;
 
+/** The Tectonic Tree's nodes and the Shift cards borrow the icons of what they improve; keystones have their own. */
+const NODE_ICONS: Record<NodeId, string> = {
+  faultLine: 'collapse',
+  longMemory: 'echo',
+  aftershocks: 'dividend',
+  secondSight: 'stress',
+  longQuake: 'quake',
+  deepFault: 'aftershock',
+  seismicEar: 'seismic',
+  brittleBones: 'rubble',
+  plateTectonics: 'keyPlate',
+  heavierHead: 'pick',
+  keenEdge: 'crit',
+  sharpEye: 'eye',
+  copperStart: 'pick_t1',
+  powderMonkey: 'dynamite',
+  powderStart: 'fuse',
+  ironGrip: 'hands',
+  quickWrists: 'speed',
+  wideSwing: 'reach',
+  ironStart: 'pick_t2',
+  titansGrip: 'hammer',
+  breaker: 'keyBreaker',
+  prospector: 'ore',
+  quickStudy: 'notes',
+  luckyStrike: 'clover',
+  coreSense: 'core',
+  seedMoney: 'coin',
+  nightOwl: 'moon',
+  goldenTouch: 'goldvein',
+  collectorsEye: 'museum',
+  rareFinds: 'star',
+  shardSeeker: 'shard',
+  midas: 'market',
+  motherLode: 'keyLode',
+  oiledGears: 'bit',
+  strongCables: 'winch',
+  rigStart: 'drill',
+  burrowStart: 'mole',
+  bigCage: 'crate',
+  sharpClaws: 'claws',
+  overdriveTuning: 'overdrive',
+  fastFuses: 'clock',
+  extraHands: 'legs',
+  twinBits: 'twinpick',
+  expressWinch: 'lift',
+  clockwork: 'keyClock',
+};
+const CARD_ICONS: Record<CardId, string> = {
+  brittleWorld: 'rubble',
+  heavyWorld: 'collapse',
+  richSeams: 'ore',
+  narrowShaft: 'reach',
+  restlessGround: 'quake',
+  deepRoots: 'dividend',
+  glassCore: 'crit',
+  lanternDark: 'lantern',
+  longSlabs: 'slab',
+  fossilFlood: 'fossil',
+  twinVeins: 'goldvein',
+  quietEarth: 'pick',
+};
+/** The cards take no click for this long after they are dealt. */
+const CARD_GUARD = 0.6;
+/** Spacing of the tree's grid, at most. */
+const TREE_STEP_X = 26;
+const TREE_STEP_Y = 24;
+const TREE_MIN_X = Math.min(...TREE.map((n) => n.x));
+const TREE_MAX_X = Math.max(...TREE.map((n) => n.x));
+const TREE_MIN_Y = Math.min(...TREE.map((n) => n.y));
+const TREE_MAX_Y = Math.max(...TREE.map((n) => n.y));
+/** The credits scroll this many pixels a second, one line every CREDIT_GAP pixels. */
+const CREDIT_SPEED = 16;
+const CREDIT_GAP = 30;
+const CREDIT_LINES: readonly StringId[] = ['credits.0', 'credits.1', 'credits.2', 'credits.3', 'credits.4', 'credits.5', 'credits.6'];
+
 interface Toast {
   text: string;
   icon: string;
@@ -173,6 +268,17 @@ export class Interface {
   private workshopGroup: BlueprintGroup = 'picks';
   /** The boss bar's white chip: HP as it was a moment ago, catching up with the real value. */
   private readonly bossChip = new Float64Array(BIOME_COUNT).fill(-1);
+  private heartChip = -1;
+  /** The Tectonic Tree is open over the play area; the Shift asks to be confirmed. */
+  treeOpen = false;
+  shiftConfirm = false;
+  private treeAge = 0;
+  private cardsAge = 0;
+  /** The node just taken flashes. */
+  private nodeFlash: { id: NodeId; age: number } | null = null;
+  /** The Tectonics tab appeared (the run reached the Core) and has not been opened yet. */
+  private tectonicsNew = false;
+  private tectonicsShown = false;
   /** Which group of the shop is open. */
   group: UpgradeGroup = 'pick';
   /** Levels one click on a price buys (Infinity: as many as the cash allows). */
@@ -200,7 +306,7 @@ export class Interface {
   bossShown = false;
   /** Where every clickable thing was drawn this tick, by id (used by the smoke test). */
   readonly rects = new Map<string, Rect>();
-  private input!: Input;
+  private input!: UiInput;
   private session!: Session;
 
   // ------------------------------------------------------------ widgets
@@ -304,6 +410,23 @@ export class Interface {
     this.perkAge = 0;
   }
 
+  /** Opens the Tectonic Tree over the play area. */
+  openTree(): void {
+    if (this.treeOpen) return;
+    this.treeOpen = true;
+    this.treeAge = 0;
+  }
+
+  /** A node was taken: it flashes on the tree. */
+  nodeTaken(id: NodeId): void {
+    this.nodeFlash = { id, age: 0 };
+  }
+
+  /** The run reached the Core: the Tectonics tab gets a mark until it is opened. */
+  shiftOpened(): void {
+    this.tectonicsNew = true;
+  }
+
   /** An achievement was earned: its toast waits its turn. */
   achievement(id: string): void {
     this.trophyQueue.push(id);
@@ -338,7 +461,9 @@ export class Interface {
 
   build(session: Session): void {
     this.session = session;
-    this.input = session.input;
+    // under a full-screen panel (the Shift's cards, the welcome, the credits) nothing else takes the pointer
+    const full = session.shiftStage !== null || session.welcome !== null || session.credits !== null;
+    this.input = full ? MUTED : session.input;
     this.cmds = [];
     this.topCmds = [];
     this.tip = '';
@@ -363,15 +488,33 @@ export class Interface {
       this.perkFlash.age += TICK_DT;
       if (this.perkFlash.age > 0.3) this.perkFlash = null;
     }
-    this.modal = this.perksOpen;
+    if (this.treeOpen) this.treeAge += TICK_DT;
+    this.cardsAge = session.shiftStage === 'cards' ? this.cardsAge + TICK_DT : 0;
+    if (this.nodeFlash) {
+      this.nodeFlash.age += TICK_DT;
+      if (this.nodeFlash.age > 0.5) this.nodeFlash = null;
+    }
+    if (!session.sim.shiftOpen) this.shiftConfirm = false;
+    const panel = this.treeOpen || this.shiftConfirm || full;
+    this.modal = this.perksOpen || panel;
     this.rail();
     this.abilities();
     this.hud();
     this.onTop = true;
-    if (this.perksOpen) this.perkChoice();
+    // (a level-up's cards wait while another panel is open)
+    if (this.perksOpen && !panel) this.perkChoice();
+    this.input = session.input;
+    if (this.treeOpen && !full) this.treeOverlay();
+    if (this.shiftConfirm && !full) this.confirmOverlay();
+    if (session.shiftStage === 'heave') this.blockPlay();
+    if (session.shiftStage === 'cards') this.cardOverlay();
+    if (session.welcome) this.welcomeOverlay();
+    if (session.credits !== null) this.creditsOverlay();
+    this.input = full ? MUTED : session.input;
     this.trophyToast();
     this.onTop = false;
     this.dock();
+    this.input = session.input;
     if (!this.input.down && !this.input.released) this.pressedId = '';
   }
 
@@ -385,6 +528,12 @@ export class Interface {
     const bottom = rail.h - 14 - SEISMO_H;
     const trackH = bottom - top;
     const cx = rail.x + Math.floor(rail.w / 2);
+    // once the Heart is broken, the Abyss gets a band of its own under the seven biomes
+    const abyss = s.sim.legacy.heartBroken;
+    const abyssH = abyss ? Math.round(trackH * 0.12) : 0;
+    const biomeH = trackH - abyssH;
+    const inAbyss = s.world.deepestDug >= ABYSS_TOP;
+    const abyssRows = WORLD_ROWS - ABYSS_TOP;
     this.push((c) => {
       c.nine('ui_panel', rail.x, rail.y, rail.w, rail.h, 6);
       c.sprite('icon_depth', cx - 8, 7);
@@ -392,19 +541,30 @@ export class Interface {
       // the whole run at a glance: one band per biome, a gap at each slab
       c.nine('ui_bar', cx - 7, top - 3, 14, trackH + 6, 3);
       for (let i = 0; i < BIOME_COUNT; i++) {
-        const y0 = top + Math.round((i * trackH) / BIOME_COUNT);
-        const y1 = top + Math.round(((i + 1) * trackH) / BIOME_COUNT) - 1;
+        const y0 = top + Math.round((i * biomeH) / BIOME_COUNT);
+        const y1 = top + Math.round(((i + 1) * biomeH) / BIOME_COUNT) - 1;
         c.rect(cx - 4, y0, 8, y1 - y0, i <= reached ? BIOMES[i].color : RAMPS.ui[4]);
         if (i <= reached) c.rect(cx - 4, y0, 2, y1 - y0, COLORS.white, 0.22);
       }
-      const my = top + Math.round((Math.min(WORLD_ROWS, depth) / WORLD_ROWS) * trackH);
+      if (abyss) {
+        const y0 = top + biomeH;
+        c.rect(cx - 4, y0, 8, abyssH, inAbyss ? RAMPS.abyss[5] : RAMPS.ui[4]);
+        if (inAbyss) c.rect(cx - 4, y0, 2, abyssH, RAMPS.abyssGlow[4], 0.4);
+      }
+      const my =
+        depth <= MAIN_ROWS
+          ? top + Math.round((depth / MAIN_ROWS) * biomeH)
+          : top + biomeH + Math.round(Math.min(1, (depth - ABYSS_TOP) / abyssRows) * Math.max(0, abyssH - 1));
       c.rect(cx - 9, my - 1, 18, 3, COLORS.ink);
       c.rect(cx - 8, my, 16, 1, COLORS.gold);
     });
     const { input } = this;
     if (input.over(rail.x, top - 3, rail.w, trackH + 6)) {
-      const i = Math.min(BIOME_COUNT - 1, Math.max(0, Math.floor(((input.y - top) / trackH) * BIOME_COUNT)));
-      this.tip = t('biome.range', biomeName(BIOMES[i].id), i * 100, (i + 1) * 100);
+      if (abyss && input.y >= top + biomeH) this.tip = t('abyss.name');
+      else {
+        const i = Math.min(BIOME_COUNT - 1, Math.max(0, Math.floor(((input.y - top) / biomeH) * BIOME_COUNT)));
+        this.tip = t('biome.range', biomeName(BIOMES[i].id), i * 100, (i + 1) * 100);
+      }
     }
     this.seismograph(rail.x + 4, rail.h - SEISMO_H - 4, rail.w - 8, SEISMO_H);
   }
@@ -571,7 +731,9 @@ export class Interface {
     const load = t('hud.load', lift.load, sim.capacity);
     const fill = Math.min(1, lift.load / sim.capacity);
     const state = t(`hud.lift.${lift.phase}`);
-    const name = biomeName(biome.id);
+    const abyss = sim.world.deepestDug >= ABYSS_TOP;
+    const name = abyss ? t('abyss.name') : biomeName(biome.id);
+    const nameColor = abyss ? RAMPS.abyssGlow[4] : biome.color;
     const cheat = sim.cheatPower;
 
     const quake = sim.quaking ? t('quake.left', Math.ceil(sim.quakeTicks * TICK_DT)) : '';
@@ -597,7 +759,8 @@ export class Interface {
     else if (sim.stats.caveIns > 0 && !s.usedStress) hint = t('stress.hint');
     const toast = this.toastNow ? { ...this.toastNow } : null;
     const boss = this.bossBar();
-    this.bossShown = boss !== null;
+    const heart = boss ? null : this.heartBar();
+    this.bossShown = boss !== null || heart !== null;
     const cores = sim.cores;
     const showCores = sim.stats.cores > 0 || cores > 0;
 
@@ -640,10 +803,10 @@ export class Interface {
       rows.push({ icon: 'goldvein', text: t('event.golden.left', secs), fill: -1, color: COLORS.gold, flash: secs <= 5 && flick });
     }
     let trackY = cheat !== 1 ? 58 : 46;
-    if (boss) trackY = Math.max(trackY, 32 + BOSS_ROOM + 6);
+    if (boss || heart) trackY = Math.max(trackY, 32 + BOSS_ROOM + 6);
 
     this.push((c) => {
-      c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: biome.color });
+      c.text(name, play.x + 8, 8, { font: 'display', outline: true, color: nameColor });
       c.text(t('hud.depth', depth), play.x + 8, 30, { outline: true });
 
       // cash, top center
@@ -670,13 +833,14 @@ export class Interface {
 
       // narrow enough to leave the depth on the left and the cage's state on the right in view
       if (boss) this.drawBoss(c, boss, cx, Math.min(220, play.w - 100));
+      else if (heart) this.drawHeart(c, heart, cx, Math.min(220, play.w - 100));
       // what just opened in the shop: a plate that drops out from under the cash counter (or the boss bar)
       if (toast) {
         const drop = Math.max(0, 1 - toast.age / 0.12);
         const fade = Math.max(0, Math.min(1, (TOAST_SECONDS - toast.age) / 0.4, toast.age / 0.12));
         const tw = c.textWidth(toast.text) + 30;
         const tx = cx - Math.floor(tw / 2);
-        const ty = (boss ? BOSS_ROOM + 30 : 30) - Math.round(drop * 6);
+        const ty = (boss || heart ? BOSS_ROOM + 30 : 30) - Math.round(drop * 6);
         c.rect(tx + 2, ty + 2, tw, 19, COLORS.ink, 0.35 * fade);
         c.nine('ui_tip', tx, ty, tw, 19, 4, COLORS.white, fade);
         c.sprite(`icon_${toast.icon}`, tx + 4, ty + 2, COLORS.white, fade);
@@ -779,6 +943,44 @@ export class Interface {
     if (boss.locks > 0) rule = t('boss.locks', boss.locks);
     const blink = boss.locks > 0 && (this.session.ticks >> 4) % 2 === 0;
     c.text(rule, cx, by + 20, { align: 'center', color: boss.locks > 0 ? (blink ? RAMPS.rune[5] : RAMPS.rune[4]) : COLORS.dim });
+  }
+
+  /** What the Heart's boss bar shows this tick, or null when it is not near the view (or not met, or broken). */
+  private heartBar(): { hp: number; max: number; chip: number; phase: number } | null {
+    const s = this.session;
+    const h = s.sim.heart;
+    if (!h.alive || !h.met) {
+      this.heartChip = -1;
+      return null;
+    }
+    const top = HEART_TOP * TILE - s.camera.y;
+    if (top > s.display.h + 2 * TILE || top < -(HEART_ROWS + 6) * TILE) return null;
+    let chip = this.heartChip;
+    if (chip < h.hp) chip = h.hp;
+    else chip += (h.hp - chip) * 0.06;
+    this.heartChip = chip;
+    return { hp: h.hp, max: h.max, chip, phase: h.phase };
+  }
+
+  /** The Heart's boss bar: its pool, the white chip of what it just lost, and a pulse on every beat. */
+  private drawHeart(c: UICanvas, heart: { hp: number; max: number; chip: number; phase: number }, cx: number, bw: number): void {
+    const color = RAMPS.heart[5];
+    const bx = cx - Math.floor(bw / 2);
+    const by = 32;
+    const beat = Math.max(0, 1 - heart.phase * 5);
+    c.rect(bx - 4, by - 1, bw + 12, BOSS_ROOM, COLORS.ink, 0.35);
+    c.nine('ui_tip', bx - 6, by - 3, bw + 12, BOSS_ROOM, 4, COLORS.white, 0.92);
+    c.sprite('icon_heart', bx - 3, by - 4, COLORS.white, 1, beat * 0.8);
+    c.text(t('heart.name'), bx + 15, by, { font: 'bold', outline: true, color });
+    c.text(t('heart.hp', formatNumber(Math.ceil(heart.hp)), formatNumber(heart.max)), bx + bw, by, { align: 'right', color: COLORS.dim });
+    const inner = bw - 2;
+    c.rect(bx, by + 11, bw, 6, COLORS.ink);
+    c.rect(bx + 1, by + 12, Math.round((inner * heart.chip) / heart.max), 4, COLORS.white, 0.85);
+    const fill = Math.round((inner * heart.hp) / heart.max);
+    c.rect(bx + 1, by + 12, fill, 4, RAMPS.heart[4]);
+    c.rect(bx + 1, by + 12, fill, 1, COLORS.white, 0.3 + beat * 0.4);
+    if (beat > 0) c.rect(bx + 1, by + 12, fill, 4, RAMPS.heart[6], beat * 0.35);
+    c.text(t('heart.rule'), cx, by + 20, { align: 'center', color: COLORS.dim });
   }
 
   /** A contract in a few words, for the tracker: "12/30 Coal". */
@@ -972,15 +1174,26 @@ export class Interface {
       this.museumNew = piecesOwned(sim.collection) <= 1;
     }
     if (!museum && this.tab === 'museum') this.tab = 'shop';
+    // Tectonics, once a run has reached the Core (and for good after the first Shift)
+    const lg = sim.legacy;
+    const tectonics = sim.shiftOpen || lg.shifts > 0 || lg.shards > 0 || lg.tree.size > 0;
+    if (tectonics && !this.tectonicsShown) {
+      this.tectonicsShown = true;
+      // (a save from before the Shift existed, already at the Core, is told this way)
+      if (lg.shifts === 0) this.tectonicsNew = true;
+    }
+    if (!tectonics && this.tab === 'tectonics') this.tab = 'shop';
     const tabs: { id: Tab; label: string; icon: string }[] = [
       { id: 'shop', label: t('tab.shop'), icon: 'icon_coin' },
       ...(workshop ? [{ id: 'workshop' as Tab, label: t('tab.workshop'), icon: 'icon_anvil' }] : []),
       { id: 'crew', label: t('tab.crew'), icon: 'icon_mole' },
       { id: 'journal', label: t('tab.journal'), icon: 'icon_journal' },
       ...(museum ? [{ id: 'museum' as Tab, label: t('tab.museum'), icon: 'icon_museum' }] : []),
+      ...(tectonics ? [{ id: 'tectonics' as Tab, label: t('tab.tectonics'), icon: 'icon_shard' }] : []),
     ];
     if (this.tab === 'workshop') this.workshopNew = false;
     if (this.tab === 'museum') this.museumNew = false;
+    if (this.tab === 'tectonics') this.tectonicsNew = false;
     const gearW = 22;
     const room = w - 16 - gearW - 2 * (tabs.length - 1);
     // every tab shows its name when they all fit; otherwise only the open one does, the others their icon
@@ -1009,7 +1222,11 @@ export class Interface {
       const width = labels ? Math.floor(room / tabs.length) : on ? openW : iconW;
       const showLabel = labels || on;
       const left = tx;
-      const mark = (tb.id === 'shop' && fresh) || (tb.id === 'workshop' && this.workshopNew) || (tb.id === 'museum' && this.museumNew);
+      const mark =
+        (tb.id === 'shop' && fresh) ||
+        (tb.id === 'workshop' && this.workshopNew) ||
+        (tb.id === 'museum' && this.museumNew) ||
+        (tb.id === 'tectonics' && (this.tectonicsNew || TREE.some((n) => canTake(n.id, lg.tree, lg.shards))));
       tab(
         tb.id,
         left,
@@ -1038,6 +1255,7 @@ export class Interface {
     else if (this.tab === 'crew') this.crewTab(x, 32, w);
     else if (this.tab === 'journal') this.journalTab(x, 32, w);
     else if (this.tab === 'museum') this.museumTab(x, 32, w);
+    else if (this.tab === 'tectonics') this.tectonicsTab(x, 32, w);
     else this.displayTab(x, 32, w);
   }
 
@@ -1752,6 +1970,406 @@ export class Interface {
   // ------------------------------------------------------------ draw
 
   /** True when the pointer is over a panel rather than the shaft. */
+  // ------------------------------------------------------------ the Tectonic Shift
+
+  /** The Tectonics tab: Core Shards, the tree, what a Shift would give now, the cards taken, records of all runs. */
+  private tectonicsTab(x: number, y: number, w: number): void {
+    const s = this.session;
+    const sim = s.sim;
+    const lg = sim.legacy;
+    const left = x + 10;
+    const right = x + w - 10;
+    const inner = w - 20;
+    const shards = t('tectonics.shards', formatNumber(lg.shards));
+    const stats = t('tectonics.stats', lg.shifts, formatNumber(lg.shardsEarned));
+    this.push((c) => {
+      c.sprite('icon_shard', left - 2, y);
+      c.text(shards, left + 17, y + 1, { font: 'bold', color: RAMPS.corePink[4] });
+      c.text(stats, left + 17, y + 11, { color: COLORS.faint });
+    });
+    let row = y + 24;
+    const title = (text: string, note = ''): void => {
+      const ty = row;
+      this.push((c) => {
+        c.text(text, left, ty, { font: 'bold', color: COLORS.gold });
+        if (note) c.text(note, right, ty, { align: 'right', color: COLORS.dim });
+        c.rect(left, ty + 10, inner, 1, RAMPS.ui[5]);
+      });
+      row += 14;
+    };
+    const para = (text: string, color: Color = COLORS.faint): void => {
+      const lines = wrapText(text, inner);
+      const py = row;
+      this.push((c) => lines.forEach((line, i) => c.text(line, left, py + i * 10, { color })));
+      row += lines.length * 10 + 2;
+    };
+
+    // the tree
+    const takeable = TREE.some((n) => canTake(n.id, lg.tree, lg.shards));
+    title(t('tectonics.tree'), t('tectonics.tree.count', lg.tree.size, TREE.length));
+    if (this.button('tectonics:tree', left, row, inner, 14, t('tectonics.tree.open'), takeable ? 'go' : 'normal', t('tectonics.tree.tip'))) this.openTree();
+    row += 20;
+
+    // the Shift
+    title(t('tectonics.shift'));
+    if (!sim.shiftOpen) {
+      para(t('tectonics.shift.locked', SHIFT_FROM_M));
+      const k = Math.min(1, s.depth / SHIFT_FROM_M);
+      const by = row;
+      this.push((c) => {
+        c.rect(left, by, inner, 4, COLORS.ink, 0.8);
+        c.rect(left + 1, by + 1, Math.round((inner - 2) * k), 2, RAMPS.corePink[3]);
+      });
+      row += 10;
+    } else {
+      para(t('tectonics.shift.text'));
+      let slabs = 0;
+      for (let b = 0; b < BIOME_COUNT; b++) if (sim.slabs.isBroken(b)) slabs++;
+      const cash = Math.floor(Math.sqrt(Math.max(0, sim.earned) / SHARDS_CASH_UNIT));
+      const total = sim.shardsNow;
+      const raw = SHARDS_BASE + SHARDS_PER_SLAB * slabs + cash + (sim.heartBroken ? SHARDS_HEART : 0);
+      const parts: [string, number][] = [
+        [t('tectonics.part.base'), SHARDS_BASE],
+        [t('tectonics.part.slabs', slabs), SHARDS_PER_SLAB * slabs],
+      ];
+      if (cash > 0) parts.push([t('tectonics.part.cash'), cash]);
+      if (sim.heartBroken) parts.push([t('tectonics.part.heart'), SHARDS_HEART]);
+      if (total > raw) parts.push([t('tectonics.part.bonus'), total - raw]);
+      const gy = row;
+      const gain = t('tectonics.shift.gain', formatNumber(total));
+      this.push((c) => {
+        c.sprite('icon_shard', left - 2, gy - 2);
+        c.text(gain, left + 17, gy + 2, { font: 'bold', color: RAMPS.corePink[4] });
+        parts.forEach(([label, n], i) => {
+          c.text(label, left + 4, gy + 18 + i * 10, { color: COLORS.dim });
+          c.text(`+${n}`, right, gy + 18 + i * 10, { align: 'right', color: COLORS.cream });
+        });
+      });
+      row += 18 + parts.length * 10 + 4;
+      if (this.button('tectonics:shift', left, row, inner, 14, t('tectonics.shift.button'), 'go')) this.shiftConfirm = true;
+      row += 20;
+    }
+
+    // the cards taken, each with how often
+    title(t('tectonics.cards'), lg.cards.length > 0 ? String(lg.cards.length) : '');
+    if (lg.cards.length === 0) para(t('tectonics.cards.none'));
+    else {
+      const kinds = CARD_IDS.filter((id) => lg.count(id) > 0);
+      const per = Math.max(1, Math.floor(inner / 22));
+      kinds.forEach((id, i) => {
+        const cx0 = left + (i % per) * 22;
+        const cy0 = row + Math.floor(i / per) * 22;
+        const n = lg.count(id);
+        if (this.input.over(cx0, cy0, 20, 20)) this.tip = `${cardName(id)}: ${cardGain(id)}. ${cardCost(id)}.`;
+        this.push((c) => {
+          c.nine('ui_slot', cx0, cy0, 20, 20, 4);
+          c.sprite(`icon_${CARD_ICONS[id]}`, cx0 + 2, cy0 + 2);
+          if (n > 1) c.text(String(n), cx0 + 19, cy0 + 12, { font: 'bold', outline: true, align: 'right', color: COLORS.gold });
+        });
+      });
+      row += Math.ceil(kinds.length / per) * 22 + 2;
+    }
+    if (lg.heartBroken) para(t('tectonics.heart'), RAMPS.heart[5]);
+
+    // records of all runs
+    row += 2;
+    title(t('journal.legacy'));
+    const lines: [string, string][] = [
+      [t('journal.bestDepth'), t('hud.meters', Math.max(lg.bestDepth, s.depth))],
+      [t('journal.lifetime'), formatCash(lg.pastEarned + sim.earned + 1e-6)],
+    ];
+    if (lg.fastestCore > 0) {
+      const minutes = Math.floor((lg.fastestCore * TICK_DT) / 60);
+      lines.push([t('journal.fastest'), t('journal.time.value', Math.floor(minutes / 60), minutes % 60)]);
+    }
+    const ly = row;
+    this.push((c) =>
+      lines.forEach(([label, value], i) => {
+        c.text(label, left, ly + i * 11, { color: COLORS.dim });
+        c.text(value, right, ly + i * 11, { align: 'right', color: COLORS.cream });
+      }),
+    );
+  }
+
+  /** While the ground heaves before the cards: the play area takes no clicks. */
+  private blockPlay(): void {
+    const { play } = this.session.layout;
+    if (this.session.input.over(play.x, play.y, play.w, play.h)) this.blocksPointer = true;
+  }
+
+  /**
+   * The Tectonic Tree over the play area: a constellation of 45 nodes, a
+   * spine and three branches. A lit node can be taken with a click; each
+   * link shows whether the way to it is open.
+   */
+  private treeOverlay(): void {
+    const s = this.session;
+    const lg = s.sim.legacy;
+    const { play } = s.layout;
+    const input = this.input;
+    this.blockPlay();
+    const fade = Math.min(1, this.treeAge / 0.15);
+    const cx = play.x + Math.floor(play.w / 2);
+    const stepX = Math.min(TREE_STEP_X, Math.floor((play.w - 30) / (TREE_MAX_X - TREE_MIN_X + 1)));
+    const stepY = Math.min(TREE_STEP_Y, Math.floor((play.h - 108) / (TREE_MAX_Y - TREE_MIN_Y + 1)));
+    const top = 62;
+    const at = (x: number, y: number): [number, number] => [cx + x * stepX, top + (TREE_MAX_Y - y) * stepY + 9];
+    const shards = t('tree.shards', formatNumber(lg.shards));
+    this.push((c) => {
+      c.rect(play.x, 0, play.w, play.h, COLORS.ink, 0.9 * fade);
+      c.text(t('tree.title'), cx, 10, { font: 'display', outline: true, align: 'center', color: RAMPS.corePink[4], alpha: fade });
+      c.sprite('icon_shard', cx - Math.floor(c.textWidth(shards, 'bold') / 2) - 18, 31, COLORS.white, fade);
+      c.text(shards, cx, 35, { font: 'bold', outline: true, align: 'center', color: COLORS.cream, alpha: fade });
+      c.text(t('tree.sub'), cx, 47, { align: 'center', color: COLORS.faint, alpha: fade });
+      // the links first, under the nodes
+      for (const node of TREE) {
+        if (!node.from) continue;
+        const parent = treeNode(node.from);
+        const [x0, y0] = at(parent.x, parent.y);
+        const [x1, y1] = at(node.x, node.y);
+        const lit = lg.tree.has(node.id);
+        const open = lg.tree.has(parent.id);
+        const color = lit ? BRANCH_COLORS[node.branch] : open ? COLORS.cream : RAMPS.ui[4];
+        const alpha = (lit ? 0.9 : open ? 0.45 : 0.6) * fade;
+        if (y0 === y1) c.rect(Math.min(x0, x1), y0 - 1, Math.abs(x1 - x0), 2, color, alpha);
+        else c.rect(x0 - 1, Math.min(y0, y1), 2, Math.abs(y1 - y0), color, alpha);
+      }
+    });
+    // the branches' names, in empty places of the grid beside their first nodes
+    const labels: [Branch, number, number][] = [
+      ['spine', 0, -1.1],
+      ['force', -2.5, -0.35],
+      ['fortune', 2, 4],
+      ['machines', -1.5, 6],
+    ];
+    this.push((c) => {
+      for (const [b, nx, ny] of labels) {
+        const [lx, ly] = at(nx, ny);
+        c.text(branchName(b).toUpperCase(), Math.round(lx), Math.round(ly) - 4, { align: 'center', color: BRANCH_COLORS[b], alpha: 0.85 * fade });
+      }
+    });
+    const flash = this.nodeFlash;
+    for (const node of TREE) {
+      const [nx, ny] = at(node.x, node.y);
+      const size = node.keystone ? 22 : 18;
+      const x = nx - Math.floor(size / 2);
+      const y = ny - Math.floor(size / 2);
+      const id = `tree:${node.id}`;
+      this.rects.set(id, { x, y, w: size, h: size });
+      const owned = lg.tree.has(node.id);
+      const open = reachable(node.id, lg.tree);
+      const afford = !owned && open && lg.shards >= node.cost;
+      const hot = input.over(x, y, size, size);
+      if (hot && input.pressed) this.pressedId = id;
+      if (input.released && this.pressedId === id) {
+        this.pressedId = '';
+        if (hot) {
+          if (afford) s.treeQueue = node.id;
+          else if (!owned) s.audio.deny();
+        }
+      }
+      if (hot) {
+        const head = `${nodeName(node.id)}${node.keystone ? ` (${t('tree.keystone')})` : ''}: ${nodeText(node.id)}.`;
+        const state = owned
+          ? t('tree.owned')
+          : !open && node.from
+            ? t('tree.needs', nodeName(node.from))
+            : afford
+              ? t('tree.price', node.cost)
+              : `${t('tree.price', node.cost)}. ${t('tree.short')}`;
+        this.tip = `${head} ${state}`;
+      }
+      const color = BRANCH_COLORS[node.branch];
+      const glow = afford ? 0.5 + 0.5 * Math.sin(this.treeAge * 5 + node.x) : 0;
+      const pop = flash && flash.id === node.id ? Math.max(0, 1 - flash.age / 0.5) : 0;
+      const icon = `icon_${NODE_ICONS[node.id]}`;
+      this.push((c) => {
+        if (owned) c.rect(x - 2, y - 2, size + 4, size + 4, color, 0.18 * fade);
+        if (afford) c.rect(x - 2, y - 2, size + 4, size + 4, color, (0.2 + glow * 0.35) * fade);
+        c.nine(owned ? 'ui_tab_on' : 'ui_slot', x, y, size, size, 4, COLORS.white, fade);
+        if (node.keystone) {
+          c.rect(x + 1, y + 1, size - 2, 1, owned || afford ? COLORS.gold : RAMPS.ui[5], fade);
+          c.rect(x + 1, y + size - 2, size - 2, 1, owned || afford ? COLORS.gold : RAMPS.ui[5], fade);
+        }
+        const ix = x + Math.floor((size - 16) / 2);
+        const iy = y + Math.floor((size - 16) / 2);
+        if (owned || afford) c.sprite(icon, ix, iy, COLORS.white, fade);
+        else if (open) c.sprite(icon, ix, iy, RAMPS.ui[6], 0.75 * fade);
+        else c.sprite(icon, ix, iy, RAMPS.ui[3], 0.8 * fade);
+        if (hot) c.rect(x + 1, y + 1, size - 2, size - 2, COLORS.white, 0.12);
+        if (pop > 0) c.rect(x - 3, y - 3, size + 6, size + 6, COLORS.white, 0.6 * pop);
+        // what it costs, under the nodes that can be taken next
+        if (!owned && open) c.text(String(node.cost), nx, y + size + 1, { align: 'center', outline: true, color: afford ? COLORS.cream : COLORS.faint, alpha: fade });
+      });
+    }
+    const by = play.h - 20;
+    if (this.button('tree:close', cx - 30, by, 60, 13, t('tree.close')) || input.keyPressed('Escape')) this.treeOpen = false;
+  }
+
+  /** "Make a Tectonic Shift?": what it gives, what it keeps and what it takes. */
+  private confirmOverlay(): void {
+    const s = this.session;
+    const sim = s.sim;
+    const { play } = s.layout;
+    this.blockPlay();
+    const cx = play.x + Math.floor(play.w / 2);
+    const pw = Math.min(280, play.w - 20);
+    const keeps = wrapText(t('shift.keeps'), pw - 24);
+    const resets = wrapText(t('shift.resets'), pw - 24);
+    const ph = 64 + (keeps.length + resets.length) * 10 + 24;
+    const px = cx - Math.floor(pw / 2);
+    const py = Math.max(40, Math.floor((play.h - ph) / 2) - 10);
+    const gain = t('shift.confirm.gain', formatNumber(sim.shardsNow));
+    this.push((c) => {
+      c.rect(play.x, 0, play.w, play.h, COLORS.ink, 0.55);
+      c.rect(px + 3, py + 3, pw, ph, COLORS.ink, 0.5);
+      c.nine('ui_panel', px, py, pw, ph, 6);
+      c.text(t('shift.confirm.title'), cx, py + 10, { font: 'bold', align: 'center', color: RAMPS.corePink[4] });
+      c.sprite('icon_shard', px + 12, py + 26);
+      c.text(gain, px + 32, py + 30, { color: COLORS.cream });
+      keeps.forEach((line, i) => c.text(line, px + 12, py + 50 + i * 10, { color: COLORS.good }));
+      resets.forEach((line, i) => c.text(line, px + 12, py + 54 + (keeps.length + i) * 10, { color: COLORS.dim }));
+    });
+    const by = py + ph - 22;
+    if (this.button('shift:go', cx - 66, by, 62, 14, t('shift.go'), 'go')) {
+      this.shiftConfirm = false;
+      this.treeOpen = false;
+      s.beginShift();
+    }
+    if (this.button('shift:cancel', cx + 4, by, 62, 14, t('shift.cancel')) || this.input.keyPressed('Escape')) this.shiftConfirm = false;
+  }
+
+  /**
+   * The Shift's three cards over the whole screen: each a rule for every
+   * world from now on, what it gives and what it costs. One must be taken
+   * for the Shift to happen; Back returns to the run as it was.
+   */
+  private cardOverlay(): void {
+    const s = this.session;
+    const lg = s.sim.legacy;
+    const input = this.input;
+    const { play } = s.layout;
+    const offer = s.shiftCards;
+    const age = this.cardsAge;
+    const fade = Math.min(1, age / 0.3);
+    const W = s.display.w;
+    const H = s.display.h;
+    const cx = play.x + Math.floor(play.w / 2);
+    const cw = CARD_W + 6;
+    const ch = CARD_H;
+    const gap = 10;
+    const total = offer.length * cw + (offer.length - 1) * gap;
+    const x0 = cx - Math.floor(total / 2);
+    const y0 = Math.max(70, Math.floor((H - ch) / 2) - 6);
+    const ready = age >= CARD_GUARD;
+    this.push((c) => {
+      c.rect(0, 0, W, H, COLORS.ink, 0.8 * fade);
+      c.text(t('shift.cards.title'), cx, y0 - 46, { font: 'display', outline: true, align: 'center', color: RAMPS.corePink[4], alpha: fade });
+      c.text(t('shift.cards.sub'), cx, y0 - 22, { align: 'center', outline: true, color: COLORS.cream, alpha: fade });
+    });
+    offer.forEach((id, i) => {
+      const k = Math.max(0, Math.min(1, (age - 0.1 - i * 0.12) / 0.3));
+      const ease = 1 - (1 - k) * (1 - k);
+      const x = x0 + i * (cw + gap);
+      const hot = ready && input.over(x, y0, cw, ch);
+      const y = y0 + Math.round((1 - ease) * 26) - (hot ? 3 : 0);
+      const key = `card:${i}`;
+      this.rects.set(key, { x, y: y0, w: cw, h: ch });
+      if (hot && input.pressed) this.pressedId = key;
+      if (input.released && this.pressedId === key) {
+        this.pressedId = '';
+        if (hot) s.chooseCard(id);
+      }
+      const name = wrapText(cardName(id), cw - 14, 'bold');
+      const gain = wrapText(cardGain(id), cw - 14);
+      const cost = wrapText(cardCost(id), cw - 14);
+      const n = lg.count(id);
+      const mid = x + Math.floor(cw / 2);
+      this.push((c) => {
+        if (k <= 0) return;
+        const a = ease;
+        c.rect(x + 3, y + 3, cw, ch, COLORS.ink, 0.5 * a);
+        c.nine('ui_panel', x, y, cw, ch, 6, COLORS.white, a);
+        // a stone tablet: the frame in the core's color
+        c.rect(x + 3, y + 3, cw - 6, 1, RAMPS.corePink[3], a);
+        c.rect(x + 3, y + ch - 4, cw - 6, 1, RAMPS.corePink[3], a);
+        c.rect(x + 3, y + 3, 1, ch - 6, RAMPS.corePink[3], a);
+        c.rect(x + cw - 4, y + 3, 1, ch - 6, RAMPS.corePink[3], a);
+        if (hot) c.rect(x + 4, y + 4, cw - 8, ch - 8, COLORS.white, 0.07);
+        c.text(t('card.label'), mid, y + 9, { align: 'center', color: RAMPS.corePink[4], alpha: a });
+        const ix = mid - 12;
+        const iy = y + 22;
+        c.rect(ix - 4, iy - 4, 32, 32, RAMPS.corePink[3], 0.1 * a);
+        c.nine('ui_slot', ix, iy, 24, 24, 4, COLORS.white, a);
+        c.sprite(`icon_${CARD_ICONS[id]}`, ix + 4, iy + 4, COLORS.white, a);
+        name.forEach((line, j) => c.text(line, mid, y + 54 + j * 10, { font: 'bold', align: 'center', color: COLORS.cream, alpha: a }));
+        let ly = y + 58 + name.length * 10;
+        gain.forEach((line, j) => c.text(line, mid, ly + j * 10, { align: 'center', color: COLORS.good, alpha: a }));
+        ly += gain.length * 10 + 4;
+        cost.forEach((line, j) => c.text(line, mid, ly + j * 10, { align: 'center', color: COLORS.bad, alpha: a }));
+        if (n > 0) c.text(t('card.taken', n), mid, y + ch - 15, { align: 'center', color: COLORS.gold, alpha: a });
+      });
+    });
+    const by = y0 + ch + 12;
+    if (this.button('shift:back', cx - 30, by, 60, 13, t('shift.back')) || (ready && input.keyPressed('Escape'))) s.cancelShift();
+  }
+
+  /** Welcome back: how long the game was closed and what the mine earned meanwhile. */
+  private welcomeOverlay(): void {
+    const s = this.session;
+    const gain = s.welcome;
+    if (!gain) return;
+    const { play } = s.layout;
+    const W = s.display.w;
+    const H = s.display.h;
+    const cx = play.x + Math.floor(play.w / 2);
+    const pw = Math.min(260, play.w - 20);
+    const ph = 104;
+    const px = cx - Math.floor(pw / 2);
+    const py = Math.floor((H - ph) / 2) - 16;
+    const away = t('welcome.away', awayText(gain.seconds));
+    const earned = wrapText(t('welcome.earned', formatCash(gain.cash + 1e-6)), pw - 24);
+    const rate = t('welcome.rate', `${Math.round(gain.efficiency * 100)}%`, Math.round(OFFLINE_CAP_SECONDS / 3600));
+    const amount = formatCash(gain.cash + 1e-6);
+    this.push((c) => {
+      c.rect(0, 0, W, H, COLORS.ink, 0.6);
+      c.rect(px + 3, py + 3, pw, ph, COLORS.ink, 0.5);
+      c.nine('ui_panel', px, py, pw, ph, 6);
+      c.text(t('welcome.title'), cx, py + 10, { font: 'bold', align: 'center', color: COLORS.gold });
+      c.text(away, cx, py + 24, { align: 'center', color: COLORS.cream });
+      const aw = c.textWidth(amount, 'display') + 20;
+      c.sprite('icon_coin', cx - Math.floor(aw / 2), py + 38);
+      c.text(amount, cx - Math.floor(aw / 2) + 20, py + 40, { font: 'display', outline: true, color: COLORS.gold });
+      earned.slice(0, 1).forEach((line) => c.text(line, cx, py + 60, { align: 'center', color: COLORS.dim }));
+      c.text(rate, cx, py + 70, { align: 'center', color: COLORS.faint });
+    });
+    if (this.button('welcome:collect', cx - 32, py + ph - 22, 64, 14, t('welcome.collect'), 'go') || this.input.keyPressed('Escape')) s.collectWelcome();
+  }
+
+  /** The credits, after the Heart: lines rising over a dark screen; a click (after a moment) goes on. */
+  private creditsOverlay(): void {
+    const s = this.session;
+    const age = s.credits ?? 0;
+    const W = s.display.w;
+    const H = s.display.h;
+    const cx = Math.floor(W / 2);
+    const fade = Math.min(1, age / 1.5);
+    const scroll = age * CREDIT_SPEED;
+    this.push((c) => {
+      c.rect(0, 0, W, H, COLORS.ink, 0.92 * fade);
+      CREDIT_LINES.forEach((id, i) => {
+        const y = Math.round(H * 0.75 - scroll + i * CREDIT_GAP + (i > 0 ? 16 : 0));
+        if (y < -20 || y > H) return;
+        const edge = Math.min(1, Math.max(0, (y + 10) / 50), Math.max(0, (H - y) / 50));
+        if (i === 0) c.text(t(id), cx, y, { font: 'display', outline: true, align: 'center', color: RAMPS.corePink[4], alpha: edge * fade });
+        else c.text(t(id), cx, y, { align: 'center', color: i === CREDIT_LINES.length - 1 ? RAMPS.abyssGlow[4] : COLORS.cream, alpha: edge * fade });
+      });
+      if (age > 2) c.text(t('credits.skip'), cx, H - 16, { align: 'center', color: COLORS.faint, alpha: Math.min(1, age - 2) * 0.8 });
+    });
+    const done = H * 0.75 + CREDIT_LINES.length * CREDIT_GAP + 40 < scroll;
+    if (done || (age > 1 && (s.input.pressed || s.input.keyPressed('Escape')))) s.endCredits();
+  }
+
   get hasTip(): boolean {
     return this.tip !== '';
   }

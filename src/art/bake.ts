@@ -13,7 +13,7 @@
  * back wall gets contact shadows. Pure CPU code with no DOM, so it is unit
  * tested and can run anywhere.
  */
-import { TILE, WORLD_COLS } from '../config';
+import { TILE } from '../config';
 import { Mat, isSlabMat, matRamp, material, pick, sample, wallRamp, type MatId } from './materials';
 import { ihash, rnd, smoothstep, vnoise } from './noise';
 import { findAt, findPix } from './finds';
@@ -34,6 +34,8 @@ export interface BakeSource {
   find(col: number, row: number): number;
   /** How cracked a slab cell is: 0 = whole, 1..4 = the damage levels of a fight. */
   slabCrack(col: number, row: number): number;
+  /** The columns whose face toward the shaft is steel casing: left, right (one further in with Narrow Shaft). */
+  readonly casing: readonly [number, number];
 }
 
 const NORMAL_STRENGTH = 2.6;
@@ -66,7 +68,7 @@ function surfaceDecor(src: BakeSource, wx: number, c: number, r: number, lx: num
   pocc = 0;
   if (r !== -1 || !src.solid(c, 0)) return;
   // the shaft casing pokes out of the ground as a collar
-  if ((c === -1 && lx >= TILE - CASING_W) || (c === WORLD_COLS && lx < CASING_W)) {
+  if ((c === src.casing[0] && lx >= TILE - CASING_W) || (c === src.casing[1] && lx < CASING_W)) {
     if (ly >= TILE - 5) {
       const top = ly === TILE - 5;
       put(RAMPS.steel[top ? 4 : ly === TILE - 1 ? 1 : 3], 0.9, 1);
@@ -148,9 +150,9 @@ function pixel(src: BakeSource, wx: number, wy: number): void {
 
   if (solid) {
     // steel casing on the shaft's side walls
-    const casing = (c === -1 && lx >= T - CASING_W) || (c === WORLD_COLS && lx < CASING_W);
+    const casing = (c === src.casing[0] && lx >= T - CASING_W) || (c === src.casing[1] && lx < CASING_W);
     if (casing) {
-      const k = c === -1 ? T - 1 - lx : lx; // 0 = face toward the shaft
+      const k = c === src.casing[0] ? T - 1 - lx : lx; // 0 = face toward the shaft
       const rivet = (wy & 15) >= 6 && (wy & 15) <= 7 && k >= 2 && k <= 3;
       const seam = (wy & 31) === 0;
       const shade = seam ? 1 : rivet ? 5 : [1, 4, 3, 2, 0][k];

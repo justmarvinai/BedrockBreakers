@@ -17,7 +17,12 @@ import { RAMPS, blue, green, red, type Color } from '../art/ramps';
 import { BIT_FRAMES, CAGE_TIERS, GEM_VARIANTS, PICK_ANGLES, buildSprites } from '../art/sprites';
 import { ICON_NAMES, buildUiKit } from '../art/uikit';
 import { CART_FRAMES, GOLDEN_VARIANTS, buildMetaSprites } from '../art/meta';
+import { HEART_TOP } from '../config';
 import { ORES } from '../game/ores';
+import { Tile } from '../game/tiles';
+import { World } from '../game/world';
+import { HEART_CHAMBER_TOP } from '../game/worldgen';
+import { bakeSource } from '../view/terrain';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -186,6 +191,7 @@ function ruinsSource(): BakeSource {
   };
   return {
     seed: 4242,
+    casing: [-1, 24],
     solid: (c, r) => r >= 0 && !open(c, r),
     ground: (c, r) => {
       const y = r - top;
@@ -212,6 +218,7 @@ function slabSource(slab: MatId, ground: MatId, crack = false): BakeSource {
   const open = (c: number, r: number): boolean => r < 4 && c >= 7 && c <= 12 && !(r === 3 && (c === 7 || c === 12));
   return {
     seed: 4242,
+    casing: [-1, 24],
     solid: (c, r) => r >= 0 && !open(c, r),
     ground: (_c, r) => (r >= 4 && r <= 6 ? slab : ground),
     wall: () => ground,
@@ -246,6 +253,7 @@ function sceneSource(top: number, ground: MatId, caveIn = false): BakeSource {
   const isFind = (c: number, r: number): boolean => !pile(c, r) && ((c === 2 && r - top === 2) || (c === 17 && r - top === 1) || (c === 10 && r - top === 8));
   return {
     seed: 4242,
+    casing: [-1, 24],
     solid: (c, r) => r >= 0 && (!open(c, r) || pile(c, r)),
     ground: (c, r) => {
       if (pile(c, r)) return kind.rubble;
@@ -377,6 +385,7 @@ export function mountGallery(root: HTMLElement): void {
     ['magma', 420, Mat.Magma],
     ['ruins', 520, Mat.Ruin],
     ['core', 620, Mat.Core],
+    ['the abyss', 760, Mat.Core],
   ] as const) {
     const scene = sceneLayers(top, ground);
     const row = el('div', 'row');
@@ -390,6 +399,20 @@ export function mountGallery(root: HTMLElement): void {
     const row3 = el('div', 'row');
     row3.append(view(after, 'color', 2, `${name} after a cave-in: color`, true), view(after, 'lit', 2, 'lit', true));
     root.append(row3);
+  }
+
+  // ---- the Heart in its chamber (a real world, the shaft dug down through the chamber's ceiling)
+  {
+    const world = new World(4242);
+    for (let r = 0; r < HEART_CHAMBER_TOP; r++) for (let c = 10; c <= 13; c++) world.setTile(c, r, Tile.Air);
+    world.deepestDug = HEART_CHAMBER_TOP - 1;
+    const w = 24 * 16;
+    const h = 14 * 16;
+    const out = new TerrainBaker(bakeSource(world)).bake(0, (HEART_TOP - 1) * 16, w, h);
+    const l: Layers = { w, h, color: out.color.slice(), aux: out.aux.slice() };
+    const row = el('div', 'row');
+    row.append(view(l, 'color', 2, 'the Heart in its chamber, under The Bedrock', true), view(l, 'lit', 2, 'lit', true));
+    root.append(row);
   }
 
   // ---- the Ruins' built things

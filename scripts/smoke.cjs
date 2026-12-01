@@ -539,6 +539,50 @@ async function main() {
     assert.equal(s.levels.pickPower, levelBefore, 'and so did the upgrades');
     assert.equal(s.glError, '', 'rendering resumed without errors');
 
+    // ---- milestone 8: at the Core (a debug edit) the Tectonics tab shows what a Shift gives;
+    // the tree opens and takes a node with a real click; the Shift is confirmed, the ground
+    // heaves, a card is taken with a click, and a new run begins in a new world
+    step = 'shift';
+    await page.evaluate(() => {
+      const g = window.__bb.game;
+      for (let i = 0; i < 7; i++) g.jumpDown();
+      g.sim.legacy.shards = 3;
+    });
+    await page.waitForFunction(() => window.__bb.game.sim.shiftOpen, null, { timeout: 5000 });
+    await page.waitForTimeout(200);
+    await press('tab:tectonics');
+    assert.equal((await state()).tab, 'tectonics', 'the Tectonics tab opens at the Core');
+    await press('tectonics:tree');
+    assert.ok(await page.evaluate(() => window.__bb.game.ui.treeOpen), 'the tree opens');
+    await press('tree:faultLine');
+    await page.waitForFunction(() => window.__bb.game.sim.legacy.tree.has('faultLine'), null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.__bb.game.sim.legacy.shards), 2, 'the node cost its shard');
+    await press('tree:close');
+    assert.ok(!(await page.evaluate(() => window.__bb.game.ui.treeOpen)), 'and closes');
+    await press('tectonics:shift');
+    await press('shift:go');
+    await page.waitForFunction(() => window.__bb.game.shiftStage === 'cards', null, { timeout: 10000 });
+    await page.waitForTimeout(900); // the cards take no click in their first moment
+    const seedOld = await page.evaluate(() => window.__bb.game.world.seed);
+    const offered = await page.evaluate(() => window.__bb.game.shiftCards[0]);
+    await press('card:0');
+    await page.waitForFunction(() => window.__bb.game.sim.legacy.shifts === 1, null, { timeout: 5000 });
+    s = await state();
+    assert.equal(s.depth, 0, 'the new run starts at the surface');
+    const shifted = await page.evaluate(() => {
+      const g = window.__bb.game;
+      const lg = g.sim.legacy;
+      return { seed: g.world.seed, cards: [...lg.cards], treeOpen: g.ui.treeOpen, shards: lg.shards, faultLine: lg.tree.has('faultLine'), cash: g.sim.cash };
+    });
+    assert.notEqual(shifted.seed, seedOld, 'in a new world');
+    assert.deepEqual(shifted.cards, [offered], 'with the card that was taken');
+    assert.ok(shifted.shards >= 34, `and the Shift's shards (${shifted.shards})`);
+    assert.ok(shifted.faultLine, 'the tree stays');
+    assert.equal(shifted.cash, 0, 'the cash does not');
+    assert.ok(shifted.treeOpen, 'the tree opens on the new run');
+    await press('tree:close');
+    assert.equal(s.glError, '', 'the Shift renders without WebGL errors');
+
     // ---- saving: an unseeded run is written to storage and comes back after a reload
     step = 'save';
     await page.goto(base + '/?q=low', { waitUntil: 'networkidle' });
@@ -581,6 +625,35 @@ async function main() {
     await page.waitForFunction(() => window.__bb !== undefined);
     await page.waitForTimeout(300);
     assert.equal((await state()).cash, 123, 'closing the page saves');
+    // the mine went on selling while the game was closed: two hours later a panel says what it
+    // earned, the run waits under it, and Collect closes it
+    await page.evaluate(() => {
+      const g = window.__bb.game;
+      g.sim.incomeRate = 5;
+      g.save();
+      // (no save on leaving this time: it would write over the clock set back here)
+      g.store = null;
+      const k = 'bedrock-breakers/slot1';
+      const d = JSON.parse(localStorage.getItem(k));
+      d.savedAt -= 2 * 3600 * 1000;
+      localStorage.setItem(k, JSON.stringify(d));
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__bb !== undefined);
+    await page.waitForTimeout(300);
+    const away = await page.evaluate(() => {
+      const g = window.__bb.game;
+      return { welcome: g.welcome !== null, cash: g.sim.cash, ticks: g.sim.ticks };
+    });
+    assert.ok(away.welcome, 'the welcome-back panel is up');
+    assert.ok(Math.abs(away.cash - (123 + 5 * 7200 * 0.5)) < 1, `the time away was paid at half the income rate (${away.cash})`);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__bb.game.sim.ticks), away.ticks, 'the run waits under the panel');
+    await press('welcome:collect');
+    assert.equal(await page.evaluate(() => window.__bb.game.welcome), null, 'Collect closes it');
+    await page.evaluate(() => {
+      window.__bb.game.sim.cash = 123;
+    });
     // "New game" needs two clicks and erases the save
     await press('tab:display');
     await press('save:reset');

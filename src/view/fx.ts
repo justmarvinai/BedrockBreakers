@@ -751,6 +751,78 @@ export class Fx {
     this.trauma = Math.min(1, this.trauma + 0.2);
   }
 
+  // ---------------------------------------------------- milestone 8
+
+  /** A blow on the Heart: chips of its rock, pink sparks, a flush of its light. */
+  heartHit(x: number, y: number, heavy: boolean): void {
+    const colors = chipColors(Mat.Heart);
+    for (let i = 0; i < (heavy ? 8 : 3); i++) {
+      this.chips.spawn(x + rand(-5, 5), y + rand(-4, 2), rand(-90, 90), rand(-170, -50), rand(0.5, 1.1), heavy && i < 3 ? 2 : 1, colors[i % colors.length]);
+    }
+    const [r, g, b] = rgb01(RAMPS.corePink[4]);
+    for (let i = 0; i < (heavy ? 10 : 4); i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(60, heavy ? 200 : 130);
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 40, rand(0.25, 0.5), 300, 1, r, g, b, rand(1.4, 2.2), 1.6, 0.4);
+    }
+    this.light(x, y, heavy ? 80 : 50, r, g, b, heavy ? 1.5 : 0.8, 0.14);
+    this.trauma = Math.min(1, this.trauma + (heavy ? 0.14 : 0.04));
+  }
+
+  /**
+   * The Heart breaks: the brightest moment of the game. A white-out, the
+   * picture splitting into its colors, rings through everything, a fountain
+   * of the Heart's rock and of pink and white light, beams, and a light that
+   * fills the chamber and fades slowly.
+   */
+  heartBreak(x: number, y: number): void {
+    this.flash = Math.max(this.flash, 1 * this.flashScale);
+    this.chroma = Math.max(this.chroma, 6 * this.flashScale);
+    this.trauma = 1;
+    this.rings.push({ x, y, age: 0, life: 0.6, reach: 260, strength: 9 });
+    this.rings.push({ x, y, age: -0.15, life: 0.9, reach: 420, strength: 5 });
+    this.rings.push({ x, y, age: -0.4, life: 1.2, reach: 560, strength: 3 });
+    const colors = chipColors(Mat.Heart);
+    for (let i = 0; i < 70; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(80, 320);
+      this.chips.spawn(x + rand(-30, 30), y + rand(-24, 24), Math.cos(a) * v, Math.sin(a) * v - 120, rand(0.8, 1.8), Math.random() < 0.4 ? 2 : 1, colors[i % colors.length]);
+    }
+    const [r, g, b] = rgb01(RAMPS.corePink[4]);
+    for (let i = 0; i < 120; i++) {
+      const a = Math.random() * 6.283;
+      const v = rand(60, 420);
+      const white = i % 4 === 0;
+      this.particles.spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 60, rand(0.6, 1.8), 120, 1, white ? 1 : r, white ? 1 : g, white ? 1 : b, rand(2, 3.6), 2, 0.6);
+    }
+    for (let k = -1; k <= 1; k++) this.beams.push({ x: x + k * 26, y, r, g, b, age: 0, life: 2.6, height: 220 });
+    this.light(x, y, 300, r, g, b, 4, 2.5, 40);
+    this.light(x, y, 180, 1, 1, 1, 3, 0.4);
+    for (let i = 0; i < 8; i++) this.puff(x + rand(-120, 120), y + rand(-50, 50), Mat.Heart, 1.3);
+  }
+
+  /** The ground heaves before a Tectonic Shift: the view shakes ever harder and dust falls everywhere. */
+  shiftHeave(x0: number, x1: number, y0: number, y1: number, k: number): void {
+    this.trauma = Math.min(1, Math.max(this.trauma, 0.3 + k * 0.7));
+    this.chroma = Math.max(this.chroma, k * 2 * this.flashScale);
+    if (Math.random() < 0.3 + k * 0.5) this.puff(rand(x0, x1), rand(y0, y1), Mat.Rock, 0.6 + k * 0.6);
+  }
+
+  /** The Shift happens: a white-out, and a ring through everything. */
+  shiftFlash(x: number, y: number): void {
+    this.flash = Math.max(this.flash, 1 * this.flashScale);
+    this.chroma = Math.max(this.chroma, 4 * this.flashScale);
+    this.rings.push({ x, y, age: 0, life: 0.8, reach: 500, strength: 7 });
+  }
+
+  /** A slab fragment comes up out of a cave-in (Plate Tectonics). */
+  fragment(x: number, y: number): void {
+    this.cores(x, y, 1);
+    const [r, g, b] = rgb01(RAMPS.plateCore[4]);
+    this.light(x, y, 70, r, g, b, 1.6, 0.6);
+    this.beams.push({ x, y, r, g, b, age: 0, life: 1.1, height: 80 });
+  }
+
   /** A tremor: the view shakes hard and dust comes down all over it. */
   tremorShake(x0: number, x1: number, y0: number, y1: number): void {
     this.trauma = Math.min(1, this.trauma + 0.7);

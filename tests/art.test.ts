@@ -26,6 +26,7 @@ function roomSource(): BakeSource {
   const open = (c: number, r: number): boolean => r >= 2 && r <= 4 && c >= 3 && c <= 8;
   return {
     seed: 99,
+    casing: [-1, 24],
     solid: (c, r) => r >= 0 && !open(c, r),
     ground: (c) => (c % 5 === 0 ? Mat.Rock : Mat.Soil),
     wall: () => Mat.Soil,

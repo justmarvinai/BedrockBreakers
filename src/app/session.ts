@@ -2,9 +2,9 @@ import { Find, crystalIsMagenta } from '../art/finds';
 import { isStone } from '../art/materials';
 import { ihash } from '../art/noise';
 import { oreAt } from '../art/ore';
-import { BIOME_LOOKS, COLORS, RAMPS, RARITY_COLORS, rgb01, type BiomeLook } from '../art/ramps';
+import { ABYSS_LOOK, BIOME_LOOKS, COLORS, RAMPS, RARITY_COLORS, rgb01, type BiomeLook } from '../art/ramps';
 import { CRACK_VARIANTS, PICK_ANGLES, PICK_PIVOT, PICK_STYLES, PICK_TIP } from '../art/sprites';
-import { BIOME_COUNT, METERS_PER_TILE, SHAFT_W, SLAB_ROWS, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, METERS_PER_TILE, SHAFT_W, SLAB_ROWS, SURFACE_AT, TICK_DT, TICK_HZ, TILE } from '../config';
 import { Audio } from '../engine/audio';
 import type { Display } from '../engine/display';
 import type { Device } from '../engine/gl/device';
@@ -37,13 +37,17 @@ import { GemState } from '../game/gems';
 import { MoleAct } from '../game/moles';
 import { LightGrid } from '../game/lightGrid';
 import { oreDef } from '../game/ores';
+import type { OfflineGain } from '../game/offline';
+import type { CardId } from '../game/prestige';
 import { clearSave, serialize, writeSave } from '../game/save';
+import { shiftOffer, tectonicShift } from '../game/shift';
+import { treeNode, type NodeId } from '../game/tree';
 import { UPGRADES, upgradeDef, type UpgradeGroup, type UpgradeId } from '../game/shop';
 import { Sim, type AbilityId, type BuyOrder, type SimEvent } from '../game/sim';
 import { SLAB_DEFS, SlabRule } from '../game/slabs';
 import { FIND, RIGID, SLAB_TILES, tileDef } from '../game/tiles';
 import { CRIT_FLASH_RADIUS, CRIT_FLASH_SECONDS, type BlueprintId } from '../game/workshop';
-import { slabTopRow } from '../game/worldgen';
+import { HEART_CHAMBER_TOP, slabTopRow } from '../game/worldgen';
 import type { World } from '../game/world';
 import type { KeyValueStore } from '../platform/storage';
 import { Frame, type Environment, type GridInfo, type Light } from '../render/frame';
@@ -58,9 +62,11 @@ import {
   blueprintText,
   buffName,
   buffText,
+  cardName,
   extraName,
   extraText,
   perkEffect,
+  nodeName,
   perkName,
   phaseName,
   pieceName,
@@ -104,6 +110,10 @@ const PHASE_SLABS: readonly number[] = [1, 2, 3, 4, 5];
 const MUSEUM_X = 44;
 /** Ticks between a level-up's burst and the perk cards. */
 const PERK_DELAY = 36;
+/** The ground heaves this long before the Shift's cards are dealt. */
+const SHIFT_HEAVE_SECONDS = 1.6;
+/** Ticks between the Heart breaking and the credits. */
+const CREDITS_DELAY = Math.round(3.2 * TICK_HZ);
 
 export interface Settings {
   quality: QualityName | 'auto';
@@ -165,6 +175,21 @@ export class Session {
   /** The perk card taken this tick, and the contract to swap. */
   perkQueue: number | null = null;
   swapQueue: number | null = null;
+  /** A node of the Tectonic Tree the interface asked to buy this tick. */
+  treeQueue: NodeId | null = null;
+  /**
+   * A Tectonic Shift under way: the ground heaves, then a card is chosen.
+   * The run is paused meanwhile, and nothing is saved until a card is taken.
+   */
+  shiftStage: 'heave' | 'cards' | null = null;
+  private shiftAge = 0;
+  /** The three cards this run's Shift offers. */
+  shiftCards: CardId[] = [];
+  /** What the mine earned while the game was closed, until the player has seen it (the run waits). */
+  welcome: OfflineGain | null = null;
+  /** Seconds the credits have been rolling (null: they are not). The run waits under them. */
+  credits: number | null = null;
+  private creditsDelay = 0;
   /** Ticks until the perk cards come up after a level-up (0: none waiting). */
   private perkDelay = 0;
   private lastClack = 0;
@@ -360,12 +385,20 @@ export class Session {
 
   /** Throws the running game away and starts a new one. */
   newWorld(seed: number = randomSeed()): void {
-    this.sim = new Sim(seed);
-    this.cashShown = 0;
+    this.adopt(new Sim(seed));
+    this.seeOpenLines();
+  }
+
+  /** Puts a new run on screen (a new game, or the run after a Tectonic Shift): every view is rebuilt around it. */
+  private adopt(sim: Sim): void {
+    this.sim = sim;
+    this.cashShown = sim.cash;
+    this.floaters.clear();
+    this.perkDelay = 0;
+    this.creditsDelay = 0;
     this.entities.emptied();
     this.machines.clear();
     this.aim = null;
-    this.seeOpenLines();
     this.camera = new Camera(this.world);
     this.terrain.reset();
     this.slabLevels.fill(0);
@@ -388,6 +421,80 @@ export class Session {
     this.sim.drill.park(this.world, this.sim.lift);
     this.entities.emptied();
     this.camera.snap(this.display.h);
+  }
+
+  // ------------------------------------------------------------ the Tectonic Shift
+
+  /** The Shift was confirmed: the ground heaves, then the cards are dealt. */
+  beginShift(): void {
+    if (!this.sim.shiftOpen || this.shiftStage) return;
+    this.shiftStage = 'heave';
+    this.shiftAge = 0;
+    this.shiftCards = shiftOffer(this.sim);
+    this.aim = null;
+    this.ui.treeOpen = false;
+    this.audio.shiftRumble();
+  }
+
+  /** Back out of the card choice: the run goes on as it was. */
+  cancelShift(): void {
+    this.shiftStage = null;
+  }
+
+  /** A card was taken: the Shift happens and the new run begins (saved at once). */
+  chooseCard(card: CardId): void {
+    if (this.shiftStage !== 'cards') return;
+    const next = tectonicShift(this.sim, card, randomSeed());
+    this.shiftStage = null;
+    if (!next) return;
+    this.adopt(next);
+    const lg = next.legacy;
+    const { play } = this.layout;
+    this.fx.shiftFlash(play.x + play.w / 2 + this.camX, this.camera.y + this.display.h / 2);
+    this.audio.card();
+    this.audio.shift();
+    this.floaters.showBanner(t('shift.banner', lg.shifts), t('shift.banner.sub', lg.shards), RAMPS.corePink[4], 4.5);
+    this.floaters.add(cardName(card), play.x + Math.floor(play.w / 2), 96, RAMPS.corePink[4], false, true);
+    // the shards want spending: the tree opens on the new run
+    this.ui.openTree();
+    this.save();
+  }
+
+  /** The player has seen what the mine earned while away. */
+  collectWelcome(): void {
+    if (!this.welcome) return;
+    this.welcome = null;
+    this.cashPulse = 1;
+    this.audio.welcome();
+  }
+
+  /** The credits are over (or skipped): the Abyss waits. */
+  endCredits(): void {
+    if (this.credits === null) return;
+    this.credits = null;
+    this.floaters.showBanner(t('abyss.name'), t('heart.break.sub'), RAMPS.abyssGlow[4], 3.5);
+  }
+
+  /**
+   * A tick in which the run waits: the Shift's heave and its cards, the
+   * welcome back, the credits. The views and the interface go on.
+   */
+  private pausedTick(): void {
+    if (this.shiftStage === 'heave') {
+      this.shiftAge += TICK_DT;
+      const { play } = this.layout;
+      const x0 = play.x + this.camX;
+      const y0 = this.camera.y;
+      this.fx.shiftHeave(x0, x0 + play.w, y0, y0 + this.display.h, Math.min(1, this.shiftAge / SHIFT_HEAVE_SECONDS));
+      if (this.shiftAge >= SHIFT_HEAVE_SECONDS) {
+        this.shiftStage = 'cards';
+        this.fx.flash = Math.max(this.fx.flash, 0.5 * this.fx.flashScale);
+      }
+    }
+    if (this.credits !== null) this.credits += TICK_DT;
+    this.floaters.update();
+    this.fx.update(this.world);
+    this.machines.update();
   }
 
   // ------------------------------------------------------------ saving
@@ -423,8 +530,17 @@ export class Session {
     this.autoBuyQueue = null;
     this.perkQueue = null;
     this.swapQueue = null;
+    this.treeQueue = null;
     if (this.perkDelay > 0 && --this.perkDelay === 0) this.ui.openPerks();
+    if (this.creditsDelay > 0 && --this.creditsDelay === 0) {
+      this.credits = 0;
+      this.audio.credits();
+    }
     this.ui.build(this);
+    if (this.shiftStage !== null || this.welcome !== null || this.credits !== null) {
+      this.pausedTick();
+      return;
+    }
     // the ability bar lies on the play area: the pointer over it is not over the ground
     const inPlay = input.inside && inside(this.layout.play, input.x, input.y) && !this.ui.blocksPointer;
     const pointer = inPlay ? { x: input.x + this.camX, y: input.y + this.camera.y } : null;
@@ -451,6 +567,7 @@ export class Session {
       autoBuy: this.autoBuyQueue,
       perk: this.perkQueue,
       swapContract: this.swapQueue,
+      treeNode: this.treeQueue,
     });
     this.react();
     if (this.deep.update(sim, this.fx, this.camera.y, this.display.h)) {
@@ -579,18 +696,19 @@ export class Session {
   /**
    * Debug (J): digs the lift's columns down to the next slab, so the deep
    * biomes can be tried without a long run; standing on a slab, breaks it
-   * first. Nothing is paid for what this digs.
+   * first. Under The Bedrock it stops at the Heart's chamber, and in the
+   * Abyss it goes a hundred meters at a time. Nothing is paid for what this
+   * digs.
    */
   private jumpDown(): void {
     const sim = this.sim;
     const w = this.world;
     let b = sim.slabs.current;
-    if (b < 0) return;
-    if (w.deepestDug >= slabTopRow(b) - 1) {
+    if (b >= 0 && w.deepestDug >= slabTopRow(b) - 1) {
       sim.slabs.breakSlab(b);
       b = sim.slabs.current;
     }
-    const to = b < 0 ? w.rows - 1 : slabTopRow(b) - 1;
+    const to = b >= 0 ? slabTopRow(b) - 1 : sim.heart.alive ? HEART_CHAMBER_TOP - 1 : Math.min(w.rows - 1, w.deepestDug + 100);
     const c0 = sim.lift.col0;
     for (let r = 0; r <= to; r++) for (let c = c0 - 1; c <= c0 + 2; c++) if (w.isSolid(c, r) && r <= w.lockedBelow) w.damage(c, r, Infinity);
     sim.nextFlag = Math.max(sim.nextFlag, (Math.floor(sim.depth / FLAG_EVERY_M) + 1) * FLAG_EVERY_M);
@@ -628,6 +746,12 @@ export class Session {
     let blocked: 'armor' | 'unlit' | 'sealed' | null = null;
     let steam = 0;
     let trophies = 0;
+    // the Heart's hits, summed like a slab's
+    let heartFx = 0;
+    let heartDamage = 0;
+    let heartX = 0;
+    let heartY = 0;
+    let heartHeavy = false;
     this.byHand.length = 0;
     for (const e of sim.events) {
       switch (e.type) {
@@ -951,6 +1075,7 @@ export class Session {
           fx.hammer(e.x, e.y);
           audio.hammer();
           this.loop?.hitStop(0.1);
+          if (e.free) this.floaters.add(t('breaker.text'), e.x, e.y - 24, COLORS.gold, true, true);
           break;
         case 'mortar':
           audio.mortar();
@@ -1023,6 +1148,50 @@ export class Session {
           audio.lucky();
           break;
         }
+        // ---- milestone 8
+        case 'heartMet':
+          this.floaters.showBanner(t('heart.met.title'), t('heart.met.sub'), RAMPS.heart[5], 4);
+          audio.heartMet();
+          fx.shake(0.6);
+          break;
+        case 'heartHit': {
+          const heavy = e.cause === 'impact' || e.cause === 'blast';
+          if (heartFx++ < 6) fx.heartHit(e.x, e.y, heavy);
+          heartDamage += e.damage;
+          heartX = e.x;
+          heartY = e.y;
+          heartHeavy = heartHeavy || heavy;
+          break;
+        }
+        case 'heartBreak':
+          fx.heartBreak(e.x, e.y);
+          fx.coins(e.x, e.y - 8, e.cash);
+          fx.cores(e.x, e.y, e.cores);
+          audio.heartBreak();
+          this.floaters.showBanner(t('heart.break.title'), t('heart.break.sub'), RAMPS.heart[5], 5);
+          this.floaters.shout(t('heart.break.title').toUpperCase(), t('slab.reward', formatCash(e.cash + 1e-6), e.cores), RAMPS.corePink[4]);
+          this.loop?.hitStop(0.3);
+          this.cashPulse = 1;
+          this.creditsDelay = CREDITS_DELAY;
+          break;
+        case 'shiftOpen':
+          this.floaters.showBanner(t('shift.open.title'), t('shift.open.sub'), RAMPS.corePink[4], 4);
+          this.ui.toast(t('shift.open.toast'), 'shard');
+          this.ui.shiftOpened();
+          audio.milestone();
+          break;
+        case 'node': {
+          const node = treeNode(e.id);
+          audio.node(node.keystone);
+          this.ui.nodeTaken(e.id);
+          if (node.keystone) this.floaters.showBanner(nodeName(e.id), t('tree.keystone'), RAMPS.corePink[4], 2.4);
+          break;
+        }
+        case 'fragment':
+          fx.fragment(e.x, e.y);
+          audio.cores();
+          this.floaters.add(t('fragment.text'), e.x, e.y - 30, RAMPS.plateCore[4], true, true);
+          break;
       }
     }
     if (trophies > 0) audio.achievement();
@@ -1042,6 +1211,16 @@ export class Session {
       if (slabHeavy || this.ticks - this.lastSlabNumber > 12) {
         this.lastSlabNumber = this.ticks;
         this.floaters.add(formatNumber(Math.round(slabDamage)), slabX, slabY - 12, slabHeavy ? COLORS.gold : COLORS.cream, true, slabHeavy);
+      }
+    }
+    if (heartDamage > 0) {
+      if (heartHeavy || this.ticks - this.lastSlabSound > 4) {
+        this.lastSlabSound = this.ticks;
+        audio.heartHit(heartHeavy);
+      }
+      if (heartHeavy || this.ticks - this.lastSlabNumber > 12) {
+        this.lastSlabNumber = this.ticks;
+        this.floaters.add(formatNumber(Math.round(heartDamage)), heartX, heartY - 12, heartHeavy ? COLORS.gold : RAMPS.corePink[5], true, heartHeavy);
       }
     }
     if (blocked && this.ticks - this.lastBlockNote > 90) {
@@ -1570,6 +1749,18 @@ export class Session {
    * biome border so the light and grade change while the slab passes by.
    */
   private lookAt(row: number): BiomeLook {
+    // under the Heart's chamber, the Abyss: a cold color script of its own, blended in over twenty rows
+    if (row > ABYSS_TOP - 10) {
+      const core = BIOME_LOOKS[BIOME_COUNT - 1];
+      const k = Math.min(1, (row - (ABYSS_TOP - 10)) / 20);
+      const t = k * k * (3 - 2 * k);
+      const mix = (a: readonly number[], c: readonly number[]): [number, number, number] => [
+        a[0] + (c[0] - a[0]) * t,
+        a[1] + (c[1] - a[1]) * t,
+        a[2] + (c[2] - a[2]) * t,
+      ];
+      return { key: ABYSS_LOOK.key, day: mix(core.day, ABYSS_LOOK.day), cave: mix(core.cave, ABYSS_LOOK.cave), grade: mix(core.grade, ABYSS_LOOK.grade) };
+    }
     const b = biomeIndexForRow(Math.max(0, Math.floor(row)));
     const edge = b * 100;
     const d = row - edge;

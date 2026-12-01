@@ -537,6 +537,57 @@ export function mountFxLab(root: HTMLElement): void {
     game.floaters.showBanner(t('event.tremor'), t('event.tremor.sub'), COLORS.bad, 2.6);
   });
 
+  const shift = section('The Heart, the Tectonic Shift and coming back');
+  button(shift, 'A blow on the Heart (pick / falling rock)', () => {
+    game.fx.heartHit(...at(), false);
+    game.audio.heartHit(false);
+    setTimeout(() => {
+      game.fx.heartHit(...at(), true);
+      game.audio.heartHit(true);
+    }, 400);
+  });
+  button(shift, "The Heart's chamber opens", () => {
+    game.audio.heartMet();
+    game.floaters.showBanner(t('heart.met.title'), t('heart.met.sub'), RAMPS.heart[5], 4);
+  });
+  button(shift, 'The Heart breaks', () => {
+    game.fx.heartBreak(...at());
+    game.audio.heartBreak();
+    game.floaters.showBanner(t('heart.break.title'), t('heart.break.sub'), RAMPS.heart[5], 5);
+    game.loop?.hitStop(0.3);
+  });
+  button(shift, 'The credits', () => {
+    game.credits = 0;
+    game.audio.credits();
+  });
+  button(shift, 'A slab fragment (Plate Tectonics)', () => {
+    game.fx.fragment(...at());
+    game.audio.cores();
+    game.floaters.add(t('fragment.text'), at()[0], at()[1] - 30, RAMPS.plateCore[4], true, true);
+  });
+  button(shift, 'A node of the tree / a keystone', () => {
+    game.audio.node(false);
+    setTimeout(() => game.audio.node(true), 500);
+  });
+  button(shift, 'The ground heaves, the Shift', () => {
+    const [x, y] = at();
+    game.audio.shiftRumble();
+    let k = 0;
+    const heave = setInterval(() => {
+      k += 1 / 24;
+      game.fx.shiftHeave(x - 180, x + 180, y - 120, y + 120, Math.min(1, k));
+      if (k >= 1) {
+        clearInterval(heave);
+        game.fx.shiftFlash(x, y);
+        game.audio.card();
+        game.audio.shift();
+      }
+    }, 66);
+  });
+  button(shift, 'Welcome back', () => {
+    game.welcome = { seconds: 3 * 3600 + 720, paidSeconds: 3 * 3600 + 720, cash: 1.234e9, efficiency: 0.62 };
+  });
+
   const quality = section('Quality');
   for (const q of QUALITY_ORDER) button(quality, q, () => game.setQuality(q));
   button(quality, 'auto', () => game.setQuality('auto'));

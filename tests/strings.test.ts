@@ -5,7 +5,9 @@ import { DOCK_MIN_W } from '../src/config';
 import { BIOMES } from '../src/game/biomes';
 import { ORES } from '../src/game/ores';
 import { UPGRADES } from '../src/game/shop';
-import { ALL_STRINGS, biomeName, oreName, t, unlockText, upgradeBlurb, upgradeEffect, upgradeName } from '../src/ui/strings';
+import { CARD_IDS } from '../src/game/prestige';
+import { TREE } from '../src/game/tree';
+import { ALL_STRINGS, biomeName, cardCost, cardGain, cardName, nodeName, nodeText, oreName, t, unlockText, upgradeBlurb, upgradeEffect, upgradeName } from '../src/ui/strings';
 
 describe('string table', () => {
   it('fills in arguments', () => {
@@ -27,6 +29,26 @@ describe('string table', () => {
     expect(upgradeEffect('pickPower', 0)).toBe('1 damage');
     expect(upgradeEffect('valueStone', 2)).toBe('x1.5 value');
     expect(unlockText({ kind: 'depth', meters: 100 })).toBe('Reach 100 m');
+  });
+
+  it('has words for every node of the tree and every Shift card, numbers from the data', () => {
+    for (const n of TREE) {
+      expect(nodeName(n.id), n.id).not.toContain('tree.');
+      expect(nodeText(n.id), n.id).not.toMatch(/tree\.|\{|undefined|NaN/);
+    }
+    for (const id of CARD_IDS) {
+      expect(cardName(id), id).not.toContain('card.');
+      for (const text of [cardGain(id), cardCost(id)]) expect(text, id).not.toMatch(/card\.|\{|undefined|NaN|\+-/);
+    }
+    expect(nodeText('heavierHead')).toBe('+25% pick power');
+    expect(nodeText('titansGrip')).toBe('x2 pick power');
+    expect(nodeText('seedMoney')).toBe('Every run starts with $500');
+    expect(nodeText('plateTectonics')).toBe('A cave-in of 40 tiles or more has a 25% chance to bring up a Plate Core');
+    expect(cardGain('brittleWorld')).toBe('Cave-ins pay +50%');
+    expect(cardCost('brittleWorld')).toBe('Rock HP +15%');
+    expect(cardGain('quietEarth')).toBe('+50% pick power');
+    expect(cardCost('quietEarth')).toBe('Cave-ins pay 40% less');
+    expect(cardCost('narrowShaft')).toBe('The shaft is 22 tiles wide');
   });
 
   it('uses only characters the bitmap font has', () => {

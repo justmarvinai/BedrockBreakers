@@ -28,8 +28,11 @@ interface Chunk {
  * `slabCrack(b)`: the crack level the view shows on slab `b` (see Session).
  */
 export function bakeSource(world: World, slabCrack: (b: number) => number = () => 0): BakeSource {
+  // with Narrow Shaft the casing columns look like the ground outside the shaft, casing on their inner face
+  const outside = { ...world.rules, narrow: false };
   return {
     seed: world.seed,
+    casing: world.rules.narrow ? [0, world.cols - 1] : [-1, world.cols],
     solid(col, row) {
       if (row < 0) return false;
       if (col < 0 || col >= world.cols || row >= world.rows) return true;
@@ -38,9 +41,9 @@ export function bakeSource(world: World, slabCrack: (b: number) => number = () =
     ground(col, row) {
       if (col >= 0 && col < world.cols && row >= 0 && row < world.rows) {
         const t = world.tiles[row * world.cols + col];
-        if (t !== Tile.Air) return tileDef(t).material;
+        if (t !== Tile.Air && t !== Tile.Wall) return tileDef(t).material;
       }
-      return tileDef(generateTile(world.seed, col, Math.max(0, row))).material;
+      return tileDef(generateTile(world.seed, col, Math.max(0, row), 0, outside)).material;
     },
     wall(row) {
       return biomeForRow(row).wall;

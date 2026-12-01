@@ -3,14 +3,14 @@ import { LAVA_FRAMES, TORCH_FRAMES } from '../art/deep';
 import { ihash } from '../art/noise';
 import { Find } from '../art/finds';
 import { RAMPS, rgb01 } from '../art/ramps';
-import { TICK_DT, TILE } from '../config';
+import { HEART_ROWS, HEART_TOP, TICK_DT, TILE } from '../config';
 import { FLARE_LIGHT_RADIUS } from '../game/balance';
 import { Biome, biomeIndexForRow } from '../game/biomes';
 import { oreDef } from '../game/ores';
 import type { Sim } from '../game/sim';
 import { SlabRule } from '../game/slabs';
 import { FIND, Tile, tileDef } from '../game/tiles';
-import { slabTopRow } from '../game/worldgen';
+import { HEART_CELLS, slabTopRow } from '../game/worldgen';
 import type { Frame, Light } from '../render/frame';
 import type { Assets } from './assets';
 import type { Fx } from './fx';
@@ -88,9 +88,12 @@ export class DeepView {
       this.beat = 0;
       return false;
     }
-    const phase = (this.seconds % HEARTBEAT) / HEARTBEAT;
+    // while the Heart is whole, its own beat (the one that heals it) is the beat the view shows
+    const heart = sim.heart;
+    const phase = heart.alive ? heart.phase : (this.seconds % HEARTBEAT) / HEARTBEAT;
     const pulse = (t: number, at: number): number => Math.max(0, 1 - Math.abs(t - at) * 14);
     this.beat = Math.max(pulse(phase, 0.05), pulse(phase, 0.2) * 0.7);
+    if (heart.alive) return heart.beatTick === 0;
     const n = Math.floor(this.seconds / HEARTBEAT);
     if (n === this.lastBeat) return false;
     this.lastBeat = n;
@@ -149,6 +152,22 @@ export class DeepView {
       const width = (p.c1 - p.c0 + 1) * TILE + 8;
       frame.haze(p.c0 * TILE - 4, p.r0 * TILE - 34, width, 36, 1.35);
     });
+    // the Heart: a light inside it that swells with every beat
+    const heart = sim.heart;
+    if (heart.alive && HEART_TOP * TILE < viewTop + viewH + 64 && (HEART_TOP + HEART_ROWS) * TILE > viewTop - 64) {
+      let sx = 0;
+      let sy = 0;
+      for (const [c, r] of HEART_CELLS) {
+        sx += c;
+        sy += r;
+      }
+      const x = (sx / HEART_CELLS.length + 0.5) * TILE;
+      const y = (sy / HEART_CELLS.length + 0.5) * TILE;
+      const [hr, hg, hb] = rgb01(RAMPS.corePink[4]);
+      const beat = this.beat;
+      out.push({ x, y: y - 20, radius: 130 + beat * 30, r: hr, g: hg, b: hb, intensity: 0.4 + beat * 0.9, height: 48, shadow: true });
+      frame.glow(x, y, 12 + beat * 8, 1, 0.35, 0.55, 0.15 + beat * 0.3);
+    }
     // a venting plate: the air over it wavers along its whole width
     const slab = sim.slabs.current;
     if (slab >= 0 && sim.slabs.met & (1 << slab) && sim.slabs.rule(slab) === SlabRule.Vents) {
