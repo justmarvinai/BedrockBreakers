@@ -98,8 +98,13 @@ export const COLORS = {
   white: 0xffffff,
 } as const;
 
-/** Colors of the four rarities: common, rare, epic, legendary (beams, labels, frames). */
-export const RARITY_COLORS: readonly Color[] = [0xdfe2ee, 0x5aaaff, 0xc472ff, 0xffb23e];
+/**
+ * Colors of the four rarities: common, rare, epic, legendary (beams, labels,
+ * frames). Rare and epic differ in lightness as well as hue, so they stay
+ * apart for color-blind players (checked by simulation, see ART_GUIDE.md);
+ * the rarity's name is always written beside its color.
+ */
+export const RARITY_COLORS: readonly Color[] = [0xdfe2ee, 0x62b8ff, 0xa458f8, 0xffb23e];
 
 /** Colors of the four perk families, on their cards: Striker, Engineer, Gravity, Fortune. */
 export const FAMILY_COLORS: Readonly<Record<string, Color>> = { striker: 0xff8a5a, engineer: 0x6fe3ff, gravity: 0xd8a868, fortune: 0x8be36b };
