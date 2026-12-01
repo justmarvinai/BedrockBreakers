@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_COUNT, BIOME_ROWS, TICK_HZ, TILE } from '../src/config';
-import { OFFLINE_CAP_SECONDS, OFFLINE_MIN_SECONDS, SHARDS_BASE, SHARDS_HEART, SHARDS_PER_SLAB, SHIFT_CARDS } from '../src/game/balance';
+import { OFFLINE_CAP_SECONDS, OFFLINE_MIN_SECONDS, SHARDS_BASE, SHARDS_HEART, SHARDS_PER_SLAB, SHIFT_CARDS, pickDps } from '../src/game/balance';
 import { applyOffline, offlineEfficiency, offlineGain } from '../src/game/offline';
 import { CARD_CHOICES, CARD_IDS, Legacy, cardEffects, cardOffer, shardsFor } from '../src/game/prestige';
 import { parseSave, restore, serialize } from '../src/game/save';
@@ -8,7 +8,7 @@ import { clockworkLevels, shiftOffer, tectonicShift } from '../src/game/shift';
 import { upgradeDef } from '../src/game/shop';
 import { Sim, type SimEvent, type SimInput } from '../src/game/sim';
 import { ORE_TILE, Tile } from '../src/game/tiles';
-import { BRANCHES, TREE, TREE_TOTAL, canTake, treeNode } from '../src/game/tree';
+import { BRANCHES, TREE, TREE_TOTAL, canTake, treeNode, type NodeId } from '../src/game/tree';
 import { oresOfBiome } from '../src/game/ores';
 import { World } from '../src/game/world';
 import { PLAIN_RULES, generateTile, slabTopRow } from '../src/game/worldgen';
@@ -112,20 +112,21 @@ describe('the Tectonic Tree', () => {
     expect(sim.legacy.has('heavierHead')).toBe(false);
     sim.legacy.shards = 2;
     run(sim, 1, { ...idle, treeNode: 'heavierHead' });
-    expect(sim.power).toBeCloseTo(power * 1.25, 6);
+    expect(sim.power).toBeCloseTo(power * (1 + treeNode('heavierHead').value), 6);
   });
 
   it('turns its nodes into numbers', () => {
     const plain = new Sim(5);
     const strong = new Sim(5, undefined, owning('heavierHead', 'ironGrip', 'titansGrip', 'prospector', 'goldenTouch', 'midas', 'oiledGears', 'twinBits', 'strongCables', 'expressWinch', 'bigCage', 'keenEdge', 'sharpEye', 'wideSwing', 'quickWrists', 'aftershocks', 'seismicEar', 'longQuake', 'collectorsEye', 'coreSense', 'brittleBones', 'longMemory', 'rareFinds', 'quickStudy'));
-    expect(strong.power / plain.power).toBeCloseTo((1 + 0.25 + 0.5) * 2, 6);
-    expect(strong.oreMult[3] / plain.oreMult[3]).toBeCloseTo((1 + 0.25 + 0.5) * 2, 6);
+    const v = (id: NodeId): number => treeNode(id).value;
+    expect(strong.power / plain.power).toBeCloseTo((1 + v('heavierHead') + v('ironGrip')) * v('titansGrip'), 6);
+    expect(strong.oreMult[3] / plain.oreMult[3]).toBeCloseTo((1 + v('prospector') + v('goldenTouch')) * v('midas'), 6);
     expect(strong.liftPxPerSec / plain.liftPxPerSec).toBeCloseTo(1.25 * 1.5, 6);
     expect(strong.capacity).toBe(Math.round(plain.capacity * 1.5));
     expect(strong.critChance - plain.critChance).toBeCloseTo(0.05, 6);
-    expect(strong.critMult / plain.critMult).toBeCloseTo(1.5, 6);
+    expect(strong.critMult / plain.critMult).toBeCloseTo(1 + v('sharpEye'), 6);
     expect(strong.reach - plain.reach).toBeCloseTo(0.3, 6);
-    expect(strong.rate / plain.rate).toBeCloseTo(1.15, 6);
+    expect(strong.rate / plain.rate).toBeCloseTo(1 + v('quickWrists'), 6);
     expect(strong.bountyMult).toBeCloseTo(1.25, 6);
     expect(strong.seismoMult).toBeCloseTo(1.3, 6);
     expect(strong.quakeLength / plain.quakeLength).toBeCloseTo(1.5, 1);
@@ -138,7 +139,9 @@ describe('the Tectonic Tree', () => {
     strong.levels.drillPower = plain.levels.drillPower = 3;
     strong.recompute();
     plain.recompute();
-    expect(strong.drillDps / plain.drillDps).toBeCloseTo(1.5 * 2, 6);
+    // (the rig's share of the pick: the pick itself is stronger with the tree too)
+    const share = (s: Sim): number => s.drillDps / pickDps(s.power, s.rate, s.critChance, s.critMult);
+    expect(share(strong) / share(plain)).toBeCloseTo((1 + v('oiledGears')) * v('twinBits'), 6);
   });
 
   it('Breaker: every hundredth pick hit is a free Seismic Hammer', () => {

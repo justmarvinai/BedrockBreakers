@@ -40,8 +40,8 @@ describe('string table', () => {
       expect(cardName(id), id).not.toContain('card.');
       for (const text of [cardGain(id), cardCost(id)]) expect(text, id).not.toMatch(/card\.|\{|undefined|NaN|\+-/);
     }
-    expect(nodeText('heavierHead')).toBe('+25% pick power');
-    expect(nodeText('titansGrip')).toBe('x2 pick power');
+    expect(nodeText('heavierHead')).toBe('+15% pick power');
+    expect(nodeText('titansGrip')).toBe('x1.4 pick power');
     expect(nodeText('seedMoney')).toBe('Every run starts with $500');
     expect(nodeText('plateTectonics')).toBe('A cave-in of 40 tiles or more has a 25% chance to bring up a Plate Core');
     expect(cardGain('brittleWorld')).toBe('Cave-ins pay +50%');

@@ -123,16 +123,16 @@ import {
   TRIPLE_SHARE,
   aftershockRadius,
   bitWidth,
-  blastDamage,
+  blastSeconds,
   blastRadius,
   cageCapacity,
   chainBonus,
   chainWindow,
   chargeSeconds,
-  collapsePower,
+  collapseShare,
   critChance,
   critMultiplier,
-  drillDps,
+  drillShare,
   flagReward,
   gravityDividend,
   holdRate,
@@ -142,12 +142,13 @@ import {
   magnetTiles,
   marketMult,
   maxCharges,
-  moleDps,
+  moleShare,
   moleSpeed,
   noseChance,
   oreTileValue,
   oreValueMult,
   overdriveSeconds,
+  pickDps,
   pickPower,
   pickReach,
   quickHands,
@@ -787,8 +788,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
       if (l[id] >= 25) this.world.enrich(biome, RICH_VEIN_BONUS);
     });
 
+    // (a share of the pick's damage a second: multiplied by it once the pick is known, at the end)
     this.collapsePower =
-      collapsePower(l.collapsePower) *
+      collapseShare(l.collapsePower) *
       (this.blueprints.has('corePick') ? 2 : 1) *
       (1 + pk.value('deadWeight')) *
       m.collapse *
@@ -823,7 +825,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
 
     this.drill.installed = l.drillPower > 0;
     this.drill.width = bitWidth(l.bitWidth);
-    this.drillDps = drillDps(l.drillPower) * (x.has('secondBit') ? 2 : 1) * (1 + pk.value('spareBit')) * tro('machines') * (1 + v('oiledGears')) * v('twinBits', 1);
+    this.drillDps = drillShare(l.drillPower) * (x.has('secondBit') ? 2 : 1) * (1 + pk.value('spareBit')) * tro('machines') * (1 + v('oiledGears')) * v('twinBits', 1);
     this.drillBase = this.drillDps;
     this.overdriveSeconds = overdriveSeconds(l.overdrive) * (1 + pk.value('doubleShift')) * (1 + v('overdriveTuning'));
     this.drill.cooldownScale = Math.max(0.4, 1 - pk.value('tightSchedule'));
@@ -832,7 +834,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
 
     const c = this.crewSkills;
     c.count = l.headcount + (l.headcount > 0 ? m.moles + v('extraHands') : 0);
-    c.dps = moleDps(l.claws) * (1 + pk.value('moleWhistle')) * tro('machines') * (1 + v('sharpClaws'));
+    c.dps = moleShare(l.claws) * (1 + pk.value('moleWhistle')) * tro('machines') * (1 + v('sharpClaws'));
     this.moleBase = c.dps;
     c.speed = moleSpeed(l.legs) * (1 + pk.value('moleWhistle'));
     c.sack = l.sacks;
@@ -844,7 +846,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     c.veinFollow = x.has('veinFollow');
 
     const b = this.blast;
-    b.damage = blastDamage(l.powder) * tro('machines') * (1 + v('powderMonkey'));
+    b.damage = blastSeconds(l.powder) * tro('machines') * (1 + v('powderMonkey'));
     b.radius = blastRadius(l.blastRadius);
     b.chargeTime = chargeSeconds(l.fuseFactory) / (1 + pk.value('shortFuse')) / (1 + v('fastFuses'));
     b.maxCharges = maxCharges(l.stockpile);
@@ -854,11 +856,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     const f = this.factory;
     this.power *= f.pick;
     this.marketMult *= f.market;
-    this.drillDps *= f.machines;
+    // the machines and falling rock work with the pick's technology: shares of its damage a second
+    const dps = pickDps(this.power, this.rate, this.critChance, this.critMult);
+    this.drillDps *= f.machines * dps;
     this.drillBase = this.drillDps;
-    c.dps *= f.machines;
+    c.dps *= f.machines * dps;
     this.moleBase = c.dps;
-    b.damage *= f.machines;
+    b.damage *= f.machines * dps;
+    this.collapsePower *= dps;
     const bay = f.levels.droneBay;
     this.droneDamage = this.power * droneShare(bay) * f.machines * tro('machines');
     this.drones.homeX = FACTORY_X + FLOOR_W / 2;

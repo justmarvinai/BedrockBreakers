@@ -104,8 +104,17 @@ async function main() {
     };
     /** Clicks an interface control by the id it registered this tick. */
     const press = async (id) => {
-      const r = await page.evaluate((id) => window.__bb.game.ui.rects.get(id) ?? null, id);
+      const rect = () => page.evaluate((id) => window.__bb.game.ui.rects.get(id) ?? null, id);
+      let r = await rect();
       assert.ok(r, `interface control "${id}" exists`);
+      // a control that is still sliding into place (a new tab makes the others move) is aimed at once it stands still
+      for (let tries = 0; tries < 10; tries++) {
+        await page.waitForTimeout(100);
+        const again = await rect();
+        assert.ok(again, `interface control "${id}" stays`);
+        if (again.x === r.x && again.y === r.y) break;
+        r = again;
+      }
       await moveTo(r.x + r.w / 2, r.y + r.h / 2);
       await page.waitForTimeout(120);
       await click();
@@ -149,14 +158,15 @@ async function main() {
     s = await state();
     assert.deepEqual(s.hover, { col: 10, row: 0 }, 'the pointer lands on the tile it is over');
 
-    // ---- one click = one hit; surface tiles have 3 HP
+    // ---- one click = one hit of a bare pick (1 damage): the first tile takes as many clicks as it has HP
     step = 'click';
-    await click();
-    assert.equal((await state()).broken, 0, 'one hit does not break a 3 HP tile');
-    await click();
+    const hp = await page.evaluate(() => window.__bb.game.world.maxHpAt(10, 0));
+    assert.ok(hp >= 2, 'a surface tile takes more than one hit');
+    for (let i = 1; i < hp; i++) await click();
+    assert.equal((await state()).broken, 0, `${hp - 1} hits do not break a ${hp} HP tile`);
     await click();
     s = await state();
-    assert.equal(s.broken, 1, 'three clicks break the first tile');
+    assert.equal(s.broken, 1, `${hp} clicks break the first tile`);
     assert.equal(s.depth, 1);
     assert.ok(s.chips > 0, 'breaking a tile throws chips');
 
@@ -301,7 +311,8 @@ async function main() {
     s = await state();
     assert.equal(s.stats.caveIns, 1, 'the block came down');
     assert.equal(s.stats.biggestTiles, 80);
-    assert.ok(s.rubble >= 30, `it left rubble (${s.rubble} tiles)`);
+    // (falls hit with a share of the pick's damage a second: after the shop's first levels most of an 8-row fall shatters)
+    assert.ok(s.rubble >= 1, `it left rubble (${s.rubble} tiles)`);
     assert.ok(s.rubble + s.stats.shattered >= 80, 'every tile of it is rubble or was shattered');
     assert.ok(s.seismo > 0, 'the seismograph registered it');
     assert.equal(s.tutorial, 4, 'the tutorial explains what happened');
@@ -651,6 +662,8 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__bb.game.sim.legacy.shards), 2, 'the node cost its shard');
     await press('tree:close');
     assert.ok(!(await page.evaluate(() => window.__bb.game.ui.treeOpen)), 'and closes');
+    const shardsNow = await page.evaluate(() => window.__bb.game.sim.shardsNow);
+    assert.ok(shardsNow >= 20, `a Shift at the Core gives at least 8 + 2 a slab (${shardsNow})`);
     await press('tectonics:shift');
     await press('shift:go');
     await page.waitForFunction(() => window.__bb.game.shiftStage === 'cards', null, { timeout: 10000 });
@@ -668,7 +681,7 @@ async function main() {
     });
     assert.notEqual(shifted.seed, seedOld, 'in a new world');
     assert.deepEqual(shifted.cards, [offered], 'with the card that was taken');
-    assert.ok(shifted.shards >= 34, `and the Shift's shards (${shifted.shards})`);
+    assert.ok(shifted.shards >= 2 + shardsNow, `and the Shift's shards (${shifted.shards})`);
     assert.ok(shifted.faultLine, 'the tree stays');
     assert.equal(shifted.cash, 0, 'the cash does not');
     assert.ok(shifted.treeOpen, 'the tree opens on the new run');
@@ -700,7 +713,8 @@ async function main() {
     [x, y] = await cell(10, 0);
     await moveTo(x, y);
     await page.waitForTimeout(150);
-    for (let i = 0; i < 3; i++) await click();
+    const firstHp = await page.evaluate(() => window.__bb.game.world.maxHpAt(10, 0));
+    for (let i = 0; i < firstHp; i++) await click();
     assert.equal((await state()).broken, 1);
     await page.evaluate(() => {
       const sim = window.__bb.game.sim;

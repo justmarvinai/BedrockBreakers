@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BIOME_COUNT, DOCK_MAX_W, DOCK_MIN_W, RAIL_W, SHAFT_W, TILE, WORLD_COLS, WORLD_ROWS } from '../src/config';
 import { Display } from '../src/engine/display';
 import { hash01, hash2, mulberry32, valueNoise } from '../src/engine/rng';
-import { BASE_TILE_HP, BIOME_HARDNESS, RUNE_LOCK_COLS, tileHp, upgradeCost } from '../src/game/balance';
+import { BASE_TILE_HP, BIOME_HARDNESS, HARDNESS_RAMP_ROWS, RUNE_LOCK_COLS, tileHp, upgradeCost } from '../src/game/balance';
 import { BIOMES, biomeIndexForRow } from '../src/game/biomes';
 import { digTargets } from '../src/game/digging';
 import { LightGrid, caveLight } from '../src/game/lightGrid';
@@ -98,9 +98,21 @@ describe('balance', () => {
   it('multiplies tile HP by 10 every 100 m, and by the hardness step of each biome', () => {
     expect(tileHp(1, 0)).toBe(BASE_TILE_HP);
     expect(tileHp(1, 99)).toBe(Math.round(BASE_TILE_HP * Math.pow(10, 0.99)));
-    expect(tileHp(1, 100)).toBe(BASE_TILE_HP * 10 * BIOME_HARDNESS[1]);
-    expect(tileHp(1, 200)).toBe(BASE_TILE_HP * 100 * BIOME_HARDNESS[1] * BIOME_HARDNESS[2]);
+    // a biome's step comes in over its first rows: under the slab the rock is no harder than above it
+    const near = (row: number, factor: number): void => {
+      expect(tileHp(1, row) / (BASE_TILE_HP * Math.pow(10, row / 100) * factor)).toBeCloseTo(1, 2);
+    };
+    near(100, 1);
+    near(100 + HARDNESS_RAMP_ROWS / 2, Math.sqrt(BIOME_HARDNESS[1]));
+    near(100 + HARDNESS_RAMP_ROWS, BIOME_HARDNESS[1]);
+    near(199, BIOME_HARDNESS[1]);
+    near(200, BIOME_HARDNESS[1]);
+    near(200 + HARDNESS_RAMP_ROWS, BIOME_HARDNESS[1] * BIOME_HARDNESS[2]);
     expect(tileHp(2.5, 0)).toBe(Math.round(BASE_TILE_HP * 2.5));
+  });
+
+  it('never makes the rock softer going down', () => {
+    for (let r = 1; r < 1300; r++) expect(tileHp(2.5, r)).toBeGreaterThanOrEqual(tileHp(2.5, r - 1));
   });
 
   it('grows upgrade costs by 15 % per level', () => {
@@ -161,17 +173,18 @@ describe('world', () => {
   it('cracks in four stages, then breaks, and tracks the dig front', () => {
     const w = new World(5, 24, 50);
     expect(w.deepestDug).toBe(-1);
-    expect(w.maxHpAt(4, 0)).toBe(3);
+    expect(w.maxHpAt(4, 0)).toBe(BASE_TILE_HP);
+    const quarter = BASE_TILE_HP / 4;
     expect(w.crackStage(4, 0)).toBe(0);
-    expect(w.damage(4, 0, 0.75)).toMatchObject({ hit: true, broken: false, tile: Tile.Grass });
+    expect(w.damage(4, 0, quarter)).toMatchObject({ hit: true, broken: false, tile: Tile.Grass });
     expect(w.crackStage(4, 0)).toBe(1); // exactly a quarter gone
-    w.damage(4, 0, 0.75);
+    w.damage(4, 0, quarter);
     expect(w.crackStage(4, 0)).toBe(2);
-    w.damage(4, 0, 0.75);
+    w.damage(4, 0, quarter);
     expect(w.crackStage(4, 0)).toBe(3);
-    w.damage(4, 0, 0.5);
+    w.damage(4, 0, quarter * 0.66);
     expect(w.crackStage(4, 0)).toBe(4);
-    expect(w.damage(4, 0, 1)).toMatchObject({ hit: true, broken: true });
+    expect(w.damage(4, 0, quarter)).toMatchObject({ hit: true, broken: true });
     expect(w.isOpen(4, 0)).toBe(true);
     expect(w.crackStage(4, 0)).toBe(0);
     expect(w.maxHpAt(4, 0)).toBe(0);

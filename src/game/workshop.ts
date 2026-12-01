@@ -37,8 +37,12 @@ export interface BlueprintDef {
   icon: string;
 }
 
-/** Pick power multiplier of every tier. */
-export const PICK_TIER_MULT = 3;
+/**
+ * Pick power multiplier of every tier (x128 at the Core Pick). It was x3:
+ * with every machine now a share of the pick, seven tiers of x3 ran the
+ * first run past the Core in half an hour (milestone 11).
+ */
+export const PICK_TIER_MULT = 2;
 
 const pick = (id: PickBlueprint, cost: number, requires: PickBlueprint | null, tier: number): BlueprintDef => ({
   id, group: 'picks', cost, requires, tier, icon: `pick_t${tier}`,

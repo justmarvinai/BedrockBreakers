@@ -231,7 +231,9 @@ describe('cave-in', () => {
       sim.collapse.opened(0, CUT);
     }
     weak.collapsePower = 0;
+    // (falling rock hits with a share of the pick's damage: strong falls need a strong pick too)
     strong.levels.collapsePower = 60;
+    strong.levels.pickPower = 50;
     strong.recompute();
     const a = settle(weak);
     const b = settle(strong);
@@ -254,7 +256,9 @@ describe('cave-in', () => {
 
   it('hits what it lands on', () => {
     const sim = new Sim(1, mine(20));
+    // (falls hit with a share of the pick's damage: a fall that smashes the floor needs a good pick)
     sim.levels.collapsePower = 30;
+    sim.levels.pickPower = 30;
     sim.recompute();
     cut(sim.world, CUT, 0, 3);
     sim.collapse.opened(0, CUT);
@@ -303,7 +307,8 @@ describe('cave-in', () => {
     sim.collapse.opened(0, CUT);
     const impacts = settle(sim).filter((e) => e.type === 'impact');
     expect(impacts.length).toBeGreaterThan(0);
-    const hardest = Math.max(...impacts.map((e) => (e.type === 'impact' ? e.energy : 0)));
+    // (an impact event sums the pieces that came down in one column at once)
+    const hardest = Math.max(...impacts.map((e) => (e.type === 'impact' ? e.energy / e.count : 0)));
     expect(hardest).toBeCloseTo(sim.collapsePower * FALL_ROWS_MAX, 3);
   });
 

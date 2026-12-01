@@ -151,7 +151,8 @@ describe('levels and perks', () => {
     iron.blueprints.add('ironPick');
     iron.recompute();
     iron.world.setTile(11, 96, Tile.Rock);
-    iron.world.damage(11, 96, iron.world.maxHpAt(11, 96) * 0.8);
+    // (19 % left: under the 20 % threshold by more than a rounding error)
+    iron.world.damage(11, 96, iron.world.maxHpAt(11, 96) * 0.81);
     iron.cheatPower = 1e-6;
     const pool = iron.slabs.hp[0];
     expect(ofType(click(iron, 11, 96), 'break').length).toBe(1);

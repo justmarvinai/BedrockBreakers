@@ -7,8 +7,8 @@ import { ABYSS_TOP, BIOME_COUNT, BIOME_ROWS } from '../config';
 
 // ------------------------------------------------------------------ tiles
 
-/** HP of the softest tile (topsoil dirt) at the surface. */
-export const BASE_TILE_HP = 3;
+/** HP of the softest tile (topsoil dirt) at the surface (3 before milestone 11). */
+export const BASE_TILE_HP = 6;
 
 /** Tile HP multiplies by this every row: x10 per 100 m biome. */
 export const HP_GROWTH_PER_ROW = Math.pow(10, 1 / 100);
@@ -18,10 +18,26 @@ export const HP_GROWTH_PER_ROW = Math.pow(10, 1 / 100);
  * gives, and in the middle biomes for the wide, fast, critical swings the
  * shop sells there, so that a biome keeps taking longer than the one above.
  */
-export const BIOME_HARDNESS: readonly number[] = [1,2,6,18,8,3,1.5];
+export const BIOME_HARDNESS: readonly number[] = [1, 3.5, 41.7, 50.6, 12.45, 1.46, 1.34];
 
 /** Product of the hardness steps down to each biome. */
 const HARDNESS_AT = BIOME_HARDNESS.reduce<number[]>((out, step, i) => [...out, (i === 0 ? 1 : out[i - 1]) * step], []);
+
+/**
+ * A biome's hardness step comes in over its first HARDNESS_RAMP_ROWS rows,
+ * not all at once under the slab: the new biome's richer ore pays for the
+ * harder rock before it is at its hardest. All at once, the rock behind a
+ * slab was a wall of several minutes without a purchase (milestone 11).
+ */
+export const HARDNESS_RAMP_ROWS = 20;
+
+/** The hardness factor at a row: the product of the steps, the current one coming in over its first rows. */
+export function hardnessAt(row: number): number {
+  const b = Math.min(HARDNESS_AT.length - 1, Math.floor(Math.max(0, row) / BIOME_ROWS));
+  const into = Math.max(0, row) - b * BIOME_ROWS;
+  if (b === 0 || into >= HARDNESS_RAMP_ROWS) return HARDNESS_AT[b];
+  return HARDNESS_AT[b - 1] * Math.pow(BIOME_HARDNESS[b], into / HARDNESS_RAMP_ROWS);
+}
 
 /**
  * Under the Heart, the Abyss gets harder than the x10 per 100 m every biome
@@ -34,9 +50,8 @@ export const ABYSS_VALUE_STEP = 12;
 /** Max HP of a tile with the given material multiplier at a given row. */
 export function tileHp(materialMul: number, row: number): number {
   const r = Math.max(0, row);
-  const hardness = HARDNESS_AT[Math.min(HARDNESS_AT.length - 1, Math.floor(r / BIOME_ROWS))];
   const abyss = r >= ABYSS_TOP ? Math.pow(ABYSS_HP_STEP, (r - ABYSS_TOP) / BIOME_ROWS) : 1;
-  return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, r) * hardness * abyss));
+  return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, r) * hardnessAt(r) * abyss));
 }
 
 /** Factor on what ore is worth at a row: 1 down to the Abyss, then x12 per 100 m. */
@@ -47,7 +62,7 @@ export function depthValue(row: number): number {
 // ------------------------------------------------------------------ slabs
 
 /** A slab's shared HP: this many plain rock tiles at its depth. */
-export const SLAB_POOL_TILES = 150;
+export const SLAB_POOL_TILES = 100;
 /** Falling rock and dynamite are the tools for a slab: what they do to it is multiplied. */
 export const SLAB_IMPACT_MULT = 3;
 export const SLAB_BLAST_MULT = 2;
@@ -227,8 +242,8 @@ export const AUTO_BUY_SECONDS = 0.5;
  * Level n -> n + 1 needs XP_BASE x XP_GROWTH^n. A broken slab gives
  * SLAB_XP_TILES rock tiles' worth.
  */
-export const XP_BASE = 400;
-export const XP_GROWTH = 1.135;
+export const XP_BASE = 600;
+export const XP_GROWTH = 1.1;
 /**
  * At most one level-up per this long. XP that comes in a flood (machines
  * in a new biome, a slab) gives its levels one by one instead of a pile of
@@ -350,7 +365,7 @@ export const BUFF_MULT = 2;
 // ---------------------------------------------------------- achievements
 
 /** Every trophy adds this share to its stat. */
-export const TROPHY_STEP = 0.01;
+export const TROPHY_STEP = 0.03;
 /** Achievements are checked this often (ticks). */
 export const ACHIEVEMENT_CHECK_TICKS = 30;
 
@@ -556,15 +571,30 @@ export const BONUS_TRIP_EVERY = 10;
 /** Deep Magnet (Magnet Coil 25): seconds between two rubble tiles the magnet pulls apart. */
 export const DEEP_MAGNET_SECONDS = 1.5;
 
+// --------------------------------------------------- the pick's technology
+
+/**
+ * The machines work with the pick's technology: what the drill, the moles,
+ * a stick of dynamite and falling rock do is a share of `pickDps`, the
+ * pick's damage a second on one tile (its power with the tier, swings a
+ * second, the crits' average). Their own lines set the share. So they keep
+ * up with depth as the pick does; before milestone 11 each had a curve of
+ * its own, and by 200 m the drill needed hours for a tile of rock (machines
+ * alone dug nothing, and cave-ins left only rubble).
+ */
+export function pickDps(power: number, rate: number, critChance: number, critMult: number): number {
+  return power * rate * (1 + critChance * (critMult - 1));
+}
+
 // ----------------------------------------------------------------- drills
 
 /**
- * Damage per second the drill does to every tile under its bit. Level 0 = no
- * rig yet. Four pick hits a second at one level lower: a new rig bores a row
- * of soil in a few seconds, about a third of a busy pick.
+ * The drill's damage a second on every tile under its bit, as a share of
+ * the pick's. Level 0 = no rig yet; a new rig is about a third of a pick on each
+ * of its tiles.
  */
-export function drillDps(level: number): number {
-  return level <= 0 ? 0 : 4 * pickPower(level - 1);
+export function drillShare(level: number): number {
+  return level <= 0 ? 0 : 0.3 + 0.012 * (level - 1);
 }
 
 export const BIT_WIDTH_MAX_LEVEL = 2;
@@ -592,9 +622,9 @@ export const SPARK_BIT_SHARE = 0.25;
 
 export const HEADCOUNT_MAX_LEVEL = 8;
 
-/** Damage per second a mole's claws do. */
-export function moleDps(level: number): number {
-  return 2.5 * pickPower(level);
+/** A mole's claws: damage a second as a share of the pick's (Claws). */
+export function moleShare(level: number): number {
+  return 0.15 + 0.008 * level;
 }
 
 export const LEGS_MAX_LEVEL = 40;
@@ -625,9 +655,9 @@ export const MOLE_DAZE_SECONDS = 2;
 
 // -------------------------------------------------------------- dynamite
 
-/** Damage at the center of a blast. Level 0 = no dynamite yet. */
-export function blastDamage(level: number): number {
-  return level <= 0 ? 0 : 12 * pickPower(level - 1);
+/** Damage at the center of a blast, in seconds of the pick's damage (Powder). Level 0 = no dynamite yet. */
+export function blastSeconds(level: number): number {
+  return level <= 0 ? 0 : 1.5 + 0.1 * (level - 1);
 }
 
 export const BLAST_RADIUS_MAX_LEVEL = 30;
@@ -730,12 +760,13 @@ export const LOOSE_IMPACT = 0.5;
 export const FALL_ROWS_MAX = 16;
 
 /**
- * Impact energy per row fallen. A falling tile shatters with probability
- * energy / its HP, and deals its energy as damage to what it lands on. It
- * tracks Pick Power level for level, so the line has to be kept up with depth.
+ * Impact energy per row fallen, as a share of the pick's damage a second
+ * (Collapse Power). A falling tile shatters with probability energy / its
+ * HP, and deals its energy as damage to what it lands on. At the start it is
+ * about what 0.8 x the pick's power used to be; it keeps up with the pick.
  */
-export function collapsePower(level: number): number {
-  return 0.8 * pickPower(level);
+export function collapseShare(level: number): number {
+  return 0.12 + 0.004 * level;
 }
 
 export const LOOSE_GROUND_MAX_LEVEL = 30;
@@ -839,7 +870,7 @@ export function flagReward(depthM: number): number {
 // ------------------------------------------------------------ the Heart
 
 /** The Heart's pool: this many times The Bedrock's. It is meant for a miner several Tectonic Shifts strong. */
-export const HEART_POOL_MULT = 200;
+export const HEART_POOL_MULT = 12;
 /**
  * The Heart beats this often, and every beat heals this share of its pool;
  * once nothing has hit it for HEART_IDLE_SECONDS, a beat heals
@@ -857,8 +888,8 @@ export const HEART_BOUNTY_TILES = 2000;
 /** The Shift opens once a run has reached this depth (the Core). */
 export const SHIFT_FROM_M = 600;
 /** Core Shards for a Shift: a base, a few per slab broken, the square root of the run's cash in trillions, the Heart. */
-export const SHARDS_BASE = 10;
-export const SHARDS_PER_SLAB = 4;
+export const SHARDS_BASE = 8;
+export const SHARDS_PER_SLAB = 2;
 export const SHARDS_CASH_UNIT = 1e12;
 export const SHARDS_HEART = 25;
 

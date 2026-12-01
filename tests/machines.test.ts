@@ -6,9 +6,11 @@ import {
   OVERDRIVE_COOLDOWN,
   QUAKE_TILES,
   chargeSeconds,
-  drillDps,
+  drillShare,
   holdRate,
+  pickDps,
   overdriveSeconds,
+  tileHp,
 } from '../src/game/balance';
 import type { CaveIn } from '../src/game/collapse';
 import { GemState } from '../src/game/gems';
@@ -239,7 +241,8 @@ describe('drill rig', () => {
   it('bores a lane of its own beside the lift shaft, and reams the way down for the cage beside it', () => {
     const sim = new Sim(1, mine(5));
     const rest = sim.lift.restY(sim.world);
-    grant(sim, { drillPower: 20 });
+    // (a rig works with the pick's technology: a strong one needs a good pick too)
+    grant(sim, { drillPower: 20, pickPower: 20 });
     expect(sim.lift.restY(sim.world)).toBe(rest);
     expect(sim.drill.lane(sim.lift.col0)).toBe(13);
     const depth = sim.depth;
@@ -257,22 +260,35 @@ describe('drill rig', () => {
     expect(cage).toBeLessThanOrEqual(sim.drill.row);
   });
 
-  it('digs at its damage per second', () => {
+  it('digs at its share of the damage per second of the pick', () => {
     const sim = new Sim(1, mine(5));
     grant(sim, { drillPower: 1 });
     run(sim, TICK_HZ);
     const before = sim.drill.row;
     run(sim, 20 * TICK_HZ);
-    // dirt at 8-30 m has 3.6-6 HP; 4 damage per second takes about a second a row, plus the move down
+    // a new rig is 30 % of a bare pick (1 damage, 6 swings a second): 1.8 a second on each tile under its bit;
+    // dirt at 10-30 m has 7.5-12 HP, so four to seven seconds a row, plus the move down
     const rows = sim.drill.row - before;
-    expect(drillDps(1)).toBe(4);
-    expect(rows).toBeGreaterThanOrEqual(13);
-    expect(rows).toBeLessThanOrEqual(20);
+    // (an achievement or two may add their 1 % on top)
+    const share = sim.drillDps / pickDps(sim.power, sim.rate, sim.critChance, sim.critMult);
+    expect(share).toBeGreaterThanOrEqual(drillShare(1));
+    expect(share).toBeLessThan(drillShare(1) * 1.05);
+    const perRow = (r: number): number => tileHp(1, r) / sim.drillDps;
+    expect(rows).toBeGreaterThanOrEqual(Math.floor((20 / perRow(before + rows)) * 0.6));
+    expect(rows).toBeLessThanOrEqual(Math.ceil(20 / perRow(before)));
+  });
+
+  it('keeps up with the pick: a better pick makes a stronger rig', () => {
+    const sim = new Sim(1, mine(5));
+    grant(sim, { drillPower: 10 });
+    const weak = sim.drillDps;
+    grant(sim, { pickPower: 20 });
+    expect(sim.drillDps / weak).toBeCloseTo(sim.power / 1, 3);
   });
 
   it('widens its lane away from the lift with a wider bit', () => {
     const sim = new Sim(1, mine(5));
-    grant(sim, { drillPower: 30, bitWidth: 2 });
+    grant(sim, { drillPower: 30, bitWidth: 2, pickPower: 20 });
     run(sim, 6 * TICK_HZ);
     for (const c of [13, 14, 15, 16]) expect(sim.world.isOpen(c, 9), `column ${c}`).toBe(true);
     expect(sim.world.isOpen(17, 9)).toBe(false);
@@ -377,7 +393,8 @@ describe('moles', () => {
 describe('dynamite', () => {
   function armed(levels: Partial<Levels> = {}): Sim {
     const sim = new Sim(1, mine(20));
-    grant(sim, { powder: 1, ...levels });
+    // (a stick hits like seconds of the pick: these tests want a pick a few levels in)
+    grant(sim, { powder: 1, pickPower: 8, ...levels });
     sim.explosives.charges = sim.blast.maxCharges;
     return sim;
   }
@@ -431,7 +448,8 @@ describe('dynamite', () => {
       [{ shapedCharge: 4 }, true],
       [{ shapedCharge: 25 }, true],
     ] as const) {
-      const sim = armed(levels);
+      // (a bare pick: the stick alone must not be enough)
+      const sim = armed({ pickPower: 1, ...levels });
       if (!('shapedCharge' in levels)) grant(sim, { shapedCharge: 0 });
       const [c, r] = keystone(sim);
       // thrown into the gallery next to it: the keystone is near the rim of the blast

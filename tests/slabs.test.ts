@@ -9,8 +9,7 @@ import {
   SLAB_POOL_TILES,
   SLAB_REGROW_AFTER,
   oreTileValue,
-  tileHp,
-} from '../src/game/balance';
+  tileHp, pickDps } from '../src/game/balance';
 import { FOSSIL_IDS, Rarity, fossilPiece, rollRarity } from '../src/game/finds';
 import { mulberry32 } from '../src/engine/rng';
 import { oreDef, oresOfBiome } from '../src/game/ores';
@@ -318,16 +317,18 @@ describe('workshop', () => {
     sim.recompute();
     run(sim, 30);
     const bone = slabHits(click(sim, 11, 97)).reduce((a, e) => a + e.damage, 0);
-    expect(bone).toBeCloseTo(plain * 27 * 2, 6);
+    expect(bone).toBeCloseTo(plain * PICK_TIER_MULT ** 3 * 2, 6);
     const crit = sim.critMult;
-    const fall = sim.collapsePower;
+    // falling rock is a share of the pick's damage a second; the Core Pick doubles that share
+    const share = (): number => sim.collapsePower / pickDps(sim.power, sim.rate, sim.critChance, sim.critMult);
+    const fall = share();
     sim.blueprints.add('crystalPick');
     sim.blueprints.add('obsidianPick');
     sim.blueprints.add('runePick');
     sim.blueprints.add('corePick');
     sim.recompute();
     expect(sim.critMult).toBeCloseTo(crit * 1.5, 9);
-    expect(sim.collapsePower).toBeCloseTo(fall * 2, 9);
+    expect(share()).toBeCloseTo(fall * 2, 9);
     void host;
   });
 

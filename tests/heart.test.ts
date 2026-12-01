@@ -138,10 +138,12 @@ describe('the Heart', () => {
     const h = sim.heart;
     const [c, r] = HEART_CELLS[0];
     sim.slabStrike(c, r, 100);
-    expect(h.max - h.hp).toBeCloseTo(100 * SLAB_IMPACT_MULT, 6);
+    // (the pool is in the 1e17s: what it lost shows in the hit, not to the unit in max - hp)
+    const hit = sim.events.find((e) => e.type === 'heartHit');
+    expect(hit && hit.type === 'heartHit' ? hit.damage : 0).toBeCloseTo(100 * SLAB_IMPACT_MULT, 6);
     const before = h.hp;
     expect(h.hit(100, 'blast')).toBeCloseTo(100 * SLAB_BLAST_MULT, 6);
-    expect(h.hp).toBeCloseTo(before - 100 * SLAB_BLAST_MULT, 6);
+    expect(h.hp).toBeLessThan(before);
     expect(h.hit(Infinity, 'pick')).toBe(0);
     expect(h.spent).toBe(false);
   });

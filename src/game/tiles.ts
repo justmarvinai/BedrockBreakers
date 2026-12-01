@@ -156,7 +156,7 @@ const FINDS: [TileId, string, MatId, number, number, TileId][] = [
   // the weak point of an arch
   [Tile.Keystone, 'Keystone', Mat.Masonry, 2, Find.Keystone, Tile.RubbleRuin],
   // a lock of the Sealed Floor: tough, and the plate takes no damage while one is left
-  [Tile.RuneLock, 'Rune lock', Mat.Sealed, 12, Find.Lock, Tile.RubbleRuin],
+  [Tile.RuneLock, 'Rune lock', Mat.Sealed, 5, Find.Lock, Tile.RubbleRuin],
 ];
 
 // id, name, material, biome, rubble its unbroken part leaves when it breaks

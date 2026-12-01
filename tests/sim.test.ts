@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE } from '../src/config';
 import {
+  BASE_TILE_HP,
   cageCapacity,
   flagReward,
   holdRate,
@@ -213,7 +214,7 @@ describe('simulation', () => {
     const sim = new Sim(9);
     const events = digCell(sim, 5, 0);
     expect(sim.world.isOpen(5, 0)).toBe(true);
-    expect(events.filter((e) => e.type === 'hit')).toHaveLength(2); // 3 HP: two hits, then the break
+    expect(events.filter((e) => e.type === 'hit')).toHaveLength(BASE_TILE_HP - 1); // a hit of 1 a swing, then the break
     expect(events.filter((e) => e.type === 'break')).toHaveLength(1);
     expect(sim.depth).toBe(1);
   });

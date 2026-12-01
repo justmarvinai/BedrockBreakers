@@ -163,7 +163,7 @@ const EN = {
   'upgrade.quickHands.effect': 'leaves after {0} s',
   'upgrade.drillPower.name': 'Drill Power',
   'upgrade.drillPower.blurb': 'A rig bores the shaft',
-  'upgrade.drillPower.effect': '{0} damage/s',
+  'upgrade.drillPower.effect': '{0} of your pick',
   'upgrade.drillPower.effect0': 'no rig yet',
   'upgrade.bitWidth.name': 'Bit Width',
   'upgrade.bitWidth.blurb': 'A wider drill bit',
@@ -178,7 +178,7 @@ const EN = {
   'upgrade.headcount.effect0': 'no moles yet',
   'upgrade.claws.name': 'Claws',
   'upgrade.claws.blurb': 'Moles dig faster',
-  'upgrade.claws.effect': '{0} damage/s',
+  'upgrade.claws.effect': '{0} of your pick',
   'upgrade.legs.name': 'Legs',
   'upgrade.legs.blurb': 'Moles move faster',
   'upgrade.legs.effect': '{0} tiles/s',
@@ -192,7 +192,7 @@ const EN = {
   'upgrade.nose.effect0': 'no nose for ore',
   'upgrade.powder.name': 'Powder',
   'upgrade.powder.blurb': 'Dynamite to throw',
-  'upgrade.powder.effect': '{0} blast damage',
+  'upgrade.powder.effect': 'hits like {0} s of your pick',
   'upgrade.powder.effect0': 'no dynamite yet',
   'upgrade.blastRadius.name': 'Blast Radius',
   'upgrade.blastRadius.blurb': 'Bigger blasts',
@@ -252,7 +252,7 @@ const EN = {
 
   'upgrade.collapsePower.name': 'Collapse Power',
   'upgrade.collapsePower.blurb': 'Falling rock hits harder',
-  'upgrade.collapsePower.effect': '{0} impact per row',
+  'upgrade.collapsePower.effect': '{0} of your pick per row',
   'upgrade.looseGround.name': 'Loose Ground',
   'upgrade.looseGround.blurb': 'Rubble is softer',
   'upgrade.looseGround.effect': 'rubble {0}% softer',
@@ -1537,12 +1537,15 @@ export function upgradeEffect(id: UpgradeId, level: number): string {
   const key = (suffix = ''): string => `upgrade.${id}.effect${suffix}`;
   switch (id) {
     case 'pickPower':
+      return lookup(key(), formatNumber(v));
+    // the machines and falling rock: shares of the pick's damage a second
     case 'collapsePower':
     case 'claws':
-      return lookup(key(), formatNumber(v));
+      return lookup(key(), percent(v));
     case 'drillPower':
+      return level <= 0 ? lookup(key('0')) : lookup(key(), percent(v));
     case 'powder':
-      return level <= 0 ? lookup(key('0')) : lookup(key(), formatNumber(v));
+      return level <= 0 ? lookup(key('0')) : lookup(key(), v.toFixed(1));
     case 'reach':
     case 'aftershock':
       return level <= 0 ? lookup(key('0')) : lookup(key(), v.toFixed(1));
