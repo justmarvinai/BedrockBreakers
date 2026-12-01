@@ -236,19 +236,23 @@ describe('lift extras', () => {
 });
 
 describe('drill rig', () => {
-  it('bores the lift shaft down by itself; the cage parks on top of it', () => {
+  it('bores a lane of its own beside the lift shaft; the cage keeps its own way down', () => {
     const sim = new Sim(1, mine(5));
     const rest = sim.lift.restY(sim.world);
     grant(sim, { drillPower: 20 });
-    expect(sim.lift.restY(sim.world)).toBe(rest - TILE);
+    expect(sim.lift.restY(sim.world)).toBe(rest);
+    expect(sim.drill.lane(sim.lift.col0)).toBe(13);
     const depth = sim.depth;
     const ev = run(sim, 10 * TICK_HZ);
     expect(sim.depth).toBeGreaterThan(depth + 5);
-    expect(sim.world.isOpen(11, 10) && sim.world.isOpen(12, 10)).toBe(true);
-    expect(sim.world.isOpen(10, 10)).toBe(false);
+    expect(sim.world.isOpen(13, 10) && sim.world.isOpen(14, 10)).toBe(true);
+    expect(sim.world.isOpen(12, 10)).toBe(false);
+    expect(sim.world.isOpen(15, 10)).toBe(false);
     expect(ev.some((e) => e.type === 'drillDown')).toBe(true);
     expect(ev.filter((e) => e.type === 'break' && e.by === 'drill').length).toBeGreaterThan(10);
-    expect(sim.drill.row).toBe(sim.lift.restRow(sim.world));
+    // the cage still parks at the bottom of its own shaft, not on the rig
+    expect(sim.lift.restRow(sim.world)).toBe(5);
+    expect(sim.drill.row).toBeGreaterThan(10);
   });
 
   it('digs at its damage per second', () => {
@@ -264,12 +268,13 @@ describe('drill rig', () => {
     expect(rows).toBeLessThanOrEqual(20);
   });
 
-  it('drills four columns with the widest bit', () => {
+  it('reaches over the lift shaft with the widest bit, so the cage follows it down', () => {
     const sim = new Sim(1, mine(5));
     grant(sim, { drillPower: 30, bitWidth: 2 });
     run(sim, 6 * TICK_HZ);
-    for (const c of [10, 11, 12, 13]) expect(sim.world.isOpen(c, 9), `column ${c}`).toBe(true);
-    expect(sim.world.isOpen(9, 9) || sim.world.isOpen(14, 9)).toBe(false);
+    for (const c of [11, 12, 13, 14]) expect(sim.world.isOpen(c, 9), `column ${c}`).toBe(true);
+    expect(sim.world.isOpen(10, 9) || sim.world.isOpen(15, 9)).toBe(false);
+    expect(sim.lift.restRow(sim.world)).toBeGreaterThan(8);
   });
 
   it('Overdrive works five times as fast, then waits for its cooldown', () => {
@@ -277,7 +282,8 @@ describe('drill rig', () => {
     const slow = new Sim(1, mine(5));
     for (const sim of [fast, slow]) {
       // rock, so the time the rig takes to move down a row does not hide the difference
-      for (let r = 6; r < sim.world.rows; r++) for (let c = 10; c <= 13; c++) sim.world.setTile(c, r, Tile.Rock);
+      for (let r = 6; r < sim.world.rows; r++) for (let c = 10; c <= 15; c++) sim.world.setTile(c, r, Tile.Rock);
+      for (let r = 0; r < 6; r++) for (const c of [13, 14]) sim.world.setTile(c, r, Tile.Air);
       grant(sim, { drillPower: 1 });
       run(sim, TICK_HZ);
     }

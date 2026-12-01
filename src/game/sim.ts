@@ -1,4 +1,4 @@
-import { ABYSS_TOP, BIOME_COUNT, BIOME_ROWS, CLICK_MIN_INTERVAL, HEART_TOP, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE, WORLD_COLS, WORLD_ROWS } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, BIOME_ROWS, CLICK_MIN_INTERVAL, FACTORY_X, FLOOR_H, FLOOR_W, HEART_TOP, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE, WORLD_COLS, WORLD_ROWS } from '../config';
 import { Find } from '../art/finds';
 import type { MatId } from '../art/materials';
 import { hash2, mulberry32 } from '../engine/rng';
@@ -159,7 +159,9 @@ import { Biome, biomeIndexForRow } from './biomes';
 import { Collapse, type CaveIn, type CollapseHost } from './collapse';
 import { digTargets, type DigTarget } from './digging';
 import { Drill, type DrillHost } from './drill';
+import { Drones, type DroneHost } from './drones';
 import { Explosives, type Blast } from './dynamite';
+import { FLOOR_IDS, Factory, droneShare, type FloorId } from './factory';
 import { newlyEarned, trophyCounts, type TrophyStat } from './achievements';
 import { Contracts, type BuffId, type Contract, type ContractHost, type ContractKind } from './contracts';
 import { RandomEvents, findRun, findVein, type EventKind } from './events';
@@ -247,6 +249,8 @@ export interface SimInput {
   swapContract?: number | null;
   /** Buys a node of the Tectonic Tree with Core Shards. */
   treeNode?: NodeId | null;
+  /** Builds or upgrades a floor of the factory. */
+  floor?: FloorId | null;
 }
 
 /** The Workshop abilities with a cooldown of their own. */
@@ -267,7 +271,9 @@ export type BreakCause =
   | 'magnet'
   | 'crumble'
   /** An arch came down after its keystone broke. */
-  | 'arch';
+  | 'arch'
+  /** A mining drone from the factory. */
+  | 'drone';
 
 /** Things that happened during a step, for effects, sound and the interface. */
 export type SimEvent =
@@ -392,6 +398,12 @@ export type SimEvent =
   | { type: 'node'; id: NodeId }
   /** Plate Tectonics: a big cave-in dropped a slab fragment (a Plate Core). */
   | { type: 'fragment'; x: number; y: number }
+  /** A floor of the factory was built or upgraded. */
+  | { type: 'floor'; id: FloorId; level: number }
+  /** The Smelter poured ingots. */
+  | { type: 'ingot'; count: number }
+  /** A mining drone struck a tile (the tile's center). */
+  | { type: 'droneHit'; x: number; y: number; mat: MatId }
   | MoleEvent;
 
 /** Records for the journal. */
@@ -494,7 +506,7 @@ const ORE_LINES: readonly UpgradeId[] = ['valueTopsoil', 'valueStone', 'valueFos
  * events behind. The game, the unit tests and (later) the balance simulator
  * all drive this same class.
  */
-export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
+export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHost {
   readonly world: World;
   readonly gems = new Gems();
   readonly lift: Lift;
@@ -505,6 +517,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   readonly slabs: Slabs;
   /** The Heart under The Bedrock (not alive in worlds made after it broke). */
   readonly heart: Heart;
+  /** The factory on the surface and its mining drones. They belong to the run. */
+  readonly factory = new Factory();
+  readonly drones = new Drones();
+  /** A drone's blow (from the pick's power, the Drone Bay and the Assembly Line). */
+  droneDamage = 0;
   /** What outlasts a Tectonic Shift: shards, the tree, the cards, the museum, the trophies. */
   readonly legacy: Legacy;
   /** The Heart was broken in this run (Core Shards at the Shift). */
@@ -535,6 +552,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   nextFlag = FLAG_EVERY_M;
   /** How far the first-cave-in tutorial has got (0 = not started; see ui/tutorial.ts). */
   tutorial = 0;
+  /** How far the guided start has got (see ui/tutorial.ts, `Onboard`). */
+  onboarding = 0;
   /** Cell under the pointer and the tiles the next hit would damage. */
   hover: { col: number; row: number } | null = null;
   targets: DigTarget[] = [];
@@ -668,6 +687,9 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private roofFallAt = -1e9;
   /** Restless Ground: ticks since the last Tremor it brought. */
   private tremorTimer = 0;
+  /** Ore units and gems in the cage that have not been sold yet (the Smelter takes its share of each sale). */
+  cargoUnits = 0;
+  private cargoGems = 0;
   private readonly rng: () => number;
   /** Levels, contracts and events draw from their own stream, so they never change the dig's dice. */
   private readonly metaRng: () => number;
@@ -805,7 +827,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.drillBase = this.drillDps;
     this.overdriveSeconds = overdriveSeconds(l.overdrive) * (1 + pk.value('doubleShift')) * (1 + v('overdriveTuning'));
     this.drill.cooldownScale = Math.max(0.4, 1 - pk.value('tightSchedule'));
-    this.lift.raise = this.drill.installed ? TILE : 0;
+    // the rig bores its own lane: rubble does not slide into it, as it does not into the lift's
+    this.collapse.clearCols = this.drill.installed ? [this.drill.lane(this.lift.col0), this.drill.lane(this.lift.col0) + 1] : [];
 
     const c = this.crewSkills;
     c.count = l.headcount + (l.headcount > 0 ? m.moles + v('extraHands') : 0);
@@ -826,6 +849,21 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     b.chargeTime = chargeSeconds(l.fuseFactory) / (1 + pk.value('shortFuse')) / (1 + v('fastFuses'));
     b.maxCharges = maxCharges(l.stockpile);
     b.shaped = shapedCharge(l.shapedCharge);
+
+    // the factory: the Forge's pick heads, the Assembly Line's machines, the Refinery's price, the drones
+    const f = this.factory;
+    this.power *= f.pick;
+    this.marketMult *= f.market;
+    this.drillDps *= f.machines;
+    this.drillBase = this.drillDps;
+    c.dps *= f.machines;
+    this.moleBase = c.dps;
+    b.damage *= f.machines;
+    const bay = f.levels.droneBay;
+    this.droneDamage = this.power * droneShare(bay) * f.machines * tro('machines');
+    this.drones.homeX = FACTORY_X + FLOOR_W / 2;
+    this.drones.homeY = -(FLOOR_IDS.indexOf('droneBay') + 0.5) * FLOOR_H;
+    this.drones.setCount(f.drones);
   }
 
   /**
@@ -988,6 +1026,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     }
     if (input.blueprint) this.build(input.blueprint);
     if (input.treeNode) this.takeNode(input.treeNode);
+    if (input.floor) this.buyFloor(input.floor);
     if (input.perk !== undefined && input.perk !== null) this.choosePerk(input.perk);
     if (input.swapContract !== undefined && input.swapContract !== null && this.contracts.swap(input.swapContract, this.contractHost())) {
       this.events.push({ type: 'contractNew', slot: input.swapContract });
@@ -1031,11 +1070,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         this.pay(amount);
         this.stats.bestSale = Math.max(this.stats.bestSale, amount);
         this.events.push({ type: 'sale', amount, gems: e.gems, y: e.y, express: e.y > 0, bonus });
+        this.feedSmelter(e.gems);
         if (bonanza) this.events.push({ type: 'bonanza', amount });
       } else {
         this.events.push(e);
       }
     }
+    const ingots = this.factory.update();
+    if (ingots > 0) this.events.push({ type: 'ingot', count: ingots });
     while (this.depth >= this.nextFlag) {
       const reward = flagReward(this.nextFlag) * (1 + this.perks.value('windfall'));
       this.pay(reward);
@@ -1082,6 +1124,39 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.grant(id);
     this.recompute();
     this.events.push({ type: 'node', id });
+  }
+
+  /** Builds or upgrades a floor of the factory (cash for the Smelter, ingots for the rest). */
+  private buyFloor(id: FloorId): void {
+    const f = this.factory;
+    if (!f.canBuy(id, this.depth, this.cash)) {
+      this.events.push({ type: 'denied', id });
+      return;
+    }
+    const cost = f.cost(id);
+    this.cash = Math.max(0, this.cash - cost.cash);
+    f.ingots -= cost.ingots;
+    f.levels[id]++;
+    this.recompute();
+    this.events.push({ type: 'floor', id, level: f.levels[id] });
+  }
+
+  /** A sale of `gems` gems: their ore units go into the Smelter's hopper (the sale's cash is not touched). */
+  private feedSmelter(gems: number): void {
+    const share = this.cargoGems > 0 ? Math.min(1, gems / this.cargoGems) : 0;
+    const units = this.cargoUnits * share;
+    this.cargoUnits -= units;
+    this.cargoGems = Math.max(0, this.cargoGems - gems);
+    this.factory.feed(units);
+  }
+
+  /** A mining drone's blow: what it breaks sends its gems straight to the cage. */
+  droneHit(col: number, row: number, damage: number): void {
+    const mat = tileDef(this.world.tileAt(col, row)).material;
+    this.events.push({ type: 'droneHit', x: col * TILE + TILE / 2, y: row * TILE + TILE / 2, mat });
+    this.tagSpawns = true;
+    this.hitTile(col, row, damage, 'drone');
+    this.tagSpawns = false;
   }
 
   /** The Heart: the call-out when its chamber opens, and its beat. */
@@ -1759,6 +1834,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
     this.crew.update(this, this.crewSkills);
     this.stats.galleries = this.crew.galleries;
+    if (this.drones.list.length > 0) this.drones.update(this.world, this, this.droneDamage * night);
 
     const b = this.blast;
     if (this.hasDynamite) {
@@ -2329,7 +2405,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (near(this.lift.centerX, this.lift.y - 16, this.liftLampRadius)) return true;
     for (const f of this.flares) if (near(f.x, f.y, FLARE_LIGHT_RADIUS)) return true;
     if (this.drill.installed) {
-      const rx = this.lift.col0 * TILE + TILE;
+      const rx = (this.drill.lane(this.lift.col0) + 1) * TILE;
       if (near(rx, this.drill.y + 8, this.drill.overdriving ? OVERDRIVE_LIGHT_RADIUS : RIG_LAMP_RADIUS)) return true;
     }
     for (const f of this.flashes) if (near(f.x, f.y, f.radius)) return true;
@@ -2582,12 +2658,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (w.deepestDug < top) return;
     const bottom = Math.min(slabTopRow(Biome.Core) - 1, w.deepestDug);
     const cols = w.cols;
-    const [d0, d1] = this.drill.installed ? this.drill.span(this.lift.col0) : [this.lift.col0, this.lift.col0 + 1];
+    // never in the lift's columns, nor in the rig's lane
+    const lc = this.lift.col0;
+    const [d0, d1] = this.drill.installed ? this.drill.span(lc) : [lc, lc + 1];
     const quiet = this.collapse.bodies.count === 0;
     for (let r = top; r <= bottom; r++) {
       for (let c = 0; c < cols; c++) {
         const i = r * cols + c;
-        if (w.tiles[i] !== Tile.Air || (c >= d0 && c <= d1) || this.lava.cells[i]) {
+        if (w.tiles[i] !== Tile.Air || (c >= d0 && c <= d1) || c === lc || c === lc + 1 || this.lava.cells[i]) {
           this.openAge[i] = 0;
           continue;
         }
@@ -2693,6 +2771,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
           this.streak = this.streakTimer > 0 ? this.streak + 1 : 0;
           this.streakTimer = 0.45;
           lift.receive(g.value[i]);
+          this.cargoUnits += oreDef(g.ore[i]).biome + 1;
+          this.cargoGems++;
           this.events.push({ type: 'gem', ore: g.ore[i], streak: this.streak });
           this.contractProgress('deliver', 1, g.ore[i]);
           g.remove(i);

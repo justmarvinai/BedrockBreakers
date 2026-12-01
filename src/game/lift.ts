@@ -27,8 +27,6 @@ export class Lift {
   private timer = 0;
   /** Ticks of "squash" left after something landed in the cage or it stopped. */
   squash = 0;
-  /** Pixels the cage parks above the floor of the shaft (the drill rig stands there). */
-  raise = 0;
   /** How long a partly filled cage waits for more, and how long it takes to unload. */
   waitSeconds = LIFT_IDLE_SECONDS;
   unloadSeconds = LIFT_UNLOAD_SECONDS;
@@ -72,7 +70,7 @@ export class Lift {
 
   /** World y of the cage floor when it is parked at the bottom. */
   restY(world: World): number {
-    return (this.restRow(world) + 1) * TILE - this.raise;
+    return (this.restRow(world) + 1) * TILE;
   }
 
   /** True while gems may fly in. */

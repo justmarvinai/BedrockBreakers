@@ -13,11 +13,12 @@ export interface DrillHost {
 const DESCEND_SPEED = 120;
 
 /**
- * The drill rig: a machine at the bottom of the lift shaft that bores the
- * shaft deeper on its own. It stands in the deepest open row of the two lift
- * columns, so the cage parks on top of it, and grinds the row below,
- * `width` columns wide. When that row is open it lowers itself. If the
- * player digs the shaft deeper by hand, it simply follows.
+ * The drill rig: a machine that bores a shaft of its own, the two columns
+ * right of the lift's, so the rig and the cage never share a way down. It
+ * stands in the deepest open row of its lane and grinds the row below; when
+ * that row is open it lowers itself, and if the player digs its lane deeper
+ * by hand, it simply follows. A wider bit reaches over toward the lift's
+ * columns: at `width` 4 it bores them too, and the cage can follow it down.
  */
 export class Drill {
   installed = false;
@@ -38,9 +39,28 @@ export class Drill {
   /** Share of OVERDRIVE_COOLDOWN an Overdrive waits after it (Tight Schedule shortens it). */
   cooldownScale = 1;
 
-  /** First and last column of the bit: the two lift columns, widened by one on the left, then the right. */
+  /** Left column of the rig's own lane: two columns right of the lift's. */
+  lane(liftCol: number): number {
+    return liftCol + 2;
+  }
+
+  /** First and last column of the bit: the rig's lane, widened toward the lift's columns (one at width 3, both at 4). */
   span(liftCol: number): [number, number] {
-    return [liftCol - (this.width >= 3 ? 1 : 0), liftCol + 1 + (this.width >= 4 ? 1 : 0)];
+    const lane = this.lane(liftCol);
+    return [lane - Math.max(0, Math.min(2, this.width - 2)), lane + 1];
+  }
+
+  /**
+   * The deepest row where both columns of the rig's lane are open, looking
+   * down from where it stands (up first, if something filled its row).
+   */
+  private restRow(world: World, liftCol: number): number {
+    const c = this.lane(liftCol);
+    const open = (r: number): boolean => world.isOpen(c, r) && world.isOpen(c + 1, r);
+    let r = Math.min(this.row, world.rows - 1);
+    while (r >= 0 && !open(r)) r--;
+    while (r + 1 < world.rows && open(r + 1)) r++;
+    return r;
   }
 
   get overdriving(): boolean {
@@ -57,7 +77,8 @@ export class Drill {
 
   /** Puts the rig straight into its row (after loading). */
   park(world: World, lift: Lift): void {
-    this.row = lift.restRow(world);
+    this.row = -1;
+    this.row = this.restRow(world, lift.col0);
     this.y = this.prevY = this.row * TILE;
   }
 
@@ -72,7 +93,7 @@ export class Drill {
     if (this.cooldown > 0) this.cooldown--;
     if (!this.installed) return false;
 
-    const row = lift.restRow(world);
+    const row = this.restRow(world, lift.col0);
     const moved = row > this.row;
     this.row = row;
     const target = row * TILE;
@@ -85,8 +106,9 @@ export class Drill {
     const bitRow = row + 1;
     if (bitRow >= world.rows) return moved;
     const [c0, c1] = this.span(lift.col0);
+    const lane = this.lane(lift.col0);
     for (let c = c0; c <= c1; c++) {
-      const side = c !== lift.col0 && c !== lift.col0 + 1;
+      const side = c !== lane && c !== lane + 1;
       // a side column may still lag behind in the two rows above: finish it on the way
       for (let r = side ? Math.max(0, row - 1) : bitRow; r <= bitRow; r++) {
         if (!world.isSolid(c, r)) continue;

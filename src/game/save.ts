@@ -6,6 +6,8 @@ import { PIECE_IDS } from './finds';
 import { oreDef } from './ores';
 import { achievementDef } from './achievements';
 import { BUFFS, CONTRACT_KINDS, type Contract } from './contracts';
+import { FACTORY_MAX_LEVEL, SMELT_UNITS_PER_INGOT } from './balance';
+import { isFloorId } from './factory';
 import type { RarityId } from './finds';
 import { isPerkId, type PerkCard, type PerkId } from './perks';
 import { Legacy, isCardId } from './prestige';
@@ -18,6 +20,8 @@ import { World } from './world';
 import { PLAIN_RULES, type WorldRules } from './worldgen';
 
 export const SAVE_VERSION = 2;
+/** `Onboard.Basics` in ui/tutorial.ts: the guided start's first steps are behind a save that has dug. */
+const ONBOARD_BASICS = 4;
 export const SAVE_KEY = 'bedrock-breakers/slot1';
 export const BACKUP_KEY = 'bedrock-breakers/slot1.backup';
 
@@ -62,6 +66,8 @@ export interface SavedSettings {
  * `rules` (how this run's world was made), `heart` and `heartBroken`.
  * Saves from before milestone 8 have 700 rows: the deeper world (the
  * Heart's chamber, the Abyss) is generated from the seed.
+ * Added in milestone 9: `factory` (missing: nothing built). The ore in the
+ * cage goes into the Smelter's hopper, as if it had been sold.
  */
 export interface SaveData {
   v: number;
@@ -84,6 +90,8 @@ export interface SaveData {
   /** Seismograph charge, 0..1. */
   seismo: number;
   tutorial: number;
+  /** The guided start (milestone 9; missing: a save that has dug starts after its first steps). */
+  onboarding: number;
   /** Dynamite charges in store, and whether the next throw is free. */
   charges: number;
   freeThrow: boolean;
@@ -125,7 +133,18 @@ export interface SaveData {
   /** The Heart's pool and whether its chamber was opened (only while it is whole), and whether this run broke it. */
   heart?: { hp: number; met: boolean };
   heartBroken: boolean;
+  /** The factory on the surface. */
+  factory?: SavedFactory;
   settings?: SavedSettings;
+}
+
+/** The factory: floor levels (id, level), ingots in store and made this run, the Smelter's hopper and melt. */
+export interface SavedFactory {
+  levels: [string, number][];
+  ingots: number;
+  made: number;
+  hopper: number;
+  melt: number;
 }
 
 export interface SavedLegacy {
@@ -208,6 +227,7 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     stats: { ...sim.stats },
     seismo: sim.quaking ? 0 : sim.seismo,
     tutorial: sim.tutorial,
+    onboarding: sim.onboarding,
     charges: Math.min(sim.blast.maxCharges, ex.charges + ex.sticks.length),
     freeThrow: ex.freeThrow,
     trips: sim.trips,
@@ -235,7 +255,38 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     legacy: saveLegacy(sim.legacy),
     heart: sim.heart.alive ? { hp: sim.heart.hp, met: sim.heart.met } : undefined,
     heartBroken: sim.heartBroken,
+    factory: saveFactory(sim),
     settings,
+  };
+}
+
+function saveFactory(sim: Sim): SavedFactory {
+  const f = sim.factory;
+  return {
+    levels: Object.entries(f.levels).filter(([, l]) => l > 0),
+    ingots: f.ingots,
+    made: f.made,
+    // the cage's ore counts as sold: into the hopper, as far as it holds
+    hopper: f.built('smelter') ? Math.min(f.hopperSize, f.hopper + sim.cargoUnits) : 0,
+    melt: f.melt,
+  };
+}
+
+/** The factory from a save: unknown floors are dropped, levels are clamped. */
+function parseFactory(x: unknown): SavedFactory | undefined {
+  if (typeof x !== 'object' || x === null) return undefined;
+  const d = x as Partial<SavedFactory>;
+  const count = (v: unknown): number => (isNumber(v) && v >= 0 ? v : 0);
+  return {
+    levels: Array.isArray(d.levels)
+      ? d.levels
+          .filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && isFloorId(e[0]) && isNumber(e[1]) && e[1] > 0)
+          .map(([id, l]): [string, number] => [id, Math.min(FACTORY_MAX_LEVEL, Math.floor(l))])
+      : [],
+    ingots: Math.floor(count(d.ingots)),
+    made: Math.floor(count(d.made)),
+    hopper: count(d.hopper),
+    melt: count(d.melt),
   };
 }
 
@@ -342,6 +393,7 @@ export function parseSave(text: string | null): SaveData | null {
     stats,
     seismo: isNumber(d.seismo) ? Math.min(0.999, Math.max(0, d.seismo)) : 0,
     tutorial: isNumber(d.tutorial) ? Math.max(0, Math.floor(d.tutorial)) : 0,
+    onboarding: isNumber(d.onboarding) ? Math.max(0, Math.floor(d.onboarding)) : isNumber(d.tilesBroken) && d.tilesBroken > 0 ? ONBOARD_BASICS : 0,
     charges: isNumber(d.charges) ? Math.max(0, Math.floor(d.charges)) : 0,
     freeThrow: d.freeThrow === true,
     trips: isNumber(d.trips) ? Math.max(0, Math.floor(d.trips)) : 0,
@@ -381,6 +433,7 @@ export function parseSave(text: string | null): SaveData | null {
     heart:
       typeof d.heart === 'object' && d.heart !== null && isNumber(d.heart.hp) ? { hp: Math.max(0, d.heart.hp), met: d.heart.met === true } : undefined,
     heartBroken: d.heartBroken === true,
+    factory: parseFactory(d.factory),
     settings: d.settings,
   };
 }
@@ -437,6 +490,7 @@ export function restore(data: SaveData): Sim | null {
   sim.nextFlag = data.nextFlag;
   sim.seismo = data.seismo;
   sim.tutorial = data.tutorial;
+  sim.onboarding = data.onboarding;
   sim.trips = data.trips;
   sim.crew.cut[0] = data.galleryRows[0];
   sim.crew.cut[1] = data.galleryRows[1];
@@ -472,6 +526,14 @@ export function restore(data: SaveData): Sim | null {
   sim.incomeRate = data.incomeRate;
   // a run that has reached the Core is not told again that it can Shift
   sim.shiftOpen = sim.depth >= SHIFT_FROM_M;
+  if (data.factory) {
+    const f = sim.factory;
+    for (const [id, l] of data.factory.levels) if (isFloorId(id)) f.levels[id] = l;
+    f.ingots = data.factory.ingots;
+    f.made = data.factory.made;
+    f.hopper = Math.min(f.hopperSize, data.factory.hopper);
+    f.melt = Math.min(SMELT_UNITS_PER_INGOT, data.factory.melt);
+  }
   sim.recompute();
   sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
   sim.explosives.freeThrow = data.freeThrow;

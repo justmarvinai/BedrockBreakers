@@ -24,6 +24,12 @@ export const METERS_PER_TILE = 1;
 /** Solid, undiggable columns drawn on each side of the shaft (casing + ground). */
 export const OUTER_COLS = 24;
 
+// ---------------------------------------------------------------- factory
+/** The factory's tower stands on the surface right of the headframe: its left edge, a floor's width and height (art pixels). */
+export const FACTORY_X = 15 * TILE;
+export const FLOOR_W = 7 * TILE;
+export const FLOOR_H = 40;
+
 // ---------------------------------------------------------------- display
 /** Art-pixel rows the view aims for; the pixel scale is derived from it. */
 export const REF_H = 360;

@@ -189,6 +189,9 @@ export class Collapse {
   private readonly hitShattered: Uint16Array;
   private readonly hitTile: Uint8Array;
 
+  /** More columns rubble never slides into (the drill rig's lane, while there is a rig). */
+  clearCols: readonly number[] = [];
+
   constructor(
     private readonly world: World,
     private readonly host: CollapseHost,
@@ -396,7 +399,7 @@ export class Collapse {
     for (let k = 0; k < 2; k++) {
       const d = k === 0 ? first : -first;
       const c = col + d;
-      if (c < 0 || c >= w.cols || c === this.liftCol || c === this.liftCol + 1) continue;
+      if (c < 0 || c >= w.cols || c === this.liftCol || c === this.liftCol + 1 || this.clearCols.includes(c)) continue;
       if (w.tiles[row * w.cols + c] === Tile.Air && w.tiles[(row + 1) * w.cols + c] === Tile.Air) return d;
     }
     return 0;

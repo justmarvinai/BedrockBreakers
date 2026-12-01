@@ -911,3 +911,31 @@ export const SHIFT_CARDS = {
 /** Time away is paid at most for this long, and only once it is at least OFFLINE_MIN_SECONDS. */
 export const OFFLINE_CAP_SECONDS = 8 * 3600;
 export const OFFLINE_MIN_SECONDS = 60;
+
+// ---------------------------------------------------------------- the factory
+
+/**
+ * The Smelter: every gem the cage delivers brings ore units (its biome's
+ * index + 1); SMELT_UNITS_PER_INGOT units make an ingot. It melts
+ * SMELT_RATE units a second at its first level, SMELT_STEP more per level,
+ * and its hopper holds HOPPER_SECONDS of work (more ore is simply sold).
+ */
+export const SMELT_UNITS_PER_INGOT = 10;
+export const SMELT_RATE = 1;
+export const SMELT_STEP = 0.25;
+export const HOPPER_SECONDS = 120;
+/** What a level of each floor adds: pick power (Forge), machines (Assembly Line), sale price (Refinery). */
+export const FORGE_STEP = 0.1;
+export const ASSEMBLY_STEP = 0.1;
+export const REFINERY_STEP = 0.04;
+/** Floors stop here: the Forge at x3.5, the Refinery at x2 (uncapped lines run away once income soars). */
+export const FACTORY_MAX_LEVEL = 25;
+/** Mining drones: one with the Drone Bay and another every DRONE_EVERY levels, at most DRONE_MAX. */
+export const DRONE_EVERY = 5;
+export const DRONE_MAX = 5;
+/** A drone strikes DRONE_HITS_PER_SECOND times a second with DRONE_SHARE of the pick's power, DRONE_STEP more per level. */
+export const DRONE_HITS_PER_SECOND = 2;
+export const DRONE_SHARE = 0.3;
+export const DRONE_STEP = 0.15;
+/** Pixels a second a drone flies. */
+export const DRONE_SPEED = 150;

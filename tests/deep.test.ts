@@ -59,7 +59,8 @@ function shaftTo(row: number, seed = 7): Sim {
   const sim = new Sim(seed);
   const w = sim.world;
   for (let b = 0; b < 7 && slabTopRow(b) < row; b++) sim.slabs.breakSlab(b);
-  for (let r = 0; r <= row; r++) for (let c = 10; c <= 13; c++) w.setTile(c, r, Tile.Air);
+  // (wide enough for the lift's columns and the drill rig's lane beside them)
+  for (let r = 0; r <= row; r++) for (let c = 10; c <= 14; c++) w.setTile(c, r, Tile.Air);
   w.deepestDug = row;
   sim.slabs.sync();
   sim.lift.park(w);
