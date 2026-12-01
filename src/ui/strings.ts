@@ -11,6 +11,7 @@ import { assemblyMult, droneShare, dronesAt, forgeMult, refineryMult, smeltRate,
 import type { CardId } from '../game/prestige';
 import { treeNode, type NodeId } from '../game/tree';
 import { upgradeDef, type ExtraId, type Unlock, type UpgradeGroup, type UpgradeId } from '../game/shop';
+import { BLUEPRINTS, PICK_TIER_MULT } from '../game/workshop';
 
 const EN = {
   'game.title': 'BEDROCK Breakers',
@@ -478,19 +479,19 @@ const EN = {
   'workshop.group.automation': 'Automation',
   'workshop.intro.more': 'A run does not earn enough for all of them: choose.',
   'blueprint.copperPick.name': 'Copper Pick',
-  'blueprint.copperPick.text': 'x3 pick power. Ore gives way twice as fast.',
+  'blueprint.copperPick.text': 'x{0} pick power. Ore gives way twice as fast.',
   'blueprint.ironPick.name': 'Iron Pick',
-  'blueprint.ironPick.text': 'x3 pick power. A hit carries on into the tile behind.',
+  'blueprint.ironPick.text': 'x{0} pick power. A hit carries on into the tile behind.',
   'blueprint.bonePick.name': 'Bone Pick',
-  'blueprint.bonePick.text': 'x3 pick power. Slabs take double from it.',
+  'blueprint.bonePick.text': 'x{0} pick power. Slabs take double from it.',
   'blueprint.crystalPick.name': 'Crystal Pick',
-  'blueprint.crystalPick.text': 'x3 pick power. Crits flash and light the rock for 3 s.',
+  'blueprint.crystalPick.text': 'x{0} pick power. Crits flash and light the rock for 3 s.',
   'blueprint.obsidianPick.name': 'Obsidian Pick',
-  'blueprint.obsidianPick.text': 'x3 pick power. Crits hit half again as hard.',
+  'blueprint.obsidianPick.text': 'x{0} pick power. Crits hit half again as hard.',
   'blueprint.runePick.name': 'Rune Pick',
-  'blueprint.runePick.text': 'x3 pick power. Every 20th hit is a small blast.',
+  'blueprint.runePick.text': 'x{0} pick power. Every 20th hit is a small blast.',
   'blueprint.corePick.name': 'Core Pick',
-  'blueprint.corePick.text': 'x3 pick power. Rock you bring down hits twice as hard.',
+  'blueprint.corePick.text': 'x{0} pick power. Rock you bring down hits twice as hard.',
   'blueprint.built': '{0} built',
   'blueprint.coolantPump.name': 'Coolant Pump',
   'blueprint.coolantPump.short': 'Heat drains twice as fast',
@@ -1638,9 +1639,12 @@ export function blueprintShort(id: string, key = ''): string {
   return lookup(`blueprint.${id}.short`, key);
 }
 
+const PICK_BLUEPRINTS: ReadonlySet<string> = new Set(BLUEPRINTS.filter((b) => b.group === 'picks').map((b) => b.id));
+
+/** A blueprint's text: {0} is a number of the data (a pick tier's power, the Perk Picker's wait) or else the ability's key. */
 export function blueprintText(id: string, key = ''): string {
-  // (the Perk Picker's wait is a number of the data, not a key)
-  return lookup(`blueprint.${id}.text`, id === 'perkPicker' ? PERK_PICKER_SECONDS : key);
+  const arg = id === 'perkPicker' ? PERK_PICKER_SECONDS : PICK_BLUEPRINTS.has(id) ? PICK_TIER_MULT : key;
+  return lookup(`blueprint.${id}.text`, arg);
 }
 
 export function slabName(id: string): string {
