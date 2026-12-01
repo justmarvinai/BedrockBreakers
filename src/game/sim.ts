@@ -918,6 +918,11 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, DroneHost, SlabHo
     }
   }
 
+  /** Cave-ins over every run, this one included. */
+  get caveInsEver(): number {
+    return this.legacy.caveIns + this.stats.caveIns;
+  }
+
   /** Core Shards a Shift would give now. */
   get shardsNow(): number {
     let slabs = 0;

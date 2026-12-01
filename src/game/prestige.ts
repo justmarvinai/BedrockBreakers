@@ -111,6 +111,8 @@ export class Legacy {
   bestDepth = 0;
   pastEarned = 0;
   fastestCore = 0;
+  /** Cave-ins brought down in the runs before this one (Master of Collapse counts every run). */
+  caveIns = 0;
   private effectsOf: CardId[] = [];
   private effectsCache: CardEffects = cardEffects([]);
 

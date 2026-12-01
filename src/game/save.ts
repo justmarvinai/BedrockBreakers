@@ -161,6 +161,7 @@ export interface SavedLegacy {
   bestDepth: number;
   pastEarned: number;
   fastestCore: number;
+  caveIns: number;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -305,10 +306,11 @@ function saveLegacy(lg: Legacy): SavedLegacy {
     bestDepth: lg.bestDepth,
     pastEarned: lg.pastEarned,
     fastestCore: lg.fastestCore,
+    caveIns: lg.caveIns,
   };
 }
 
-const NO_LEGACY: SavedLegacy = { shards: 0, shardsEarned: 0, shifts: 0, tree: [], cards: [], heartBroken: false, bestDepth: 0, pastEarned: 0, fastestCore: 0 };
+const NO_LEGACY: SavedLegacy = { shards: 0, shardsEarned: 0, shifts: 0, tree: [], cards: [], heartBroken: false, bestDepth: 0, pastEarned: 0, fastestCore: 0, caveIns: 0 };
 
 /** The legacy from a save: unknown nodes and cards are dropped, missing numbers are zero. */
 function parseLegacy(x: unknown): SavedLegacy {
@@ -325,6 +327,7 @@ function parseLegacy(x: unknown): SavedLegacy {
     bestDepth: count(d.bestDepth),
     pastEarned: count(d.pastEarned),
     fastestCore: Math.floor(count(d.fastestCore)),
+    caveIns: Math.floor(count(d.caveIns)),
   };
 }
 
@@ -497,6 +500,7 @@ function build(data: SaveData): Sim | null {
   legacy.bestDepth = lg.bestDepth;
   legacy.pastEarned = lg.pastEarned;
   legacy.fastestCore = lg.fastestCore;
+  legacy.caveIns = lg.caveIns;
   const sim = new Sim(data.seed, world, legacy);
   sim.heartBroken = data.heartBroken;
   if (data.heart && sim.heart.alive) {

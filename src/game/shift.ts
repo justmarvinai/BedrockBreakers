@@ -46,6 +46,7 @@ export function tectonicShift(sim: Sim, card: CardId | null, seed: number): Sim 
   lg.shardsEarned += shards;
   lg.shifts++;
   lg.pastEarned += sim.earned;
+  lg.caveIns += sim.stats.caveIns;
   lg.bestDepth = Math.max(lg.bestDepth, sim.depth);
   if (taken) lg.cards.push(taken);
   const next = new Sim(seed, undefined, lg);

@@ -964,7 +964,7 @@ const EN = {
   'ach.caveIn100': 'Demolition Crew',
   'ach.caveIn100.text': 'Bring down 100 cave-ins.',
   'ach.caveIn1000': 'Master of Collapse',
-  'ach.caveIn1000.text': 'Bring down 1000 cave-ins.',
+  'ach.caveIn1000.text': 'Bring down 1000 cave-ins, over all your runs.',
   'ach.fall50': 'Rockslide',
   'ach.fall50.text': 'Bring down 50 tiles at once.',
   'ach.fall150': 'Landslide',

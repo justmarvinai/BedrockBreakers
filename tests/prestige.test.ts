@@ -306,6 +306,7 @@ describe('the Tectonic Shift', () => {
     core.blueprints.add('copperPick');
     core.collection.set('trilobite', 1);
     core.achievements.add('caveIn1');
+    core.stats.caveIns = 120;
     const shards = core.shardsNow;
     const offer = shiftOffer(core);
     const next = tectonicShift(core, offer[1], 1234)!;
@@ -319,6 +320,10 @@ describe('the Tectonic Shift', () => {
     expect(lg.cards).toEqual([offer[1]]);
     expect(lg.pastEarned).toBe(5e9);
     expect(lg.bestDepth).toBeGreaterThanOrEqual(600);
+    // Master of Collapse counts the cave-ins of every run
+    expect(lg.caveIns).toBe(120);
+    next.stats.caveIns = 5;
+    expect(next.caveInsEver).toBe(125);
     expect(next.cash).toBe(0);
     expect(next.earned).toBe(0);
     expect(next.levels.pickPower).toBe(0);
@@ -440,6 +445,7 @@ describe('saving the legacy', () => {
     lg.bestDepth = 640;
     lg.pastEarned = 3e12;
     lg.fastestCore = 54321;
+    lg.caveIns = 345;
     lg.collection.set('trilobite', 2);
     lg.achievements.add('caveIn1');
     const sim = new Sim(11, undefined, lg);
@@ -455,6 +461,7 @@ describe('saving the legacy', () => {
     expect(b.bestDepth).toBe(640);
     expect(b.pastEarned).toBe(3e12);
     expect(b.fastestCore).toBe(54321);
+    expect(b.caveIns).toBe(345);
     expect(back.collection.get('trilobite')).toBe(2);
     expect(back.achievements.has('caveIn1')).toBe(true);
     expect(back.world.rules.narrow).toBe(true);

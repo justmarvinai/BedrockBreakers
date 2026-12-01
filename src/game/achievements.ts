@@ -26,6 +26,8 @@ export interface AchievementSource {
   readonly levels: { readonly headcount: number; readonly drillPower: number };
   readonly collection: ReadonlyMap<string, number>;
   readonly perks: { readonly level: number };
+  /** Cave-ins over every run, this one included. */
+  readonly caveInsEver: number;
 }
 
 export interface AchievementDef {
@@ -89,7 +91,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   def('caveIn1', 'caveIns', (s) => s.stats.caveIns, 1),
   def('caveIn10', 'caveIns', (s) => s.stats.caveIns, 10),
   def('caveIn100', 'caveIns', (s) => s.stats.caveIns, 100),
-  def('caveIn1000', 'caveIns', (s) => s.stats.caveIns, 1000),
+  // (a run brings down about a hundred: the thousand is over every run)
+  def('caveIn1000', 'caveIns', (s) => s.caveInsEver, 1000),
   def('fall50', 'caveIns', (s) => s.stats.biggestTiles, 50),
   def('fall150', 'caveIns', (s) => s.stats.biggestTiles, 150),
   def('fall400', 'caveIns', (s) => s.stats.biggestTiles, 400),
