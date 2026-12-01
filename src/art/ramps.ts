@@ -45,6 +45,11 @@ export const RAMPS = {
   core: r('1c0b1e', '2c1132', '3e1946', '53235c', '6a2f72', '843d8a', 'a352a8'),
   coreWall: r('251128', '321836', '402044', '4f2954', '5f3364'),
   corePink: r('4a0c2e', '8a1850', 'c82a6e', 'f04c8e', 'ff8ab8', 'ffd0e4', 'fff4fa'),
+  // ---- Under The Bedrock: the Heart (flesh and crystal), the Abyss (cold indigo stone, pale light)
+  heart: r('3a0618', '640c28', '941840', 'c82a5a', 'f04c7a', 'ff8aaa', 'ffd0dc'),
+  abyss: r('121630', '1b2142', '252d56', '31396b', '3e4780', '4e5896', '6470ae'),
+  abyssWall: r('10142a', '161c38', '1e2546', '262f56', '303a66'),
+  abyssGlow: r('103440', '1a5a6a', '2a8a9a', '4fc0c8', '9ae8ec', 'e0fcff'),
   // ---- Slabs
   hardpan: r('211915', '3a2c23', '574333', '755b42', '937553', 'b19268', 'c9ad80'),
   granite: r('1c1820', '332c36', '4e434e', '6d5f68', '8f7d83', 'b29fa0', 'd4c3bd'),
@@ -95,6 +100,8 @@ export const RARITY_COLORS: readonly Color[] = [0xdfe2ee, 0x5aaaff, 0xc472ff, 0x
 
 /** Colors of the four perk families, on their cards: Striker, Engineer, Gravity, Fortune. */
 export const FAMILY_COLORS: Readonly<Record<string, Color>> = { striker: 0xff8a5a, engineer: 0x6fe3ff, gravity: 0xd8a868, fortune: 0x8be36b };
+/** The lines of the Tectonic Tree: the spine in the core's pink, the branches in their own colors. */
+export const BRANCH_COLORS: Readonly<Record<string, Color>> = { spine: 0xff8ab8, force: 0xf0a050, fortune: 0xf0d060, machines: 0x70c8e8 };
 
 /** A color as linear-ish 0..1 floats, for lights and particles. */
 export function rgb01(c: Color): [number, number, number] {
@@ -122,6 +129,9 @@ export const BIOME_LOOKS: readonly BiomeLook[] = [
   { key: 0x6fc98a, day: [0.8, 1.0, 0.85], cave: [0.8, 1.0, 0.88], grade: [0.97, 1.03, 0.98] }, // Ancient Ruins
   { key: 0xff5aa8, day: [1.0, 0.7, 1.0], cave: [1.0, 0.72, 1.0], grade: [1.05, 0.95, 1.06] }, // Core
 ];
+
+/** The Abyss under the Heart: cold, pale light on indigo stone. */
+export const ABYSS_LOOK: BiomeLook = { key: 0x6fd8e0, day: [0.72, 0.86, 1.1], cave: [0.76, 0.9, 1.1], grade: [0.95, 1.0, 1.08] };
 
 /** Picks a ramp color for a shade in 0..1 (0 = darkest), without dithering. */
 export function shadeOf(ramp: Ramp, t: number): Color {

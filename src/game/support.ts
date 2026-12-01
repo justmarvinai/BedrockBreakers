@@ -1,4 +1,4 @@
-import { LOOSE, RIGID } from './tiles';
+import { ANCHOR, LOOSE, RIGID } from './tiles';
 import type { World } from './world';
 
 /**
@@ -6,8 +6,9 @@ import type { World } from './world';
  *
  * The rule: a rock tile is supported if an unbroken chain of rock tiles
  * connects it to solid ground. Solid ground is everything below the deepest
- * dug row, and rock that rests directly on a rubble pile. The shaft walls do
- * not count: rock cannot hang from them. Rubble never needs support (it just
+ * dug row, rock that rests directly on a rubble pile, and the Heart (an
+ * anchor: it holds wherever it is). The shaft walls do not count: rock
+ * cannot hang from them. Rubble never needs support (it just
  * falls and pours), and it only carries what stands on top of it, never
  * sideways and never from above.
  *
@@ -89,9 +90,9 @@ export class Support {
         queue[tail++] = i;
       }
     }
-    // rock standing on rubble
+    // rock standing on rubble, and anchors
     for (let i = 0; i < last * cols; i++) {
-      if (RIGID[tiles[i]] && i !== skip && this.onRubble(i, skip)) {
+      if (RIGID[tiles[i]] && i !== skip && (ANCHOR[tiles[i]] || this.onRubble(i, skip))) {
         mark[i] = 1;
         queue[tail++] = i;
       }
@@ -194,7 +195,7 @@ export class Support {
     risk.fill(0, 0, end);
     cut.fill(0, 0, end);
 
-    const anchored = (i: number): boolean => i >= last * cols || this.onRubble(i, -1);
+    const anchored = (i: number): boolean => i >= last * cols || ANCHOR[tiles[i]] === 1 || this.onRubble(i, -1);
     let time = 0;
     let count = 0;
     for (let root = 0; root < end; root++) {

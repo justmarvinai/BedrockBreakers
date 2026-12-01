@@ -432,7 +432,7 @@ describe('saving a mine with rubble', () => {
     // version 1: seed + one bit per dug cell
     const old = new Sim(4);
     for (let r = 0; r < 6; r++) old.world.damage(11, r, Infinity);
-    const bits = old.world.dugBits();
+    const bits = old.world.dugBits(700);
     let s = '';
     for (const b of bits) s += String.fromCharCode(b);
     const v1 = { v: 1, savedAt: 1, seed: 4, cols: 24, rows: 700, dug: btoa(s), cash: 42, earned: 50, levels: { pickPower: 3 }, nextFlag: 25, tilesBroken: 6 };

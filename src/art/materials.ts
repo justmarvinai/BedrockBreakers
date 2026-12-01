@@ -8,6 +8,7 @@
  */
 import { bayer, cell, clamp01, fbm, rnd, smoothstep, vnoise, worley } from './noise';
 import { RAMPS, type Color, type Ramp } from './ramps';
+import { ABYSS_TOP, TILE } from '../config';
 
 export const Mat = {
   Soil: 0,
@@ -36,6 +37,7 @@ export const Mat = {
   Bedrock: 23,
   Sealed: 24,
   LavaCrust: 25,
+  Heart: 26,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
@@ -523,6 +525,10 @@ function masonry(wx: number, wy: number, seed: number): void {
  * back wall is void purple with faint branching veins.
  */
 export function core(wx: number, wy: number, seed: number, wall: boolean): void {
+  if (wy >= ABYSS_TOP * TILE) {
+    abyss(wx, wy, seed, wall);
+    return;
+  }
   if (wall) {
     const t = fbm(wx / 50, wy / 50, seed + 361, 3);
     const vein = Math.abs(fbm(wx / 30, wy / 30, seed + 362, 2) - 0.5);
@@ -554,6 +560,78 @@ export function core(wx: number, wy: number, seed: number, wall: boolean): void 
   sample.color = pick(RAMPS.core, clamp01(s), wx, wy, 0.16);
   sample.height = clamp01(h);
   sample.emissive = 0;
+}
+
+/**
+ * The Abyss (the Core's rock under the Heart): cold indigo stone in long
+ * glassy facets, crossed by thin veins of pale cyan light. Not near-black:
+ * the darkness down here comes from the light, as everywhere else.
+ */
+function abyss(wx: number, wy: number, seed: number, wall: boolean): void {
+  const G = RAMPS.abyssGlow;
+  if (wall) {
+    const t = fbm(wx / 56, wy / 56, seed + 371, 3);
+    const vein = Math.abs(fbm(wx / 34, wy / 34, seed + 372, 2) - 0.5);
+    if (vein < 0.01) {
+      sample.color = G[1];
+      sample.height = 0.2;
+      sample.emissive = 0.15;
+      return;
+    }
+    sample.color = pick(RAMPS.abyssWall, clamp01(0.45 + (t - 0.5) * 0.6), wx, wy, 0.12);
+    sample.height = 0.15 + t * 0.06;
+    sample.emissive = 0;
+    return;
+  }
+  const warp = (vnoise(wx / 37, wy / 37, seed + 373) - 0.5) * 8;
+  worley((wx + warp) / 30, (wy + warp) / 17, seed + 374, 1);
+  const lean = -cell.dx * 0.5 - cell.dy;
+  const tone = fbm(wx / 70, wy / 44, seed + 375, 2);
+  let s = 0.44 + (((cell.id >>> 12) & 255) / 255 - 0.5) * 0.16 + (tone - 0.5) * 0.26 + lean * 0.16;
+  const h = 0.5 + lean * 0.3 - cell.f1 * 0.1;
+  // cold veins, wide apart: they run only where a slow noise lets them, so the rock between stays quiet
+  const vein = Math.abs(fbm(wx / 52, wy / 36, seed + 376, 3) - 0.5);
+  const reach = fbm(wx / 150, wy / 110, seed + 377, 2);
+  if (vein < 0.011 && reach > 0.52) {
+    sample.color = G[vein < 0.005 ? 4 : 3];
+    sample.height = clamp01(h + 0.04);
+    sample.emissive = vein < 0.005 ? 0.55 : 0.28;
+    return;
+  }
+  if (vein < 0.022 && reach > 0.46) s -= 0.12;
+  sample.color = pick(RAMPS.abyss, clamp01(s), wx, wy, 0.16);
+  sample.height = clamp01(h);
+  sample.emissive = 0;
+}
+
+/**
+ * The Heart: lobes of dark crimson flesh-crystal, each lobe lit from inside,
+ * the seams between them glowing hot pink. It stands proud of everything
+ * around it (high relief) and beats with the light the view puts on it.
+ */
+function heart(wx: number, wy: number, seed: number): void {
+  worley(wx / 14, wy / 12, seed + 391, 1);
+  const edge = cell.f2 - cell.f1;
+  const lobe = ((cell.id >>> 10) & 255) / 255;
+  const lit = clamp01(0.5 - cell.dy * 0.7 - cell.dx * 0.3);
+  // some seams carry the core's glow, like veins; the others are dark creases between the lobes of rock
+  if (edge < 0.08) {
+    const vein = fbm(wx / 42, wy / 30, seed + 392, 2);
+    if (vein > 0.48) {
+      sample.color = RAMPS.corePink[edge < 0.04 ? 3 : 2];
+      sample.height = 0.45;
+      sample.emissive = edge < 0.04 ? 0.75 : 0.4;
+    } else {
+      sample.color = RAMPS.heart[1];
+      sample.height = 0.3;
+      sample.emissive = 0;
+    }
+    return;
+  }
+  const s = 0.18 + lobe * 0.2 + lit * 0.3;
+  sample.color = pick(RAMPS.heart, clamp01(s), wx, wy, 0.18);
+  sample.height = clamp01(0.55 + smoothstep(0.1, 0.5, edge) * 0.4);
+  sample.emissive = lit > 0.8 ? 0.1 : 0.03;
 }
 
 /** The Bedrock (the last slab): one massive piece of near-black plum, with a few thin veins of glowing pink. */
@@ -601,7 +679,7 @@ function sealed(wx: number, wy: number, seed: number): void {
 }
 
 /** Rubble: loose, small stones in the colors of the rock it came from. */
-export function rubble(wx: number, wy: number, seed: number, from: MatId): void {
+export function rubble(wx: number, wy: number, seed: number, from: MatId, ramp: Ramp = matRamp(from)): void {
   worley(wx / 5.5, wy / 5, seed + 21, 1);
   const edge = cell.f2 - cell.f1;
   const stone = ((cell.id >>> 8) & 255) / 255;
@@ -611,7 +689,7 @@ export function rubble(wx: number, wy: number, seed: number, from: MatId): void 
     s = 0.08;
     h = 0;
   }
-  sample.color = pick(matRamp(from), clamp01(s), wx, wy, 0.2);
+  sample.color = pick(ramp, clamp01(s), wx, wy, 0.2);
   sample.height = clamp01(h);
   sample.emissive = 0;
 }
@@ -705,7 +783,9 @@ export function material(id: MatId, wx: number, wy: number, seed: number, wall: 
     case Mat.Core:
       return core(wx, wy, seed, wall);
     case Mat.CoreRubble:
-      return rubble(wx, wy, seed, Mat.Core);
+      return rubble(wx, wy, seed, Mat.Core, wy >= ABYSS_TOP * TILE ? RAMPS.abyss : undefined);
+    case Mat.Heart:
+      return heart(wx, wy, seed);
     case Mat.Bedrock:
       return bedrock(wx, wy, seed);
     case Mat.Sealed:
@@ -760,6 +840,8 @@ export function matRamp(id: MatId): Ramp {
       return RAMPS.core;
     case Mat.Bedrock:
       return RAMPS.bedrock;
+    case Mat.Heart:
+      return RAMPS.heart;
     default:
       return RAMPS.soil;
   }

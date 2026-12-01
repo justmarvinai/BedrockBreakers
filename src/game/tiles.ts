@@ -79,6 +79,8 @@ export const Tile = {
   RubbleCore: 83,
   RubbleCoreOre: 84,
   RubbleStarDiamond: 85,
+  /** The Heart under The Bedrock: one shared HP pool like a slab's, never falls (game/heart.ts). */
+  Heart: 90,
   /** Indestructible: the shaft casing and everything outside the world. */
   Wall: 255,
 } as const;
@@ -222,6 +224,8 @@ const DEFS: TileDef[] = [
   ...SLABS.map(([id, name, material, biome, rubble]) => ({
     id, name, material, hp: 1, breakable: true, ore: Ore.None, loose: false, rubble, find: Find.None, slab: biome, brittle: 1, weight: 1,
   })),
+  // the Heart's own HP is never used either: damage goes into its pool
+  { id: Tile.Heart, name: 'The Heart', material: Mat.Heart, hp: 1, breakable: true, ore: Ore.None, loose: false, rubble: Tile.RubbleCore, ...plain },
   { id: Tile.Wall, name: 'Casing', material: Mat.Rock, hp: Infinity, breakable: false, ore: Ore.None, loose: false, rubble: Tile.Wall, ...plain },
 ];
 
@@ -262,10 +266,19 @@ export const LOOSE = new Uint8Array(256);
 /** SLAB: 1 + the biome of the slab a tile belongs to (0 = not a slab). FIND: the kind of find. */
 export const SLAB = new Uint8Array(256);
 export const FIND = new Uint8Array(256);
+/**
+ * POOLED: a tile that never takes damage of its own; every hit on it goes
+ * into a shared pool (slab tiles and the Heart). ANCHOR: rock that holds by
+ * itself wherever it is, like the ground (the Heart: it never falls).
+ */
+export const POOLED = new Uint8Array(256);
+export const ANCHOR = new Uint8Array(256);
 for (const d of DEFS) {
   if (d.id === Tile.Air || d.id === Tile.Wall) continue;
   if (d.loose) LOOSE[d.id] = 1;
   else RIGID[d.id] = 1;
   if (d.slab >= 0) SLAB[d.id] = 1 + d.slab;
+  if (d.slab >= 0 || d.id === Tile.Heart) POOLED[d.id] = 1;
+  if (d.id === Tile.Heart) ANCHOR[d.id] = 1;
   FIND[d.id] = d.find;
 }

@@ -115,6 +115,8 @@ export class Perks {
   readonly points = new Map<PerkId, number>();
   /** Choices waiting, oldest first: three cards each. */
   readonly offers: PerkCard[][] = [];
+  /** Rarity is rolled this many times per card and the best kept (Rare Finds, from the tree). */
+  rolls = 1;
 
   /** XP the next level needs. */
   get need(): number {
@@ -158,7 +160,9 @@ export class Perks {
     for (let k = 0; k < 3 && pool.length > 0; k++) {
       const i = Math.floor(random() * pool.length);
       const def = pool.splice(i, 1)[0];
-      cards.push({ id: def.id, rarity: rollRarity(random) });
+      let rarity = rollRarity(random);
+      for (let r = 1; r < this.rolls; r++) rarity = Math.max(rarity, rollRarity(random)) as RarityId;
+      cards.push({ id: def.id, rarity });
     }
     return cards;
   }

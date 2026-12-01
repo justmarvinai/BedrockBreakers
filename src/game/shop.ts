@@ -134,7 +134,7 @@ export const GROUPS: readonly { id: UpgradeGroup; icon: string }[] = [
   { id: 'ledger', icon: 'journal' },
 ];
 
-/** Systems of later milestones that some lines are waiting for. Such a line is never offered yet. */
+/** Systems of later milestones a line can wait for (no line waits since milestone 8). Such a line is never offered yet. */
 export type LaterSystem = 'geodes' | 'fossils' | 'heat' | 'levels' | 'offline' | 'contracts';
 
 /** What has to have happened before a line can be bought. */
@@ -209,7 +209,6 @@ const start: Unlock = { kind: 'start' };
 const firstSale: Unlock = { kind: 'firstSale' };
 const depth = (meters: number): Unlock => ({ kind: 'depth', meters });
 const after = (id: UpgradeId, level: number): Unlock => ({ kind: 'line', id, level });
-const later = (system: LaterSystem): Unlock => ({ kind: 'system', system });
 const at = (level: number, extra: ExtraId): Milestone => ({ level, extra });
 
 type Row = [UpgradeId, string, number, number, Unlock, (level: number) => number, Milestone[]];
@@ -239,10 +238,9 @@ const ORE_LINES: [UpgradeId, number, number][] = [
 ];
 
 /**
- * Every line of the shop: 45, in nine categories. Costs are
- * `baseCost x 1.15^level`. Six lines wait for systems of later milestones
- * (geodes, fossils, heat, levels, offline progress, contracts) and are not
- * offered until those exist.
+ * Every line of the shop: 45, in nine categories, all offered since
+ * milestone 8 (Night Shift was the last to wait, for offline progress).
+ * Costs are `baseCost x 1.15^level`.
  */
 export const UPGRADES: readonly UpgradeDef[] = [
   ...group('pick', [
@@ -309,7 +307,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   ]),
   ...group('ledger', [
     ['fieldNotes', 'notes', 500, LEDGER_MAX_LEVEL, depth(50), (l) => 1 + FIELD_NOTES_STEP * l, []],
-    ['nightShift', 'moon', 2000, 25, later('offline'), (l) => Math.min(1, 0.5 + 0.02 * l), []],
+    ['nightShift', 'moon', 2000, 25, depth(100), (l) => Math.min(1, 0.5 + 0.02 * l), []],
     ['contractBoard', 'scroll', 1000, LEDGER_MAX_LEVEL, depth(CONTRACTS_FROM_M), (l) => 1 + CONTRACT_BOARD_STEP * l, []],
   ]),
 ];

@@ -1,4 +1,4 @@
-import { BIOME_COUNT, BIOME_ROWS, CLICK_MIN_INTERVAL, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, BIOME_ROWS, CLICK_MIN_INTERVAL, HEART_TOP, METERS_PER_TILE, SLAB_ROWS, TICK_DT, TILE, WORLD_COLS, WORLD_ROWS } from '../config';
 import { Find } from '../art/finds';
 import type { MatId } from '../art/materials';
 import { hash2, mulberry32 } from '../engine/rng';
@@ -14,11 +14,13 @@ import {
   INCOME_WINDOW_SECONDS,
   EVENTS_FROM_M,
   FIELD_NOTES_STEP,
+  FRAGMENT_TILES,
   GEM_RAIN_EVERY,
   GEM_RAIN_SECONDS,
   GEM_RAIN_SHARE,
   GOLDEN_SECONDS,
   GOLDEN_TILES,
+  HEART_BOUNTY_TILES,
   MUSEUM_CACHE_CHANCE,
   MUSEUM_CRYSTAL_CHANCE,
   MUSEUM_DUPLICATE_TILES,
@@ -29,6 +31,7 @@ import {
   ROOF_FALL_SECONDS,
   SECOND_WIND_BASE,
   SECOND_WIND_MIN,
+  SHIFT_FROM_M,
   SLAB_XP_TILES,
   TREMOR_ROWS,
   TROPHY_STEP,
@@ -175,7 +178,9 @@ import {
 } from './finds';
 import { museumBonus, setComplete, type MuseumBonus } from './museum';
 import { Perks, type PerkCard, type PerkDef, type PerkId } from './perks';
+import { Legacy, shardsFor } from './prestige';
 import { GemState, Gems } from './gems';
+import { Heart } from './heart';
 import { Heat } from './heat';
 import { Lava, type LavaEvent } from './lava';
 import { Lift } from './lift';
@@ -193,7 +198,8 @@ import {
   type UpgradeId,
 } from './shop';
 import { SLAB_DEFS, SlabRule, Slabs, slabHitResult, type SlabBlock, type SlabCause, type SlabHost } from './slabs';
-import { FIND, LOOSE, RIGID, SLAB, SLAB_TILES, Tile, tileDef, type TileId } from './tiles';
+import { FIND, LOOSE, POOLED, RIGID, SLAB, SLAB_TILES, Tile, tileDef, type TileId } from './tiles';
+import { treeNode, type NodeId } from './tree';
 import {
   CRIT_FLASH_RADIUS,
   CRIT_FLASH_SECONDS,
@@ -206,7 +212,7 @@ import {
   type BlueprintId,
 } from './workshop';
 import { World } from './world';
-import { slabTopRow } from './worldgen';
+import { HEART_CELLS, slabTopRow } from './worldgen';
 
 /** Levels to buy of one line. `count` Infinity buys as many as the cash allows. */
 export interface BuyOrder {
@@ -239,6 +245,8 @@ export interface SimInput {
   perk?: number | null;
   /** Swaps the contract in this slot for another. */
   swapContract?: number | null;
+  /** Buys a node of the Tectonic Tree with Core Shards. */
+  treeNode?: NodeId | null;
 }
 
 /** The Workshop abilities with a cooldown of their own. */
@@ -345,7 +353,8 @@ export type SimEvent =
   /** Workshop abilities and machines at work. */
   | { type: 'flare'; x: number; y: number }
   | { type: 'pillar'; x: number; y: number }
-  | { type: 'hammer'; x: number; y: number }
+  /** `free`: Breaker's, which needs neither the blueprint nor the cooldown. */
+  | { type: 'hammer'; x: number; y: number; free: boolean }
   | { type: 'mortar'; x: number; y: number }
   | { type: 'abilityReady'; id: AbilityId }
   /** The Rubble Chute pulled a rubble tile apart into the cage. */
@@ -369,6 +378,20 @@ export type SimEvent =
   | { type: 'cart'; hit: boolean; x: number; y: number }
   /** Bonanza: a sale paid three times (`amount`: what it paid). */
   | { type: 'bonanza'; amount: number }
+  /** The Heart's chamber was opened: the last fight begins. */
+  | { type: 'heartMet' }
+  /** A blow on the Heart: what its pool took. */
+  | { type: 'heartHit'; x: number; y: number; damage: number; cause: SlabCause }
+  /** The Heart beat; `heal`: what the beat gave back to its pool. */
+  | { type: 'heartBeat'; heal: number }
+  /** The Heart broke: the Abyss is open. */
+  | { type: 'heartBreak'; x: number; y: number; cash: number; cores: number }
+  /** The run reached the Core: a Tectonic Shift can be made. */
+  | { type: 'shiftOpen' }
+  /** A node of the Tectonic Tree was bought. */
+  | { type: 'node'; id: NodeId }
+  /** Plate Tectonics: a big cave-in dropped a slab fragment (a Plate Core). */
+  | { type: 'fragment'; x: number; y: number }
   | MoleEvent;
 
 /** Records for the journal. */
@@ -480,12 +503,18 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   readonly crew: Crew;
   readonly explosives = new Explosives();
   readonly slabs: Slabs;
+  /** The Heart under The Bedrock (not alive in worlds made after it broke). */
+  readonly heart: Heart;
+  /** What outlasts a Tectonic Shift: shards, the tree, the cards, the museum, the trophies. */
+  readonly legacy: Legacy;
+  /** The Heart was broken in this run (Core Shards at the Shift). */
+  heartBroken = false;
+  /** The run has reached the Core: the Shift is open (announced once). */
+  shiftOpen = false;
   /** Plate Cores in hand: the Workshop's currency. */
   cores = 0;
   /** Workshop blueprints owned. */
   readonly blueprints = new Set<BlueprintId>();
-  /** Fossil pieces found, by id (more than 1: duplicates that sold). */
-  readonly collection = new Map<string, number>();
   /** Biomes (bit per index) the dig front has reached: each is announced once. */
   biomesSeen = 1;
   /** Pick tier from the Workshop (0 = the wooden pick). */
@@ -540,8 +569,6 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   /** Level, XP and perks of this run. */
   readonly perks = new Perks();
   readonly contracts = new Contracts();
-  /** Achievements earned (ids). Their trophies count in `recompute`. */
-  readonly achievements = new Set<string>();
   readonly randomEvents = new RandomEvents();
   /** What the museum's whole sets add (refreshed by `recompute`). */
   museum: MuseumBonus = museumBonus(new Map());
@@ -594,6 +621,15 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   contractMult = 1;
   /** Shatter chance added by Hollow Earth, and the drill's and moles' own damage before Night Crew. */
   shatterBonus = 0;
+  /** Factors from the tree and the Shift cards: cave-in bounties, the seismograph, museum chances, slab payouts, light radii. */
+  bountyMult = 1;
+  seismoMult = 1;
+  museumChance = 1;
+  slabCash = 1;
+  slabCores = 0;
+  lightScale = 1;
+  /** Ticks a quake lasts (Long Quake makes it longer). */
+  quakeLength = QUAKE_TICKS;
   private drillBase = 0;
   private moleBase = 1;
 
@@ -630,23 +666,42 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private tagSpawns = false;
   /** Roof Fall: the tick of the last cave-in that got its bonus. */
   private roofFallAt = -1e9;
+  /** Restless Ground: ticks since the last Tremor it brought. */
+  private tremorTimer = 0;
   private readonly rng: () => number;
   /** Levels, contracts and events draw from their own stream, so they never change the dig's dice. */
   private readonly metaRng: () => number;
 
-  constructor(seed: number, world?: World) {
-    this.world = world ?? new World(seed);
+  constructor(seed: number, world?: World, legacy: Legacy = new Legacy()) {
+    this.legacy = legacy;
+    this.world = world ?? new World(seed, WORLD_COLS, WORLD_ROWS, legacy.rules());
     this.lift = new Lift(this.world.cols);
     this.rng = mulberry32(this.world.seed ^ 0x5bd1e995);
     this.metaRng = mulberry32(this.world.seed ^ 0x2c1b3c6d);
     this.collapse = new Collapse(this.world, this, this.lift.col0);
     this.crew = new Crew(this.world);
     this.slabs = new Slabs(this.world);
+    this.heart = new Heart(this.world);
+    // while the Heart is whole, nothing under its chamber can be dug
+    if (this.heart.alive) {
+      this.slabs.floor = ABYSS_TOP - 1;
+      this.slabs.sync();
+    }
     const lc = this.lift.col0;
     this.lava = new Lava(this.world, (c) => c === lc || c === lc + 1);
     this.openAge = new Uint8Array(this.world.cols * this.world.rows);
     this.recompute();
     this.acknowledgeUnlocks();
+  }
+
+  /** Museum pieces found, by id (more than 1: duplicates that sold). They outlast a Shift. */
+  get collection(): Map<string, number> {
+    return this.legacy.collection;
+  }
+
+  /** Achievements earned (ids). Their trophies count in `recompute`; they outlast a Shift. */
+  get achievements(): Set<string> {
+    return this.legacy.achievements;
   }
 
   /** Refreshes the derived stats after levels changed. */
@@ -662,19 +717,32 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const tro = (stat: TrophyStat): number => 1 + TROPHY_STEP * trophy[stat];
     const pk = this.perks;
     const buff = (id: BuffId): number => (this.contracts.has(id) ? BUFF_MULT : 1);
+    // the Tectonic Tree (a node's value, or `otherwise` when it is not owned) and the Shift cards
+    const lg = this.legacy;
+    const v = (id: NodeId, otherwise = 0): number => lg.value(id, otherwise);
+    const card = lg.effects;
 
     this.pickTier = pickTier(this.blueprints);
     this.power =
-      pickPower(l.pickPower) * Math.pow(PICK_TIER_MULT, this.pickTier) * m.pick * tro('pick') * (1 + pk.value('heavyHands')) * buff('frenzy');
-    this.reach = pickReach(l.reach);
-    this.rate = holdRate(l.swingSpeed);
-    this.critChance = critChance(l.critChance);
-    this.critMult = critMultiplier(l.critDamage) * (this.blueprints.has('obsidianPick') ? 1.5 : 1);
+      pickPower(l.pickPower) *
+      Math.pow(PICK_TIER_MULT, this.pickTier) *
+      m.pick *
+      tro('pick') *
+      (1 + pk.value('heavyHands')) *
+      buff('frenzy') *
+      (1 + v('heavierHead') + v('ironGrip')) *
+      v('titansGrip', 1) *
+      card.pick;
+    this.reach = pickReach(l.reach) + v('wideSwing');
+    this.rate = holdRate(l.swingSpeed) * (1 + v('quickWrists'));
+    this.critChance = Math.min(1, critChance(l.critChance) + v('keenEdge'));
+    this.critMult = critMultiplier(l.critDamage) * (this.blueprints.has('obsidianPick') ? 1.5 : 1) * (1 + v('sharpEye')) * card.critDamage;
     this.splinterChance = splinterChance(l.splinter);
-    this.luckChance = Math.min(0.95, luckChance(l.luck) + pk.value('luckySeven') + TROPHY_STEP * trophy.luck);
+    this.luckChance = Math.min(0.95, luckChance(l.luck) + pk.value('luckySeven') + TROPHY_STEP * trophy.luck + v('luckyStrike'));
 
-    this.liftPxPerSec = liftSpeed(l.winch + m.winchLevels) * TILE * (1 + pk.value('greasedCables')) * buff('quickLift');
-    this.capacity = cageCapacity(l.cageSize);
+    this.liftPxPerSec =
+      liftSpeed(l.winch + m.winchLevels) * TILE * (1 + pk.value('greasedCables')) * buff('quickLift') * (1 + v('strongCables')) * v('expressWinch', 1) * card.lift;
+    this.capacity = Math.round(cageCapacity(l.cageSize) * (1 + v('bigCage')));
     this.magnetPx = magnetTiles(l.magnet) * TILE;
     this.marketMult = marketMult(l.market) * (1 + pk.value('appraiser')) * tro('sale');
     const hands = quickHands(l.quickHands);
@@ -685,21 +753,44 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
     ORE_LINES.forEach((id, biome) => {
       this.oreMult[biome] =
-        oreValueMult(l[id]) * (1 + pk.value('fatVeins')) * m.ore * tro('ore') * (biome === Biome.Fossil ? m.fossilOre : 1) * buff('goldRush');
+        oreValueMult(l[id]) *
+        (1 + pk.value('fatVeins')) *
+        m.ore *
+        tro('ore') *
+        (biome === Biome.Fossil ? m.fossilOre : 1) *
+        buff('goldRush') *
+        (1 + v('prospector') + v('goldenTouch')) *
+        v('midas', 1) *
+        card.ore;
       if (l[id] >= 25) this.world.enrich(biome, RICH_VEIN_BONUS);
     });
 
     this.collapsePower =
-      collapsePower(l.collapsePower) * (this.blueprints.has('corePick') ? 2 : 1) * (1 + pk.value('deadWeight')) * m.collapse * tro('collapse') * buff('heavyFall');
-    this.shatterBonus = pk.value('hollowEarth');
+      collapsePower(l.collapsePower) *
+      (this.blueprints.has('corePick') ? 2 : 1) *
+      (1 + pk.value('deadWeight')) *
+      m.collapse *
+      tro('collapse') *
+      buff('heavyFall') *
+      (1 + v('faultLine') + v('deepFault')) *
+      card.collapse;
+    this.shatterBonus = pk.value('hollowEarth') + v('brittleBones');
     this.slabMult = tro('slab');
-    this.xpMult = 1 + FIELD_NOTES_STEP * l.fieldNotes;
+    this.xpMult = (1 + FIELD_NOTES_STEP * l.fieldNotes) * (1 + v('quickStudy'));
+    this.bountyMult = (1 + v('aftershocks')) * card.bounty;
+    this.seismoMult = (1 + v('seismicEar')) * card.seismo;
+    this.museumChance = 1 + v('collectorsEye');
+    this.slabCash = card.slabCash;
+    this.slabCores = card.slabCores + v('coreSense');
+    this.lightScale = card.light;
+    this.quakeLength = Math.round(QUAKE_TICKS * (1 + v('longQuake')));
+    this.perks.rolls = lg.has('rareFinds') ? 2 : 1;
     this.contractMult = 1 + CONTRACT_BOARD_STEP * l.contractBoard;
     this.contracts.setSlots(this.blueprints.has('fourthContract') ? 4 : 3);
     this.world.setLooseScale(looseGround(l.looseGround));
     this.gravityBonus = 1 + gravityDividend(l.dividend);
     this.aftershock = aftershockRadius(l.aftershock);
-    this.chainTicks = Math.round(chainWindow(l.longEcho) / TICK_DT);
+    this.chainTicks = Math.round((chainWindow(l.longEcho) + v('longMemory')) / TICK_DT);
     this.stressRange = stressSense(l.stressSense) + pk.value('keystoneEye');
     this.splash = x.has('splash');
 
@@ -710,15 +801,15 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
 
     this.drill.installed = l.drillPower > 0;
     this.drill.width = bitWidth(l.bitWidth);
-    this.drillDps = drillDps(l.drillPower) * (x.has('secondBit') ? 2 : 1) * (1 + pk.value('spareBit')) * tro('machines');
+    this.drillDps = drillDps(l.drillPower) * (x.has('secondBit') ? 2 : 1) * (1 + pk.value('spareBit')) * tro('machines') * (1 + v('oiledGears')) * v('twinBits', 1);
     this.drillBase = this.drillDps;
-    this.overdriveSeconds = overdriveSeconds(l.overdrive) * (1 + pk.value('doubleShift'));
+    this.overdriveSeconds = overdriveSeconds(l.overdrive) * (1 + pk.value('doubleShift')) * (1 + v('overdriveTuning'));
     this.drill.cooldownScale = Math.max(0.4, 1 - pk.value('tightSchedule'));
     this.lift.raise = this.drill.installed ? TILE : 0;
 
     const c = this.crewSkills;
-    c.count = l.headcount + (l.headcount > 0 ? m.moles : 0);
-    c.dps = moleDps(l.claws) * (1 + pk.value('moleWhistle')) * tro('machines');
+    c.count = l.headcount + (l.headcount > 0 ? m.moles + v('extraHands') : 0);
+    c.dps = moleDps(l.claws) * (1 + pk.value('moleWhistle')) * tro('machines') * (1 + v('sharpClaws'));
     this.moleBase = c.dps;
     c.speed = moleSpeed(l.legs) * (1 + pk.value('moleWhistle'));
     c.sack = l.sacks;
@@ -730,11 +821,70 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     c.veinFollow = x.has('veinFollow');
 
     const b = this.blast;
-    b.damage = blastDamage(l.powder) * tro('machines');
+    b.damage = blastDamage(l.powder) * tro('machines') * (1 + v('powderMonkey'));
     b.radius = blastRadius(l.blastRadius);
-    b.chargeTime = chargeSeconds(l.fuseFactory) / (1 + pk.value('shortFuse'));
+    b.chargeTime = chargeSeconds(l.fuseFactory) / (1 + pk.value('shortFuse')) / (1 + v('fastFuses'));
     b.maxCharges = maxCharges(l.stockpile);
     b.shaped = shapedCharge(l.shapedCharge);
+  }
+
+  /**
+   * The start of a run after a Tectonic Shift: what the tree hands every
+   * run (a pick, dynamite, machines, Stress Sense, seed money) and what
+   * Clockwork kept of the machines. A fresh Sim is otherwise a fresh run.
+   */
+  beginRun(kept: Partial<Levels> = {}): void {
+    const l = this.levels;
+    for (const [id, level] of Object.entries(kept) as [UpgradeId, number][]) l[id] = Math.max(l[id], Math.min(level, upgradeDef(id).maxLevel));
+    for (const id of this.legacy.tree) this.grant(id);
+    this.recompute();
+    if (l.powder > 0) this.explosives.charges = this.blast.maxCharges;
+    this.acknowledgeUnlocks();
+  }
+
+  /**
+   * What a "start" node of the tree hands a run: at the start of every run,
+   * and at once when the node is bought (so it is never bought for nothing).
+   */
+  private grant(id: NodeId): void {
+    const l = this.levels;
+    const atLeast = (line: UpgradeId, level: number): void => {
+      l[line] = Math.max(l[line], level);
+    };
+    switch (id) {
+      case 'ironStart':
+        this.blueprints.add('ironPick');
+        this.blueprints.add('copperPick');
+        break;
+      case 'copperStart':
+        this.blueprints.add('copperPick');
+        break;
+      case 'powderStart':
+        if (l.powder === 0) this.explosives.charges = Math.max(this.explosives.charges, 1);
+        atLeast('powder', 1);
+        break;
+      case 'rigStart':
+        atLeast('drillPower', 1);
+        break;
+      case 'burrowStart':
+        atLeast('headcount', 1);
+        break;
+      case 'secondSight':
+        atLeast('stressSense', treeNode('secondSight').value);
+        break;
+      case 'seedMoney':
+        this.cash += treeNode('seedMoney').value;
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** Core Shards a Shift would give now. */
+  get shardsNow(): number {
+    let slabs = 0;
+    for (let b = 0; b < BIOME_COUNT; b++) if (this.slabs.isBroken(b)) slabs++;
+    return shardsFor(slabs, this.earned, this.heartBroken, this.museum.shards * (1 + this.legacy.value('shardSeeker')));
   }
 
   /** Depth of the dig front in meters. */
@@ -752,6 +902,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   }
 
   unlocked(id: UpgradeId): boolean {
+    // a line with levels is open, whatever opened it (a start from the tree, Clockwork)
+    if (this.levels[id] > 0) return true;
     const u = upgradeDef(id).unlock;
     switch (u.kind) {
       case 'start':
@@ -835,6 +987,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       else this.buy(order.id, order.count);
     }
     if (input.blueprint) this.build(input.blueprint);
+    if (input.treeNode) this.takeNode(input.treeNode);
     if (input.perk !== undefined && input.perk !== null) this.choosePerk(input.perk);
     if (input.swapContract !== undefined && input.swapContract !== null && this.contracts.swap(input.swapContract, this.contractHost())) {
       this.events.push({ type: 'contractNew', slot: input.swapContract });
@@ -863,6 +1016,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.regrow();
     const met = this.slabs.update();
     if (met >= 0) this.events.push({ type: 'slabMet', biome: met });
+    this.updateHeart();
     this.updateGems(input.pointer);
     const fast = this.extras.has('overdriveLift') && this.drill.overdriving ? 2 : 1;
     const e = this.lift.update(this.world, this.liftPxPerSec * fast, this.capacity);
@@ -893,6 +1047,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       this.biomesSeen |= 1 << biome;
       this.events.push({ type: 'biome', biome });
     }
+    if (!this.shiftOpen && this.depth >= SHIFT_FROM_M) {
+      this.shiftOpen = true;
+      const lg = this.legacy;
+      const ticks = this.stats.ticks + 1;
+      if (lg.fastestCore === 0 || ticks < lg.fastestCore) lg.fastestCore = ticks;
+      this.events.push({ type: 'shiftOpen' });
+    }
+    if (this.depth > this.legacy.bestDepth) this.legacy.bestDepth = this.depth;
     for (const u of UPGRADES) {
       if (this.known.has(u.id) || !this.unlocked(u.id)) continue;
       this.known.add(u.id);
@@ -910,6 +1072,71 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   }
 
   // -------------------------------------------------------------- meta
+
+  /** Buys a node of the Tectonic Tree; its bonus counts at once, and so does what it hands every run. */
+  private takeNode(id: NodeId): void {
+    if (!this.legacy.take(id)) {
+      this.events.push({ type: 'denied', id });
+      return;
+    }
+    this.grant(id);
+    this.recompute();
+    this.events.push({ type: 'node', id });
+  }
+
+  /** The Heart: the call-out when its chamber opens, and its beat. */
+  private updateHeart(): void {
+    const h = this.heart;
+    if (!h.alive) return;
+    if (!h.met && h.opened(this.world)) {
+      h.met = true;
+      this.events.push({ type: 'heartMet' });
+    }
+    const heal = h.update();
+    if (heal >= 0) this.events.push({ type: 'heartBeat', heal });
+  }
+
+  /** A blow on the Heart, from anything: its pool takes it (the slab trophies count here too). */
+  private heartHit(damage: number, cause: SlabCause, x: number, y: number): void {
+    const d = this.heart.hit(damage * this.slabMult, cause);
+    this.events.push({ type: 'heartHit', x, y, damage: d, cause });
+    if (this.heart.spent) this.breakHeart();
+  }
+
+  /**
+   * The Heart breaks: its tiles open, it pays, it leaves a legendary chest,
+   * and the ground under its chamber can be dug: the Abyss. From now on,
+   * worlds are made without it.
+   */
+  private breakHeart(): void {
+    const h = this.heart;
+    const w = this.world;
+    h.hp = 0;
+    h.alive = false;
+    this.heartBroken = true;
+    this.legacy.heartBroken = true;
+    let sx = 0;
+    let sy = 0;
+    for (const [c, r] of HEART_CELLS) {
+      sx += c;
+      sy += r;
+      if (w.tileAt(c, r) !== Tile.Heart) continue;
+      w.setTile(c, r, Tile.Air);
+      this.collapse.opened(c, r);
+    }
+    const x = (sx / HEART_CELLS.length + 0.5) * TILE;
+    const y = (sy / HEART_CELLS.length + 0.5) * TILE;
+    this.slabs.floor = Infinity;
+    this.slabs.sync();
+    const cash = HEART_BOUNTY_TILES * this.tileWorth(HEART_TOP) * this.marketMult;
+    const cores = 2 * SLAB_DEFS[BIOME_COUNT - 1].cores;
+    this.pay(cash);
+    this.cores += cores;
+    this.stats.cores += cores;
+    this.gainXp(SLAB_XP_TILES * 25 * BIOME_COUNT);
+    this.events.push({ type: 'heartBreak', x, y, cash, cores });
+    this.openCache(x, y, HEART_TOP, Rarity.Legendary);
+  }
 
   /** Starts an Overdrive if one is ready (the button, key 2, or Auto-Overdrive). */
   private startOverdrive(): void {
@@ -1039,6 +1266,13 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private updateEvents(): void {
     const ev = this.randomEvents;
     const w = this.world;
+    // Restless Ground (a Shift card): Tremors of its own, on a clock
+    const every = this.legacy.effects.tremorSeconds;
+    if (every < Infinity && this.depth >= EVENTS_FROM_M && ++this.tremorTimer >= every / TICK_DT) {
+      this.tremorTimer = 0;
+      this.tremor();
+      this.stats.events++;
+    }
     if (ev.active === 'goldenVein' && --ev.ticks <= 0) {
       ev.golden.clear();
       ev.active = null;
@@ -1082,19 +1316,24 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         this.events.push({ type: 'event', kind, on: true, x: cart.x, y: cart.y });
         break;
       }
-      case 'tremor': {
-        // every damaged tile near the dig front gives way
-        this.events.push({ type: 'event', kind, on: true, x, y });
-        for (let r = Math.max(0, front - TREMOR_ROWS); r <= Math.min(w.lockedBelow, front + 1); r++) {
-          for (let c = 0; c < w.cols; c++) {
-            if (!w.isSolid(c, r) || SLAB[w.tileAt(c, r)] || w.hpAt(c, r) >= w.maxHpAt(c, r)) continue;
-            this.hitTile(c, r, Infinity, 'quake');
-          }
-        }
+      case 'tremor':
+        this.tremor();
         break;
-      }
     }
     this.stats.events++;
+  }
+
+  /** A Tremor: every damaged tile near the dig front gives way (slabs and the Heart take nothing from it). */
+  private tremor(): void {
+    const w = this.world;
+    const front = Math.max(0, w.deepestDug);
+    this.events.push({ type: 'event', kind: 'tremor', on: true, x: this.lift.centerX, y: front * TILE });
+    for (let r = Math.max(0, front - TREMOR_ROWS); r <= Math.min(w.lockedBelow, front + 1); r++) {
+      for (let c = 0; c < w.cols; c++) {
+        if (!w.isSolid(c, r) || POOLED[w.tileAt(c, r)] || w.hpAt(c, r) >= w.maxHpAt(c, r)) continue;
+        this.hitTile(c, r, Infinity, 'quake');
+      }
+    }
   }
 
   /** A golden tile broke in time: a shower of the biome's rare ore, many tiles' worth. */
@@ -1277,7 +1516,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       if (def.ore && this.blueprints.has('copperPick')) damage *= 2;
       // Deep Bite at the dig front, Stone Reader on cracked rock, Shatterpoint on the keystone under the pointer
       if (t.row >= w.deepestDug - 1) damage *= 1 + pk.value('deepBite');
-      if (!SLAB[tile] && w.hpAt(t.col, t.row) < w.maxHpAt(t.col, t.row)) damage *= 1 + pk.value('stoneReader');
+      if (!POOLED[tile] && w.hpAt(t.col, t.row) < w.maxHpAt(t.col, t.row)) damage *= 1 + pk.value('stoneReader');
       if (keystone && t.col === hover.col && t.row === hover.row) damage *= 1 + pk.value('shatterpoint');
       let crit = false;
       let twice = false;
@@ -1294,18 +1533,19 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       }
       // Finisher: a tile with little HP left breaks outright. The blow is what it had left, never
       // infinite: Crackle and the Iron Pick pass a share of it on, into slabs as well
-      if (pk.pts('finisher') > 0 && !SLAB[tile] && w.isSolid(t.col, t.row) && w.hpAt(t.col, t.row) <= w.maxHpAt(t.col, t.row) * Math.min(0.35, 0.05 + pk.value('finisher'))) {
+      if (pk.pts('finisher') > 0 && !POOLED[tile] && w.isSolid(t.col, t.row) && w.hpAt(t.col, t.row) <= w.maxHpAt(t.col, t.row) * Math.min(0.35, 0.05 + pk.value('finisher'))) {
         damage = Math.max(damage, w.hpAt(t.col, t.row));
       }
       // sparks fly from where the pick actually landed
       const center = t.col === hover.col && t.row === hover.row;
       const x = center ? p.x : t.col * TILE + TILE / 2;
       const y = center ? p.y : t.row * TILE + TILE / 2;
-      if (SLAB[tile]) {
-        // Bone Pick: made for slabs
+      if (POOLED[tile]) {
+        // Bone Pick: made for slabs (and the Heart)
         if (this.blueprints.has('bonePick')) damage *= 2;
         if (crit) this.critHit(x, y, damage, twice);
-        this.slabHit(SLAB[tile] - 1, t.col, t.row, damage, 'pick', x, y);
+        if (SLAB[tile]) this.slabHit(SLAB[tile] - 1, t.col, t.row, damage, 'pick', x, y);
+        else this.heartHit(damage, 'pick', x, y);
         continue;
       }
       const res = this.world.damage(t.col, t.row, damage);
@@ -1329,6 +1569,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     if (this.blueprints.has('runePick') && this.hits % RUNE_EVERY === 0) {
       this.blastAt({ x: p.x, y: p.y, radius: 1.6, damage: base * 3, second: true });
     }
+    // Breaker (the tree): every hundredth hit is a Seismic Hammer, free
+    if (this.legacy.has('breaker') && this.hits % treeNode('breaker').value === 0) this.seismicHammer(p, true);
     return broken;
   }
 
@@ -1407,12 +1649,15 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.hitTile(c, r, damage, 'spark');
   }
 
-  /** Damages a tile and handles its breaking. Returns true when it broke. A slab tile passes the hit to its pool. */
+  /** Damages a tile and handles its breaking. Returns true when it broke. A slab tile or the Heart passes the hit to its pool. */
   private hitTile(col: number, row: number, damage: number, by: BreakCause, mult = 1, generation = 0): boolean {
-    const slab = SLAB[this.world.tileAt(col, row)];
-    if (slab) {
+    const tile = this.world.tileAt(col, row);
+    if (POOLED[tile]) {
       const cause: SlabCause = by === 'blast' ? 'blast' : by === 'impact' ? 'impact' : by === 'pick' ? 'pick' : 'other';
-      this.slabHit(slab - 1, col, row, damage, cause, col * TILE + TILE / 2, row * TILE + TILE / 2);
+      const x = col * TILE + TILE / 2;
+      const y = row * TILE + TILE / 2;
+      if (SLAB[tile]) this.slabHit(SLAB[tile] - 1, col, row, damage, cause, x, y);
+      else this.heartHit(damage, cause, x, y);
       return false;
     }
     const res = this.world.damage(col, row, damage);
@@ -1439,7 +1684,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const pk = this.perks;
     if (def.loose && pk.pts('scrapDealer') > 0) this.pay(pk.value('scrapDealer') * this.tileWorth(row));
     else if (!def.ore && !def.find && !def.loose && pk.pts('pocketChange') > 0) this.pay(pk.value('pocketChange') * this.tileWorth(row));
-    if (def.ore === Ore.StarDiamond && this.metaRng() < MUSEUM_STAR_CHANCE) this.museumPiece('heartOfTheWorld', x, y, row);
+    if (def.ore === Ore.StarDiamond && this.metaRng() < MUSEUM_STAR_CHANCE * this.museumChance) this.museumPiece('heartOfTheWorld', x, y, row);
     const cell = row * this.world.cols + col;
     if (this.randomEvents.golden.delete(cell)) this.goldenHit(x, y, row);
     // a tile that shattered on landing never occupied the cell it came down in
@@ -1548,8 +1793,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   }
 
   drillHit(col: number, row: number, damage: number): void {
-    // Slab Bit: a bit made for plates
-    if (SLAB[this.world.tileAt(col, row)] && this.blueprints.has('slabBit')) damage *= SLAB_BIT_MULT;
+    // Slab Bit: a bit made for plates (and the Heart)
+    if (POOLED[this.world.tileAt(col, row)] && this.blueprints.has('slabBit')) damage *= SLAB_BIT_MULT;
     this.hitTile(col, row, damage, 'drill');
   }
 
@@ -1607,7 +1852,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         const load = support.load[i];
         // the lower of two equal supports: the one the whole mass stands on
         if (load < bestLoad || (load === bestLoad && best >= 0 && i < best)) continue;
-        if (!RIGID[w.tiles[i]] || SLAB[w.tiles[i]] || (exposed && !w.isExposed(c, r))) continue;
+        if (!RIGID[w.tiles[i]] || POOLED[w.tiles[i]] || (exposed && !w.isExposed(c, r))) continue;
         best = i;
         bestLoad = load;
       }
@@ -1666,8 +1911,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
    * exposed tile takes a few pick hits, then every keystone there breaks:
    * all rock that hangs on a single tile comes down.
    */
-  private seismicHammer(p: { x: number; y: number } | null): void {
-    if (!this.blueprints.has('seismicHammer') || this.cooldowns.hammer > 0) return;
+  private seismicHammer(p: { x: number; y: number } | null, free = false): void {
+    if (!free && (!this.blueprints.has('seismicHammer') || this.cooldowns.hammer > 0)) return;
     const w = this.world;
     const row = p ? Math.floor(p.y / TILE) : w.deepestDug;
     const r0 = Math.max(0, row - HAMMER_ROWS);
@@ -1679,13 +1924,13 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     for (let r = r0; r <= Math.min(r1, w.deepestDug); r++) {
       for (let c = 0; c < w.cols; c++) {
         const i = r * w.cols + c;
-        if (support.load[i] >= CAVE_IN_MIN_TILES && RIGID[w.tiles[i]] && !SLAB[w.tiles[i]]) keys.push(i);
+        if (support.load[i] >= CAVE_IN_MIN_TILES && RIGID[w.tiles[i]] && !POOLED[w.tiles[i]]) keys.push(i);
       }
     }
     const hits: number[] = [];
     for (let r = r0; r <= r1; r++) for (let c = 0; c < w.cols; c++) if (w.isExposed(c, r)) hits.push(r * w.cols + c);
-    this.cooldowns.hammer = Math.round(HAMMER_COOLDOWN / TICK_DT);
-    this.events.push({ type: 'hammer', x: p ? p.x : this.lift.centerX, y: row * TILE + TILE / 2 });
+    if (!free) this.cooldowns.hammer = Math.round(HAMMER_COOLDOWN / TICK_DT);
+    this.events.push({ type: 'hammer', x: p ? p.x : this.lift.centerX, y: row * TILE + TILE / 2, free });
     const damage = this.power * HAMMER_HITS;
     for (const i of hits) {
       const c = i % w.cols;
@@ -1853,8 +2098,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         const d = Math.hypot((c + 0.5) * TILE - b.x, (r + 0.5) * TILE - b.y) / TILE;
         if (d > b.radius) continue;
         let damage = b.damage * (1 - ((1 - BLAST_RIM) * d) / b.radius);
-        // (a slab is ground to the support solver and carries everything: it is never a keystone)
-        if (keystones && !SLAB[w.tiles[r * w.cols + c]] && support.load[r * w.cols + c] >= CAVE_IN_MIN_TILES) damage = breaker ? Infinity : damage * shaped;
+        // (a slab is ground to the support solver and carries everything, the Heart holds by itself: neither is a keystone)
+        if (keystones && !POOLED[w.tiles[r * w.cols + c]] && support.load[r * w.cols + c] >= CAVE_IN_MIN_TILES) damage = breaker ? Infinity : damage * shaped;
         hits.push([c, r, damage]);
       }
     }
@@ -1947,7 +2192,8 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
       return;
     }
     const quake = this.quakeTicks > 0 ? QUAKE_VALUE : 1;
-    let bounty = info.tiles * CAVE_IN_BOUNTY_SHARE * this.tileWorth(Math.floor(info.y / TILE)) * this.gravityBonus * chainBonus(info.chain) * quake;
+    let bounty =
+      info.tiles * CAVE_IN_BOUNTY_SHARE * this.tileWorth(Math.floor(info.y / TILE)) * this.gravityBonus * chainBonus(info.chain) * quake * this.bountyMult;
     const jackpot = this.extras.has('jackpot') && this.rng() < JACKPOT_CHANCE;
     if (jackpot) bounty *= JACKPOT_MULT;
     // Avalanche: every link of a chain pays more; Roof Fall: the first big one of each minute does
@@ -1972,6 +2218,12 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         this.events.push({ type: 'deepCore', x: info.x, y: info.y, tiles, biome });
       });
     }
+    // Plate Tectonics (the tree): a big cave-in may bring up a fragment of a slab
+    if (this.legacy.has('plateTectonics') && info.tiles >= FRAGMENT_TILES && this.metaRng() < treeNode('plateTectonics').value) {
+      this.cores++;
+      this.stats.cores++;
+      this.events.push({ type: 'fragment', x: info.x, y: info.y });
+    }
     if (this.extras.has('freeThrow')) this.explosives.freeThrow = true;
     const s = this.stats;
     s.caveIns++;
@@ -1981,7 +2233,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     s.bestChain = Math.max(s.bestChain, info.chain + 1);
     if (this.quakeTicks > 0) return;
     const echo = this.extras.has('echoCharge') ? 2 : 1;
-    this.seismo += (info.tiles * (1 + QUAKE_CHAIN_BONUS * echo * Math.min(CHAIN_MAX_LINKS, info.chain))) / QUAKE_TILES;
+    this.seismo += (info.tiles * (1 + QUAKE_CHAIN_BONUS * echo * Math.min(CHAIN_MAX_LINKS, info.chain)) * this.seismoMult) / QUAKE_TILES;
     if (this.seismo >= 1) this.startQuake();
   }
 
@@ -2013,10 +2265,14 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     this.broke(col, row, tile, by, mult);
   }
 
-  /** Falling rock hit a slab: three times what it does to rock (and Plate Hammer on top). */
+  /** Falling rock hit a slab or the Heart: three times what it does to rock (and Plate Hammer on top). */
   slabStrike(col: number, row: number, damage: number): void {
-    const slab = SLAB[this.world.tileAt(col, row)];
-    if (slab) this.slabHit(slab - 1, col, row, damage * (1 + this.perks.value('plateHammer')), 'impact', col * TILE + TILE / 2, row * TILE + TILE / 2);
+    const tile = this.world.tileAt(col, row);
+    const d = damage * (1 + this.perks.value('plateHammer'));
+    const x = col * TILE + TILE / 2;
+    const y = row * TILE + TILE / 2;
+    if (SLAB[tile]) this.slabHit(SLAB[tile] - 1, col, row, d, 'impact', x, y);
+    else if (tile === Tile.Heart) this.heartHit(d, 'impact', x, y);
   }
 
   // -------------------------------------------------------------- slabs
@@ -2041,20 +2297,21 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     const def = SLAB_DEFS[b];
     const top = slabTopRow(b);
     // at today's market price, so it stays a few minutes of income however rich the mine is
-    const cash = SLAB_BOUNTY_TILES * this.tileWorth(top) * this.marketMult;
+    const cash = SLAB_BOUNTY_TILES * this.tileWorth(top) * this.marketMult * this.slabCash;
+    const cores = def.cores + this.slabCores;
     const cols = this.slabs.breakSlab(b);
     for (const c of cols) for (let r = top; r < top + SLAB_ROWS; r++) this.collapse.opened(c, r);
     // the rubble beside the breach may have lost its footing too
     for (let c = 0; c < this.world.cols; c++) this.collapse.opened(c, top - 1);
     this.pay(cash);
-    this.cores += def.cores;
-    this.stats.cores += def.cores;
+    this.cores += cores;
+    this.stats.cores += cores;
     this.stats.slabs++;
     this.gainXp(SLAB_XP_TILES * 2.5 * (b + 1));
     const mid = cols.length > 0 ? (cols[0] + cols[cols.length - 1] + 1) / 2 : this.lift.col0 + 1;
     const x = mid * TILE;
     const y = (top + 1) * TILE + TILE / 2;
-    this.events.push({ type: 'slabBreak', biome: b, x, y, cash, cores: def.cores, cols });
+    this.events.push({ type: 'slabBreak', biome: b, x, y, cash, cores, cols });
     // every slab leaves a chest, at least a rare one
     this.openCache(x, y, top, Rarity.Rare);
   }
@@ -2066,7 +2323,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
    */
   litAt(x: number, y: number): boolean {
     const near = (lx: number, ly: number, radius: number): boolean => {
-      const r = radius * SLAB_LIT_SHARE;
+      const r = radius * SLAB_LIT_SHARE * this.lightScale;
       return (x - lx) * (x - lx) + (y - ly) * (y - ly) <= r * r;
     };
     if (near(this.lift.centerX, this.lift.y - 16, this.liftLampRadius)) return true;
@@ -2144,7 +2401,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
     switch (kind) {
       case Find.Cache:
         this.openCache(x, y, row, Rarity.Common);
-        if (biome === Biome.Topsoil && this.metaRng() < MUSEUM_CACHE_CHANCE) this.museumPiece('topsoilOddities', x, y, row);
+        if (biome === Biome.Topsoil && this.metaRng() < MUSEUM_CACHE_CHANCE * this.museumChance) this.museumPiece('topsoilOddities', x, y, row);
         return;
       case Find.Geode: {
         const rarity = rollRarity(() => this.rng(), Rarity.Common, this.extras.has('luckyCrack') || this.senseFind());
@@ -2153,7 +2410,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         spill(rareOre, gems, (oreTileValue(rare.value, rare.biome, row) * this.oreMult[biome]) / GEMS_PER_RARE);
         this.stats.geodes++;
         this.events.push({ type: 'find', kind, rarity, x, y, cash: 0, cores: 0, gems, piece: null, duplicate: false });
-        if (this.metaRng() < MUSEUM_GEODE_CHANCE) this.museumPiece('minersKit', x, y, row);
+        if (this.metaRng() < MUSEUM_GEODE_CHANCE * this.museumChance) this.museumPiece('minersKit', x, y, row);
         return;
       }
       case Find.Fossil: {
@@ -2176,7 +2433,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         spill(commonOre, CRYSTAL_GEMS, (oreTileValue(common.value, common.biome, row) * this.oreMult[biome]) / GEMS_PER_COMMON);
         this.stats.crystals++;
         this.events.push({ type: 'find', kind, rarity: Rarity.Common, x, y, cash: 0, cores: 0, gems: CRYSTAL_GEMS, piece: null, duplicate: false });
-        if (this.metaRng() < MUSEUM_CRYSTAL_CHANCE) this.museumPiece('crystalGarden', x, y, row);
+        if (this.metaRng() < MUSEUM_CRYSTAL_CHANCE * this.museumChance) this.museumPiece('crystalGarden', x, y, row);
         return;
       }
       case Find.Lava: {
@@ -2184,7 +2441,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
         const cells = this.lava.pour(col, row, LAVA_POCKET_UNITS);
         if (by === 'pick') this.addHeat(POCKET_HEAT * this.heatMult);
         this.events.push({ type: 'lavaSpill', x, y, cells, seep: false });
-        if (this.metaRng() < MUSEUM_LAVA_CHANCE) this.museumPiece('fireGlass', x, y, row);
+        if (this.metaRng() < MUSEUM_LAVA_CHANCE * this.museumChance) this.museumPiece('fireGlass', x, y, row);
         return;
       }
       case Find.Rune: {
@@ -2361,7 +2618,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   /** Starts a quake now (a full seismograph does it by itself). */
   startQuake(): void {
     this.seismo = 1;
-    this.quakeTicks = QUAKE_TICKS;
+    this.quakeTicks = this.quakeLength;
     this.stats.quakes++;
     this.events.push({ type: 'quake', on: true });
   }
@@ -2370,7 +2627,7 @@ export class Sim implements CollapseHost, CrewHost, DrillHost, SlabHost {
   private quake(): void {
     const w = this.world;
     this.quakeTicks--;
-    this.seismo = this.quakeTicks / QUAKE_TICKS;
+    this.seismo = this.quakeTicks / this.quakeLength;
     if (this.quakeTicks === 0) {
       this.events.push({ type: 'quake', on: false });
       return;

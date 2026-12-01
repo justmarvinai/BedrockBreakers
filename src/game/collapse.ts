@@ -14,7 +14,7 @@ import {
   tileHp,
 } from './balance';
 import { Support } from './support';
-import { FIND, LOOSE, RIGID, SLAB, Tile, tileDef, type TileId } from './tiles';
+import { FIND, LOOSE, POOLED, RIGID, Tile, tileDef, type TileId } from './tiles';
 import type { World } from './world';
 
 const TREMBLE_TICKS = Math.round(TREMBLE_SECONDS / TICK_DT);
@@ -71,7 +71,7 @@ export interface CollapseHost {
   landed(col: number, row: number, energy: number, count: number, shattered: number, tile: TileId): void;
   /** A tile was destroyed by falling rock: shattered on landing, or smashed by what fell on it. */
   destroyed(col: number, row: number, tile: TileId, by: 'shatter' | 'impact', mult: number): void;
-  /** Falling rock struck a slab tile: the slab's pool takes it (game/slabs.ts). */
+  /** Falling rock struck a slab tile or the Heart: its pool takes it (game/slabs.ts, game/heart.ts). */
   slabStrike(col: number, row: number, damage: number): void;
 }
 
@@ -586,7 +586,7 @@ export class Collapse {
   }
 
   private strike(col: number, row: number, damage: number, mult: number): void {
-    if (SLAB[this.world.tileAt(col, row)]) {
+    if (POOLED[this.world.tileAt(col, row)]) {
       this.host.slabStrike(col, row, damage);
       return;
     }

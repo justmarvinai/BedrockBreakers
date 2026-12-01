@@ -1,6 +1,6 @@
-import { BIOME_COUNT, TILE } from '../config';
+import { BIOME_COUNT, TILE, WORLD_ROWS } from '../config';
 import type { KeyValueStore } from '../platform/storage';
-import { FLAG_EVERY_M, oreTileValue } from './balance';
+import { FLAG_EVERY_M, SHIFT_FROM_M, oreTileValue } from './balance';
 import { biomeIndexForRow } from './biomes';
 import { PIECE_IDS } from './finds';
 import { oreDef } from './ores';
@@ -8,11 +8,14 @@ import { achievementDef } from './achievements';
 import { BUFFS, CONTRACT_KINDS, type Contract } from './contracts';
 import type { RarityId } from './finds';
 import { isPerkId, type PerkCard, type PerkId } from './perks';
+import { Legacy, isCardId } from './prestige';
 import { GROUPS, freshLevels, type Levels, type UpgradeGroup, type UpgradeId } from './shop';
 import { Sim, freshStats, type Stats } from './sim';
 import { tileDef } from './tiles';
+import { isNodeId } from './tree';
 import { isBlueprintId } from './workshop';
 import { World } from './world';
+import { PLAIN_RULES, type WorldRules } from './worldgen';
 
 export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'bedrock-breakers/slot1';
@@ -54,6 +57,11 @@ export interface SavedSettings {
  * `perks`, `perkOffers`, `achievements`, `contracts`, `contractWait`,
  * `contractsDone` and `incomeRate`.
  * Buffs and random events are not stored: they end with the session.
+ * Added in milestone 8: `legacy` (what outlasts a Tectonic Shift; the
+ * museum and the trophies are still `collection` and `achievements`),
+ * `rules` (how this run's world was made), `heart` and `heartBroken`.
+ * Saves from before milestone 8 have 700 rows: the deeper world (the
+ * Heart's chamber, the Abyss) is generated from the seed.
  */
 export interface SaveData {
   v: number;
@@ -110,7 +118,26 @@ export interface SaveData {
   contractsDone: number;
   /** Recent income per second (contracts pay in it). */
   incomeRate: number;
+  /** How the run's world was made (Shift cards, Mother Lode, the Heart). */
+  rules: WorldRules;
+  /** What outlasts a Tectonic Shift. */
+  legacy: SavedLegacy;
+  /** The Heart's pool and whether its chamber was opened (only while it is whole), and whether this run broke it. */
+  heart?: { hp: number; met: boolean };
+  heartBroken: boolean;
   settings?: SavedSettings;
+}
+
+export interface SavedLegacy {
+  shards: number;
+  shardsEarned: number;
+  shifts: number;
+  tree: string[];
+  cards: string[];
+  heartBroken: boolean;
+  bestDepth: number;
+  pastEarned: number;
+  fastestCore: number;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -204,7 +231,62 @@ export function serialize(sim: Sim, settings: SavedSettings | undefined, now: nu
     contractWait: [...sim.contracts.wait],
     contractsDone: sim.contracts.done,
     incomeRate: sim.incomeRate,
+    rules: { ...sim.world.rules },
+    legacy: saveLegacy(sim.legacy),
+    heart: sim.heart.alive ? { hp: sim.heart.hp, met: sim.heart.met } : undefined,
+    heartBroken: sim.heartBroken,
     settings,
+  };
+}
+
+function saveLegacy(lg: Legacy): SavedLegacy {
+  return {
+    shards: lg.shards,
+    shardsEarned: lg.shardsEarned,
+    shifts: lg.shifts,
+    tree: [...lg.tree],
+    cards: [...lg.cards],
+    heartBroken: lg.heartBroken,
+    bestDepth: lg.bestDepth,
+    pastEarned: lg.pastEarned,
+    fastestCore: lg.fastestCore,
+  };
+}
+
+const NO_LEGACY: SavedLegacy = { shards: 0, shardsEarned: 0, shifts: 0, tree: [], cards: [], heartBroken: false, bestDepth: 0, pastEarned: 0, fastestCore: 0 };
+
+/** The legacy from a save: unknown nodes and cards are dropped, missing numbers are zero. */
+function parseLegacy(x: unknown): SavedLegacy {
+  if (typeof x !== 'object' || x === null) return { ...NO_LEGACY, tree: [], cards: [] };
+  const d = x as Partial<SavedLegacy>;
+  const count = (v: unknown): number => (isNumber(v) && v >= 0 ? v : 0);
+  return {
+    shards: Math.floor(count(d.shards)),
+    shardsEarned: Math.floor(count(d.shardsEarned)),
+    shifts: Math.floor(count(d.shifts)),
+    tree: Array.isArray(d.tree) ? d.tree.filter((id): id is string => typeof id === 'string' && isNodeId(id)) : [],
+    cards: Array.isArray(d.cards) ? d.cards.filter((id): id is string => typeof id === 'string' && isCardId(id)) : [],
+    heartBroken: d.heartBroken === true,
+    bestDepth: count(d.bestDepth),
+    pastEarned: count(d.pastEarned),
+    fastestCore: Math.floor(count(d.fastestCore)),
+  };
+}
+
+/** World rules from a save (missing or broken: the plain rules of a first run). */
+function parseRules(x: unknown): WorldRules {
+  if (typeof x !== 'object' || x === null) return { ...PLAIN_RULES };
+  const d = x as Partial<WorldRules>;
+  const factor = (v: unknown, otherwise: number): number => (isNumber(v) && v > 0 ? v : otherwise);
+  return {
+    narrow: d.narrow === true,
+    finds: factor(d.finds, 1),
+    ore: isNumber(d.ore) ? d.ore : 0,
+    hp: factor(d.hp, 1),
+    rubble: factor(d.rubble, 1),
+    slab: factor(d.slab, 1),
+    heart: d.heart !== false,
+    motherLode: d.motherLode === true,
   };
 }
 
@@ -294,6 +376,11 @@ export function parseSave(text: string | null): SaveData | null {
     contractWait: Array.isArray(d.contractWait) ? d.contractWait.map((x) => (isNumber(x) ? Math.max(0, Math.floor(x)) : 0)) : [],
     contractsDone: isNumber(d.contractsDone) ? Math.max(0, Math.floor(d.contractsDone)) : 0,
     incomeRate: isNumber(d.incomeRate) ? Math.max(0, d.incomeRate) : 0,
+    rules: parseRules(d.rules),
+    legacy: parseLegacy(d.legacy),
+    heart:
+      typeof d.heart === 'object' && d.heart !== null && isNumber(d.heart.hp) ? { hp: Math.max(0, d.heart.hp), met: d.heart.met === true } : undefined,
+    heartBroken: d.heartBroken === true,
     settings: d.settings,
   };
 }
@@ -310,12 +397,15 @@ function parseContract(x: unknown): Contract | null {
 
 /** Rebuilds a simulation from a save. Returns null if the ground data does not fit the world. */
 export function restore(data: SaveData): Sim | null {
-  const world = new World(data.seed, data.cols, data.rows);
+  // saves from before milestone 8 had 700 rows: the deep world below is generated from the seed.
+  // A Heart broken in this run stays broken in the rows the save does not cover.
+  const rules = { ...data.rules, heart: data.rules.heart && !data.heartBroken };
+  const world = new World(data.seed, data.cols, Math.max(data.rows, WORLD_ROWS), rules);
   try {
     if (data.grid !== undefined) {
       if (!world.decodeGrid(data.gridRows ?? -1, fromBase64(data.grid))) return null;
     } else if (data.dug !== undefined) {
-      if (!world.applyDug(fromBase64(data.dug))) return null;
+      if (!world.applyDug(fromBase64(data.dug), data.rows)) return null;
     } else {
       return null;
     }
@@ -323,7 +413,23 @@ export function restore(data: SaveData): Sim | null {
     return null;
   }
   world.tilesBroken = data.tilesBroken;
-  const sim = new Sim(data.seed, world);
+  const legacy = new Legacy();
+  const lg = data.legacy;
+  legacy.shards = lg.shards;
+  legacy.shardsEarned = lg.shardsEarned;
+  legacy.shifts = lg.shifts;
+  for (const id of lg.tree) if (isNodeId(id)) legacy.tree.add(id);
+  for (const id of lg.cards) if (isCardId(id)) legacy.cards.push(id);
+  legacy.heartBroken = lg.heartBroken || data.heartBroken;
+  legacy.bestDepth = lg.bestDepth;
+  legacy.pastEarned = lg.pastEarned;
+  legacy.fastestCore = lg.fastestCore;
+  const sim = new Sim(data.seed, world, legacy);
+  sim.heartBroken = data.heartBroken;
+  if (data.heart && sim.heart.alive) {
+    sim.heart.hp = Math.min(sim.heart.max, data.heart.hp);
+    sim.heart.met = data.heart.met;
+  }
   sim.cash = data.cash;
   sim.earned = data.earned;
   sim.levels = { ...data.levels };
@@ -364,6 +470,8 @@ export function restore(data: SaveData): Sim | null {
   data.contractWait.slice(0, sim.contracts.wait.length).forEach((w, i) => (sim.contracts.wait[i] = w));
   sim.contracts.done = data.contractsDone;
   sim.incomeRate = data.incomeRate;
+  // a run that has reached the Core is not told again that it can Shift
+  sim.shiftOpen = sim.depth >= SHIFT_FROM_M;
   sim.recompute();
   sim.explosives.charges = Math.min(data.charges, sim.blast.maxCharges);
   sim.explosives.freeThrow = data.freeThrow;

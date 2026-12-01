@@ -59,13 +59,13 @@ function grant(sim: Sim, levels: Partial<Levels>): void {
 const at = (col: number, row: number): { x: number; y: number } => ({ x: col * TILE + 8, y: row * TILE + 8 });
 
 describe('shop', () => {
-  it('has 45 lines in nine categories; one waits for a system of a later milestone', () => {
+  it('has 45 lines in nine categories, all of them offered', () => {
     expect(UPGRADES).toHaveLength(45);
     expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(45);
     for (const g of GROUPS) expect(UPGRADES.some((u) => u.group === g.id), g.id).toBe(true);
-    expect(UPGRADES.filter(offered)).toHaveLength(44);
-    // every line that is offered has its milestone extra (the ledger's lines are plain percentages)
-    const plain = ['bitWidth', 'headcount', 'stockpile', 'fieldNotes', 'contractBoard'];
+    expect(UPGRADES.filter(offered)).toHaveLength(45);
+    // every line has its milestone extra (the ledger's lines are plain percentages)
+    const plain = ['bitWidth', 'headcount', 'stockpile', 'fieldNotes', 'nightShift', 'contractBoard'];
     for (const u of UPGRADES.filter(offered)) if (!plain.includes(u.id)) expect(u.milestones.length, u.id).toBeGreaterThan(0);
     for (const u of UPGRADES) {
       let last = 0;
@@ -116,8 +116,9 @@ describe('shop', () => {
     expect(run(sim, 1).filter((e) => e.type === 'unlock').map((e) => (e.type === 'unlock' ? e.id : ''))).toContain('critChance');
     const more = run(sim, 1, { ...idle, buy: [{ id: 'critChance', count: 3 }] });
     expect(more.some((e) => e.type === 'unlock' && e.id === 'critDamage')).toBe(true);
-    // a line waiting for a later system is never offered
+    // a line that opens deeper is not open yet
     expect(sim.unlocked('fieldNotes')).toBe(false);
+    expect(sim.unlocked('nightShift')).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import { BIOME_ROWS, SLAB_ROWS, WORLD_COLS, WORLD_ROWS } from '../config';
+import { ABYSS_TOP, BIOME_ROWS, HEART_TOP, MAIN_ROWS, SLAB_ROWS, WORLD_COLS, WORLD_ROWS } from '../config';
 import { hash2, valueNoise } from '../engine/rng';
 import {
   CACHE_EVERY,
@@ -30,6 +30,64 @@ import { ORE_TILE, Tile, tileDef, type TileId } from './tiles';
 /** How far a seam reaches across the shaft. */
 export const Seam = { None: 0, Full: 1, Left: 2, Right: 3 } as const;
 
+/**
+ * How a world is made beyond its seed. Shift cards and the tree's Mother
+ * Lode change it; a world keeps the rules it was made with (they are saved
+ * with the run, so a loaded world is made the same way).
+ */
+export interface WorldRules {
+  /** Narrow Shaft: the outer column on each side is casing. */
+  narrow: boolean;
+  /** Finds come this many times as often. */
+  finds: number;
+  /** Added to how rich ore veins are (their thresholds go down by it); negative: leaner. */
+  ore: number;
+  /** Factor on every tile's HP; rubble's HP has a factor of its own on top. */
+  hp: number;
+  rubble: number;
+  /** Factor on every slab's pool. */
+  slab: number;
+  /** The Heart lies in its chamber (not in worlds made after it was broken). */
+  heart: boolean;
+  /** Mother Lode: one giant vein of each biome's rare ore. */
+  motherLode: boolean;
+}
+
+export const PLAIN_RULES: Readonly<WorldRules> = { narrow: false, finds: 1, ore: 0, hp: 1, rubble: 1, slab: 1, heart: true, motherLode: false };
+
+/** The Heart's chamber: a cavern under a three-row ceiling, on a three-row floor. */
+export const HEART_CHAMBER_TOP = HEART_TOP + 3;
+const CHAMBER_TOP = HEART_CHAMBER_TOP;
+const CHAMBER_ROWS = 6;
+/** The Heart's tiles: two lobes on top, the point down on the floor, in the middle of the chamber. */
+const HEART_MASK: readonly (readonly number[])[] = [
+  [9, 10, 13, 14],
+  [9, 10, 11, 12, 13, 14],
+  [9, 10, 11, 12, 13, 14],
+  [10, 11, 12, 13],
+  [11, 12],
+];
+/** (col, row) of every tile of the Heart. */
+export const HEART_CELLS: readonly (readonly [number, number])[] = HEART_MASK.flatMap((cols, k) => cols.map((c): [number, number] => [c, CHAMBER_TOP + 1 + k]));
+
+/** The chamber at a cell: the Heart, open space, or -1 for ground as usual. */
+function chamberAt(col: number, row: number, heart: boolean): number {
+  if (row < CHAMBER_TOP || row >= CHAMBER_TOP + CHAMBER_ROWS) return -1;
+  if (heart && HEART_MASK[row - CHAMBER_TOP - 1]?.includes(col)) return Tile.Heart;
+  const dx = (col + 0.5 - WORLD_COLS / 2) / 9.6;
+  const dy = (row + 0.5 - (CHAMBER_TOP + CHAMBER_ROWS / 2)) / 3.4;
+  return dx * dx + dy * dy <= 1 ? Tile.Air : -1;
+}
+
+/** Mother Lode: is this cell in the giant vein of its biome (a wide oval somewhere in its middle)? */
+function inMotherLode(seed: number, col: number, row: number, biome: number): boolean {
+  if (row >= MAIN_ROWS) return false;
+  const h = hash2(seed + 701, biome, 3);
+  const cx = 3.5 + (h % 18);
+  const cy = biome * BIOME_ROWS + 20.5 + ((h >>> 8) % 55);
+  return Math.hypot((col + 0.5 - cx) / 1.5, row + 0.5 - cy) <= 3.2;
+}
+
 const seamCache = new Map<number, Uint8Array>();
 
 /**
@@ -46,8 +104,9 @@ function seams(seed: number): Uint8Array {
   let first = true;
   while (row < WORLD_ROWS) {
     const inBiome = row % BIOME_ROWS;
-    // keep clear of the biome border and of the slab that will end each biome
-    if (inBiome >= 3 && inBiome < BIOME_ROWS - SLAB_ROWS - 3) {
+    // keep clear of the biome border, of the slab that will end each biome, and of the Heart's chamber
+    const nearHeart = row >= HEART_TOP - 3 && row < ABYSS_TOP + 3;
+    if (inBiome >= 3 && inBiome < BIOME_ROWS - SLAB_ROWS - 3 && !nearHeart) {
       const h = hash2(seed + 77, row, 5) % 10;
       rows[row] = first || h < 6 ? Seam.Full : h < 8 ? Seam.Left : Seam.Right;
       first = false;
@@ -85,7 +144,7 @@ function ground(seed: number, col: number, row: number): TileId {
 
 /** Is this row part of a slab? The last SLAB_ROWS rows of every biome are its slab. */
 export function isSlabRow(row: number): boolean {
-  return row >= 0 && row < WORLD_ROWS && row % BIOME_ROWS >= BIOME_ROWS - SLAB_ROWS;
+  return row >= 0 && row < MAIN_ROWS && row % BIOME_ROWS >= BIOME_ROWS - SLAB_ROWS;
 }
 
 /** First row of the slab that ends biome `biome`. */
@@ -98,22 +157,24 @@ export function slabTopRow(biome: number): number {
  * dirt, a geode in Stone, a fossil in the Fossil Beds, a crystal cluster in
  * the Crystal Caves. 0 for none. `base` is the ground the cell would be.
  */
-function findTile(seed: number, col: number, row: number, biome: number, base: TileId): TileId {
+function findTile(seed: number, col: number, row: number, biome: number, base: TileId, often = 1): TileId {
   const inBiome = row % BIOME_ROWS;
-  if (inBiome < FIND_MARGIN_ROWS || inBiome >= BIOME_ROWS - SLAB_ROWS - FIND_MARGIN_ROWS) return 0;
+  if (row >= MAIN_ROWS || inBiome < FIND_MARGIN_ROWS || inBiome >= BIOME_ROWS - SLAB_ROWS - FIND_MARGIN_ROWS) return 0;
+  // Shift cards make finds more (or less) common: one in N becomes one in N / often
+  const every = (n: number): number => Math.max(1, Math.round(n / often));
   switch (biome) {
     case 0:
-      return row >= CACHE_FIRST_ROW && base === Tile.Dirt && hash2(seed + 501, col, row) % CACHE_EVERY === 0 ? Tile.Cache : 0;
+      return row >= CACHE_FIRST_ROW && base === Tile.Dirt && hash2(seed + 501, col, row) % every(CACHE_EVERY) === 0 ? Tile.Cache : 0;
     case 1:
-      return base === Tile.Rock && hash2(seed + 511, col, row) % GEODE_EVERY === 0 ? Tile.Geode : 0;
+      return base === Tile.Rock && hash2(seed + 511, col, row) % every(GEODE_EVERY) === 0 ? Tile.Geode : 0;
     case 2:
-      return base === Tile.Sandstone && hash2(seed + 521, col, row) % FOSSIL_EVERY === 0 ? Tile.Fossil : 0;
+      return base === Tile.Sandstone && hash2(seed + 521, col, row) % every(FOSSIL_EVERY) === 0 ? Tile.Fossil : 0;
     case 3: {
       // one chance per block of 4 x 5 cells, at a place of its own: the light is spread over the biome
       const bx = Math.floor(col / 4);
       const by = Math.floor(row / 5);
       const h = hash2(seed + 541, bx, by);
-      if ((h % 1000) / 1000 >= CRYSTAL_BLOCK_CHANCE) return 0;
+      if ((h % 1000) / 1000 >= Math.min(0.95, CRYSTAL_BLOCK_CHANCE * often)) return 0;
       return col === bx * 4 + ((h >>> 10) & 3) && row === by * 5 + ((h >>> 12) % 5) ? Tile.Crystal : 0;
     }
     case 4: {
@@ -122,14 +183,14 @@ function findTile(seed: number, col: number, row: number, biome: number, base: T
       const bx = Math.floor(col / s);
       const by = Math.floor(row / s);
       const h = hash2(seed + 551, bx, by);
-      if ((h % 1000) / 1000 >= LAVA_POCKET_CHANCE) return 0;
+      if ((h % 1000) / 1000 >= Math.min(0.95, LAVA_POCKET_CHANCE * often)) return 0;
       const cx = bx * s + 1.5 + ((h >>> 10) % (s - 3));
       const cy = by * s + 1.5 + ((h >>> 14) % (s - 3));
       const radius = 0.75 + ((h >>> 18) & 3) * 0.35;
       return Math.hypot(col + 0.5 - cx, row + 0.5 - cy) <= radius ? Tile.LavaPocket : 0;
     }
     case 5:
-      return base === Tile.Ruin && hash2(seed + 561, col, row) % RUNE_STONE_EVERY === 0 ? Tile.RuneStone : 0;
+      return base === Tile.Ruin && hash2(seed + 561, col, row) % every(RUNE_STONE_EVERY) === 0 ? Tile.RuneStone : 0;
     default:
       return 0;
   }
@@ -200,7 +261,9 @@ function ruinAt(seed: number, col: number, row: number): TileId {
  * the kind of ground that hosts it. `rich` lowers the thresholds further
  * (Rich Veins): the same veins, grown larger.
  */
-export function generateTile(seed: number, col: number, row: number, rich = 0): TileId {
+export function generateTile(seed: number, col: number, row: number, rich = 0, rules: Readonly<WorldRules> = PLAIN_RULES): TileId {
+  // Narrow Shaft: casing where the outer columns were
+  if (rules.narrow && (col === 0 || col === WORLD_COLS - 1)) return Tile.Wall;
   if (row === 0) return Tile.Grass;
   const biome = biomeIndexForRow(row);
   if (isSlabRow(row)) {
@@ -208,15 +271,20 @@ export function generateTile(seed: number, col: number, row: number, rich = 0): 
     if (biome === 5 && row === slabTopRow(5) && RUNE_LOCK_COLS.includes(col)) return Tile.RuneLock;
     return BIOMES[biome].slabTile;
   }
+  if (row >= HEART_TOP && row < ABYSS_TOP) {
+    const room = chamberAt(col, row, rules.heart);
+    if (room >= 0) return room;
+  }
   if (biome === 5) {
     const built = ruinAt(seed, col, row);
     if (built) return built;
   }
+  if (rules.motherLode && inMotherLode(seed, col, row, biome)) return ORE_TILE[oresOfBiome(biome)[1]];
   const seamRows = seams(seed);
   if (row < WORLD_ROWS && inSeam(seamRows[row], col)) return biome === 0 ? Tile.Sand : Tile.Shale;
 
   const base = ground(seed, col, row);
-  const find = findTile(seed, col, row, biome, base);
+  const find = findTile(seed, col, row, biome, base, rules.finds);
   if (find) return find;
   const [common, rare] = oresOfBiome(biome);
   const host = tileDef(base).material;
@@ -233,13 +301,13 @@ export function generateTile(seed: number, col: number, row: number, rich = 0): 
   const rareTile = ORE_TILE[rare];
   if (
     tileDef(rareTile).material === host &&
-    valueNoise(seed + 301 + biome * 7, col, row, 2.3) > ORE_RARE_AT - richer - (overSeam + rich) * 0.5
+    valueNoise(seed + 301 + biome * 7, col, row, 2.3) > ORE_RARE_AT - richer - (overSeam + rich + rules.ore) * 0.5
   ) {
     return rareTile;
   }
   const commonTile = ORE_TILE[common];
   if (tileDef(commonTile).material === host) {
-    if (valueNoise(seed + 201 + biome * 7, col, row, 3.1) > ORE_COMMON_AT - richer - overSeam - rich) return commonTile;
+    if (valueNoise(seed + 201 + biome * 7, col, row, 3.1) > ORE_COMMON_AT - richer - overSeam - rich - rules.ore) return commonTile;
     // a sure handful of coal right under the grass, so the first minute pays
     if (row >= 1 && row <= 4 && hash2(seed + 9, col, row) % 8 === 0) return commonTile;
   }

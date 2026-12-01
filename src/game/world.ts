@@ -1,7 +1,7 @@
 import { BIOME_ROWS, WORLD_COLS, WORLD_ROWS } from '../config';
 import { tileHp } from './balance';
-import { LOOSE, SLAB, Tile, tileDef, type TileId } from './tiles';
-import { generateTile } from './worldgen';
+import { LOOSE, POOLED, Tile, tileDef, type TileId } from './tiles';
+import { PLAIN_RULES, generateTile, type WorldRules } from './worldgen';
 
 export interface DamageResult {
   /** The tile took damage. */
@@ -50,16 +50,18 @@ export class World {
     readonly seed: number,
     readonly cols: number = WORLD_COLS,
     readonly rows: number = WORLD_ROWS,
+    /** How this world was made (Shift cards); kept for regrowing ground the same way. */
+    readonly rules: Readonly<WorldRules> = PLAIN_RULES,
   ) {
     this.tiles = new Uint8Array(cols * rows);
     this.hp = new Float64Array(cols * rows);
     this.lockedBelow = rows - 1;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const t = generateTile(seed, c, r);
+        const t = generateTile(seed, c, r, 0, rules);
         const i = r * cols + c;
         this.tiles[i] = t;
-        this.hp[i] = t === Tile.Air ? 0 : tileHp(tileDef(t).hp, r);
+        this.hp[i] = this.hpOf(t, r);
       }
     }
   }
@@ -108,7 +110,7 @@ export class World {
   hpOf(tile: TileId, row: number): number {
     if (tile === Tile.Air) return 0;
     const def = tileDef(tile);
-    return tileHp(def.hp * (def.loose ? this.looseScale : 1), row);
+    return tileHp(def.hp * (def.loose ? this.looseScale * this.rules.rubble : 1) * this.rules.hp, row);
   }
 
   /** Full HP of the tile at a cell (0 for open space). */
@@ -136,15 +138,15 @@ export class World {
   }
 
   /**
-   * Applies damage to a cell. Ignores open space, unbreakable tiles, slab
-   * tiles (their damage goes into the slab's pool, see game/slabs.ts) and
-   * everything below a whole slab.
+   * Applies damage to a cell. Ignores open space, unbreakable tiles, pooled
+   * tiles (slabs and the Heart: their damage goes into a shared pool, see
+   * game/slabs.ts and game/heart.ts) and everything below a whole slab.
    */
   damage(col: number, row: number, amount: number): DamageResult {
     if (!this.inBounds(col, row) || amount <= 0 || row > this.lockedBelow) return NO_HIT;
     const i = row * this.cols + col;
     const tile = this.tiles[i];
-    if (tile === Tile.Air || SLAB[tile] || !tileDef(tile).breakable) return NO_HIT;
+    if (tile === Tile.Air || POOLED[tile] || !tileDef(tile).breakable) return NO_HIT;
     this.hp[i] -= amount;
     if (this.hp[i] > 0) return { hit: true, broken: false, tile };
     this.hp[i] = 0;
@@ -180,7 +182,8 @@ export class World {
       const row = Math.floor(i / this.cols);
       const hp = tileDef(tile).hp;
       // tile HP is rounded, so the new value is worked out again rather than multiplied
-      this.hp[i] = (this.hp[i] / tileHp(hp * old, row)) * tileHp(hp * scale, row);
+      const k = hp * this.rules.hp * this.rules.rubble;
+      this.hp[i] = (this.hp[i] / tileHp(k * old, row)) * tileHp(k * scale, row);
     }
     this.looseScale = scale;
   }
@@ -199,9 +202,9 @@ export class World {
     for (let r = first; r <= last; r++) {
       for (let c = 0; c < this.cols; c++) {
         const i = r * this.cols + c;
-        const plain = generateTile(this.seed, c, r);
+        const plain = generateTile(this.seed, c, r, 0, this.rules);
         if (this.tiles[i] !== plain || this.hp[i] !== this.hpOf(plain, r)) continue;
-        const rich = generateTile(this.seed, c, r, bonus);
+        const rich = generateTile(this.seed, c, r, bonus, this.rules);
         if (rich === plain) continue;
         this.tiles[i] = rich;
         this.hp[i] = this.hpOf(rich, r);
@@ -242,7 +245,7 @@ export class World {
     for (let k = 0; k < data.length; k += 2) {
       const run = data[k];
       const t = data[k + 1];
-      if (run === 0 || i + run > n || t === Tile.Wall) return false;
+      if (run === 0 || i + run > n) return false;
       try {
         tileDef(t);
       } catch {
@@ -252,12 +255,20 @@ export class World {
       i += run;
     }
     if (i !== n) return false;
+    // casing only where a narrow shaft has it
+    for (let j = 0; j < n; j++) {
+      if (tiles[j] !== Tile.Wall) continue;
+      const col = j % this.cols;
+      if (!this.rules.narrow || (col !== 0 && col !== this.cols - 1)) return false;
+    }
     this.tiles.set(tiles);
+    // the save covers one row below the dig front: open cells there were never dug (the Heart's chamber)
+    const scan = rows === this.rows ? n : Math.max(0, rows - 1) * this.cols;
     let deepest = -1;
     for (let j = 0; j < n; j++) {
       const row = Math.floor(j / this.cols);
       this.hp[j] = this.hpOf(tiles[j], row);
-      if (tiles[j] === Tile.Air) deepest = row;
+      if (j < scan && tiles[j] === Tile.Air) deepest = row;
     }
     this.deepestDug = Math.max(deepest, rows - 2);
     this.version++;
@@ -266,19 +277,21 @@ export class World {
   }
 
   /** Which cells are open, one bit per cell, row-major (the version 1 save format). */
-  dugBits(): Uint8Array {
-    const n = this.cols * this.rows;
+  dugBits(rows = this.rows): Uint8Array {
+    const n = this.cols * Math.min(rows, this.rows);
     const bits = new Uint8Array(Math.ceil(n / 8));
     for (let i = 0; i < n; i++) if (this.tiles[i] === Tile.Air) bits[i >> 3] |= 1 << (i & 7);
     return bits;
   }
 
   /**
-   * Opens every cell marked in `bits` (from `dugBits`). Returns false when
-   * the data does not belong to a world of this size.
+   * Opens every cell marked in `bits` (from `dugBits` of a world with `rows`
+   * rows: older worlds were shallower). Returns false when the data does not
+   * belong to a world of that size.
    */
-  applyDug(bits: Uint8Array): boolean {
-    const n = this.cols * this.rows;
+  applyDug(bits: Uint8Array, rows = this.rows): boolean {
+    if (!Number.isInteger(rows) || rows < 0 || rows > this.rows) return false;
+    const n = this.cols * rows;
     if (bits.length !== Math.ceil(n / 8)) return false;
     for (let i = 0; i < n; i++) {
       if ((bits[i >> 3] & (1 << (i & 7))) === 0 || this.tiles[i] === Tile.Air) continue;

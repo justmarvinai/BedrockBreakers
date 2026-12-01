@@ -9,7 +9,14 @@ export const WORLD_COLS = 24;
 export const BIOME_COUNT = 7;
 /** Rows per biome. One row is one meter. */
 export const BIOME_ROWS = 100;
-export const WORLD_ROWS = BIOME_COUNT * BIOME_ROWS;
+/** The seven biomes end here, under The Bedrock. */
+export const MAIN_ROWS = BIOME_COUNT * BIOME_ROWS;
+/** Under The Bedrock: the Heart's chamber (a ceiling, the cavern, a floor), then the Abyss. */
+export const HEART_TOP = MAIN_ROWS;
+export const HEART_ROWS = 12;
+export const ABYSS_TOP = HEART_TOP + HEART_ROWS;
+/** The Abyss goes on for this many rows (every 100 m harder and richer): endless in practice. */
+export const WORLD_ROWS = 1300;
 /** Thickness of the boss slab that ends every biome. */
 export const SLAB_ROWS = 3;
 export const METERS_PER_TILE = 1;

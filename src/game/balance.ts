@@ -3,7 +3,7 @@
  * the headless simulator have a single place to look.
  * See docs/BALANCE.md for the reasoning behind each value.
  */
-import { BIOME_ROWS } from '../config';
+import { ABYSS_TOP, BIOME_COUNT, BIOME_ROWS } from '../config';
 
 // ------------------------------------------------------------------ tiles
 
@@ -23,11 +23,25 @@ export const BIOME_HARDNESS: readonly number[] = [1,2,6,18,8,3,1.5];
 /** Product of the hardness steps down to each biome. */
 const HARDNESS_AT = BIOME_HARDNESS.reduce<number[]>((out, step, i) => [...out, (i === 0 ? 1 : out[i - 1]) * step], []);
 
+/**
+ * Under the Heart, the Abyss gets harder than the x10 per 100 m every biome
+ * has, by this much more per 100 m; its ore gets richer by ABYSS_VALUE_STEP
+ * per 100 m. HP outgrows value: every 100 m down is harder than the last.
+ */
+export const ABYSS_HP_STEP = 1.5;
+export const ABYSS_VALUE_STEP = 12;
+
 /** Max HP of a tile with the given material multiplier at a given row. */
 export function tileHp(materialMul: number, row: number): number {
   const r = Math.max(0, row);
   const hardness = HARDNESS_AT[Math.min(HARDNESS_AT.length - 1, Math.floor(r / BIOME_ROWS))];
-  return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, r) * hardness));
+  const abyss = r >= ABYSS_TOP ? Math.pow(ABYSS_HP_STEP, (r - ABYSS_TOP) / BIOME_ROWS) : 1;
+  return Math.max(1, Math.round(BASE_TILE_HP * materialMul * Math.pow(HP_GROWTH_PER_ROW, r) * hardness * abyss));
+}
+
+/** Factor on what ore is worth at a row: 1 down to the Abyss, then x12 per 100 m. */
+export function depthValue(row: number): number {
+  return row >= ABYSS_TOP ? Math.pow(ABYSS_VALUE_STEP, (row - ABYSS_TOP) / BIOME_ROWS) : 1;
 }
 
 // ------------------------------------------------------------------ slabs
@@ -391,8 +405,8 @@ export function valueLineCost(biome: number): number {
 
 /** Cash for one ore tile of base value `value` from biome `home`, mined at `row`. */
 export function oreTileValue(value: number, home: number, row: number): number {
-  const biome = Math.max(0, Math.floor(row / BIOME_ROWS));
-  return value * Math.pow(ORE_VALUE_PER_BIOME, Math.max(0, biome - home));
+  const biome = Math.min(BIOME_COUNT - 1, Math.max(0, Math.floor(row / BIOME_ROWS)));
+  return value * Math.pow(ORE_VALUE_PER_BIOME, Math.max(0, biome - home)) * depthValue(row);
 }
 
 /** Gems an ore tile bursts into; its value is split evenly between them. */
@@ -821,3 +835,79 @@ export const FLAG_TILES = 6;
 export function flagReward(depthM: number): number {
   return Math.round(FLAG_TILES * ORE_BASE_VALUE * Math.pow(ORE_VALUE_PER_BIOME, depthM / 100));
 }
+
+// ------------------------------------------------------------ the Heart
+
+/** The Heart's pool: this many times The Bedrock's. It is meant for a miner several Tectonic Shifts strong. */
+export const HEART_POOL_MULT = 200;
+/**
+ * The Heart beats this often, and every beat heals this share of its pool;
+ * once nothing has hit it for HEART_IDLE_SECONDS, a beat heals
+ * HEART_IDLE_HEAL. A miner who cannot outpace the beat cannot break it.
+ */
+export const HEART_BEAT_SECONDS = 1.6;
+export const HEART_HEAL = 0.004;
+export const HEART_IDLE_SECONDS = 5;
+export const HEART_IDLE_HEAL = 0.03;
+/** Breaking the Heart pays this many tiles' worth of the Core's common ore, and Core Shards at the next Shift. */
+export const HEART_BOUNTY_TILES = 2000;
+
+// --------------------------------------------------------- Tectonic Shift
+
+/** The Shift opens once a run has reached this depth (the Core). */
+export const SHIFT_FROM_M = 600;
+/** Core Shards for a Shift: a base, a few per slab broken, the square root of the run's cash in trillions, the Heart. */
+export const SHARDS_BASE = 10;
+export const SHARDS_PER_SLAB = 4;
+export const SHARDS_CASH_UNIT = 1e12;
+export const SHARDS_HEART = 25;
+
+
+/** Plate Tectonics: a cave-in of at least this many tiles may drop a slab fragment (a Plate Core). */
+export const FRAGMENT_TILES = 40;
+
+/**
+ * What each Shift card gives and what it costs. Factors multiply (a card
+ * taken twice counts twice), `veins` adds to how rich ore veins are, and
+ * `tremorSeconds` is the time between the Tremors a card brings.
+ */
+export interface CardEffect {
+  bounty?: number;
+  collapse?: number;
+  lift?: number;
+  ore?: number;
+  hp?: number;
+  rubbleHp?: number;
+  slabHp?: number;
+  narrow?: boolean;
+  tremorSeconds?: number;
+  seismo?: number;
+  critDamage?: number;
+  light?: number;
+  finds?: number;
+  slabCash?: number;
+  slabCores?: number;
+  veins?: number;
+  pick?: number;
+}
+
+export const SHIFT_CARDS = {
+  brittleWorld: { bounty: 1.5, hp: 1.15 },
+  heavyWorld: { collapse: 1.5, lift: 0.8 },
+  richSeams: { ore: 1.4, hp: 1.25 },
+  narrowShaft: { ore: 1.3, narrow: true },
+  restlessGround: { tremorSeconds: 120, seismo: 1.5, hp: 1.1 },
+  deepRoots: { bounty: 1.4, rubbleHp: 1.5 },
+  glassCore: { critDamage: 1.5, slabHp: 1.25 },
+  lanternDark: { ore: 1.25, finds: 1.5, light: 0.6 },
+  longSlabs: { slabCash: 2, slabCores: 1, slabHp: 1.5 },
+  fossilFlood: { finds: 2, veins: -0.04 },
+  twinVeins: { veins: 0.06, ore: 0.8 },
+  quietEarth: { pick: 1.5, bounty: 0.6 },
+} as const satisfies Record<string, CardEffect>;
+
+// ---------------------------------------------------------------- offline
+
+/** Time away is paid at most for this long, and only once it is at least OFFLINE_MIN_SECONDS. */
+export const OFFLINE_CAP_SECONDS = 8 * 3600;
+export const OFFLINE_MIN_SECONDS = 60;

@@ -7,7 +7,7 @@ import {
   GOLDEN_CELLS,
 } from './balance';
 import { TICK_DT, TILE } from '../config';
-import { SLAB } from './tiles';
+import { POOLED } from './tiles';
 import type { World } from './world';
 
 /**
@@ -80,7 +80,7 @@ export class RandomEvents {
 export function findVein(world: World, random: () => number): number[] {
   const front = Math.max(0, world.deepestDug);
   const ok = (c: number, r: number): boolean =>
-    world.inBounds(c, r) && r <= world.lockedBelow && world.isSolid(c, r) && !SLAB[world.tileAt(c, r)] && world.tileAt(c, r) !== 255;
+    world.inBounds(c, r) && r <= world.lockedBelow && world.isSolid(c, r) && !POOLED[world.tileAt(c, r)] && world.tileAt(c, r) !== 255;
   const starts: number[] = [];
   for (let r = Math.max(1, front - 10); r <= front + 1; r++) {
     for (let c = 0; c < world.cols; c++) if (ok(c, r) && world.isExposed(c, r)) starts.push(r * world.cols + c);

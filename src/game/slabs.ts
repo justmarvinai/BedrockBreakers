@@ -80,10 +80,12 @@ export class Slabs {
   met = 0;
   /** Ticks since each slab last took damage (Granite Shelf regrows after a pause). */
   readonly idle = new Int32Array(BIOME_COUNT);
+  /** The lowest row that can be dug once every slab is broken (the Heart's floor while it is whole). */
+  floor = Infinity;
 
   constructor(private readonly world: World) {
     for (let b = 0; b < BIOME_COUNT; b++) {
-      this.max[b] = slabPool(slabTopRow(b));
+      this.max[b] = slabPool(slabTopRow(b)) * world.rules.slab;
       this.hp[b] = this.max[b];
     }
     this.settle();
@@ -124,11 +126,11 @@ export class Slabs {
     return (this.broken & (1 << b)) !== 0;
   }
 
-  /** Locks the world below the first whole slab. Call after anything changes `broken`. */
+  /** Locks the world below the first whole slab (or `floor`). Call after anything changes `broken` or `floor`. */
   sync(): void {
     const b = this.current;
     const w = this.world;
-    w.lockedBelow = b < 0 ? w.rows - 1 : Math.min(w.rows - 1, slabTopRow(b) + SLAB_ROWS - 1);
+    w.lockedBelow = Math.min(w.rows - 1, this.floor, b < 0 ? Infinity : slabTopRow(b) + SLAB_ROWS - 1);
   }
 
   /** Share of the pool already gone, 0..1 (for cracks drawn across the plate). */
@@ -244,7 +246,8 @@ export class Slabs {
     const breach: number[] = [];
     for (let c = 0; c < w.cols; c++) if (top === 0 || w.isOpen(c, top - 1)) breach.push(c);
     for (let r = top; r < top + SLAB_ROWS && r < w.rows; r++) {
-      for (let c = 0; c < w.cols; c++) w.setTile(c, r, breach.includes(c) ? Tile.Air : rubble);
+      // (a narrow shaft's casing stays)
+      for (let c = 0; c < w.cols; c++) if (w.tileAt(c, r) !== Tile.Wall) w.setTile(c, r, breach.includes(c) ? Tile.Air : rubble);
     }
     if (breach.length > 0) {
       w.deepestDug = Math.max(w.deepestDug, Math.min(w.rows - 1, top + SLAB_ROWS - 1));

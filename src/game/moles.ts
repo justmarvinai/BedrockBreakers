@@ -497,7 +497,7 @@ export class Crew {
         return;
       case 'cut': {
         const nc = col + job.side;
-        if (nc < 0 || nc >= cols || row !== job.row) {
+        if (nc < 0 || nc >= cols || row !== job.row || world.tiles[row * cols + nc] === Tile.Wall) {
           // reached the casing without finding a keystone: the gallery is open all the same
           this.finish(job);
           m.job = null;
