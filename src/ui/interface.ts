@@ -27,7 +27,6 @@ import {
   pieceText,
   groupName,
   moleName,
-  phaseName,
   setName,
   slabName,
   slabRule,
@@ -612,7 +611,8 @@ export class Interface {
     if (boss.regrowing && (this.session.ticks >> 3) % 2 === 0) c.rect(bx + fill - 2, by + 12, 3, 4, COLORS.good);
     // The Bedrock: lines where its rule changes, and the rule it has now
     if (boss.phase >= 0) for (let k = 1; k < 5; k++) c.rect(bx + 1 + Math.round(inner * (1 - k / 5)), by + 11, 1, 6, COLORS.ink);
-    let rule = boss.phase >= 0 ? `${phaseName(boss.phase)}: ${slabRule(SLAB_DEFS[PHASE_SLABS[boss.phase]].id)}` : slabRule(def.id);
+    // (the bar's segments say which phase it is in; the line says what that means)
+    let rule = boss.phase >= 0 ? slabRule(SLAB_DEFS[PHASE_SLABS[boss.phase]].id) : slabRule(def.id);
     if (boss.locks > 0) rule = t('boss.locks', boss.locks);
     const blink = boss.locks > 0 && (this.session.ticks >> 4) % 2 === 0;
     c.text(rule, cx, by + 20, { align: 'center', color: boss.locks > 0 ? (blink ? RAMPS.rune[5] : RAMPS.rune[4]) : COLORS.dim });
@@ -1117,6 +1117,9 @@ export class Interface {
       [t('journal.geodes'), formatNumber(st.geodes)],
       [t('journal.fossils'), formatNumber(st.fossils)],
       [t('journal.crystals'), formatNumber(st.crystals)],
+      [t('journal.runes'), formatNumber(st.runes)],
+      [t('journal.relics'), formatNumber(st.relics)],
+      [t('journal.arches'), formatNumber(st.arches)],
     ];
     const ty = row;
     this.push((c) => {

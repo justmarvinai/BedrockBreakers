@@ -21,9 +21,9 @@ proposed replacements below), 36 perks, 45 tree nodes,
 
 Every line that is offered has one milestone level that adds a visible
 extra, so long lines keep paying out surprises. **All 45 lines are built
-(milestone 4); 41 are offered** (Geode Cracker and Fossil Brush since
-milestone 5). The other four wait for the system they act on and are not
-shown. The shop sorts them into nine groups; a group's icon
+(milestone 4); 42 are offered** (Geode Cracker and Fossil Brush since
+milestone 5, Heat Shield since milestone 6). The other three wait for the
+system they act on and are not shown. The shop sorts them into nine groups; a group's icon
 stays dark until one of its lines opens.
 
 | Group | Line (`id`) | Each level | Base cost | Levels | Opens | Milestone extra |
@@ -32,13 +32,13 @@ stays dark until one of its lines opens.
 | | Reach (`reach`) | pick radius | 40 | 41 | from the start | 10: **Full Swing** (`fullSwing`): the rim of a swing hits as hard as its middle |
 | | Swing Speed (`swingSpeed`) | hits per second while holding | 50 | 31 | from the start | 25: **Momentum** (`momentum`): holding speeds swings up by half over 3 s |
 | | Critical Eye (`critChance`) | crit chance | 75 | 31 | 10 m | 25: **Crackle** (`crackle`): crits crack the four tiles around them |
-| | Heavy Head (`critDamage`) | crit damage | 150 | - | Critical Eye 3 | 50: **Double Crit** (`doubleCrit`): a crit can crit once more |
+| | Heavy Head (`critDamage`) | crit damage | 150 | 60 | Critical Eye 3 | 50: **Double Crit** (`doubleCrit`): a crit can crit once more, doubling the hit |
 | | Splinter (`splinter`) | chance a broken tile hits its neighbors | 120 | 40 | 30 m | 25: **Chain Splinter** (`chainSplinter`): splinters can splinter (3 generations) |
 | | Prospector's Luck (`luck`) | chance of double ore | 150 | 60 | 20 m | 50: **Triple Find** (`triple`): a fifth of lucky finds are triple |
 | Lift | Winch (`winch`) | cage speed | 25 | - | first sale | 25: **Express Sale** (`expressSale`): the cage sells 50 m below the surface |
 | | Cage Size (`cageSize`) | gems per trip | 40 | - | first sale | 10 / 25 / 50: **Reinforced Cage**, **Double Deck**, **Ore Hauler** (`cageTier1-3`): bigger cage sprites |
 | | Magnet Coil (`magnet`) | magnet range | 60 | 27 | first sale | 25: **Deep Magnet** (`deepMagnet`): pulls ore-bearing rubble apart near the cage |
-| | Market Contact (`market`) | sale price | 250 | - | 40 m | 50: **Bonus Trip** (`bonusTrip`): every 10th trip sells at double |
+| | Market Contact (`market`) | sale price | 250 | 50 | 40 m | 50: **Bonus Trip** (`bonusTrip`): every 10th trip sells at double |
 | | Quick Hands (`quickHands`) | waiting and unloading time | 90 | 26 | 15 m | 25: **Instant Unload** (`instantUnload`) |
 | Drills | Drill Power (`drillPower`) | rig damage per second; level 1 installs the rig | 100 | - | 25 m | 25: **Spark Bit** (`sparkBit`): the bit cracks the row below the next; 50: **Second Bit** (`secondBit`): twice the damage |
 | | Bit Width (`bitWidth`) | 3, then 4 columns | 2500 | 2 | Drill Power 10 | |
@@ -55,15 +55,15 @@ stays dark until one of its lines opens.
 | | Shaped Charge (`shapedCharge`) | blast damage to keystones | 600 | - | Powder 3 | 25: **Pillar Breaker** (`pillarBreaker`): blasts always break keystones |
 | Gravity | Collapse Power (`collapsePower`) | impact energy of falling rock | 30 | - | first cave-in | 25: **Splash** (`splash`): impacts also hit the tiles beside |
 | | Loose Ground (`looseGround`) | rubble HP down | 45 | 30 | first cave-in | 25: **Self-Sweep** (`selfSweep`): rubble near the dig front falls apart |
-| | Dividend (`dividend`) | cave-in payout and loot | 60 | - | first cave-in | 25: **Jackpot** (`jackpot`): a cave-in has a 10 % chance to pay x5 |
+| | Dividend (`dividend`) | cave-in payout and loot | 60 | 50 | first cave-in | 25: **Jackpot** (`jackpot`): a cave-in has a 10 % chance to pay x5 |
 | | Aftershock (`aftershock`) | radius of impact damage | 80 | 31 | first cave-in | 25: **Crack Supports** (`crackSupports`): impacts crack keystones nearby |
 | | Long Echo (`longEcho`) | chain window | 70 | 32 | first cave-in | 25: **Echo Charge** (`echoCharge`): chains fill the seismograph twice as fast |
 | | Stress Sense (`stressSense`) | radius in which keystones show | 50 | 12 | first cave-in | 10: **Fall Numbers** (`fallNumbers`): keystones show how many tiles they hold |
-| Geology | Topsoil, Stone, Fossil, Crystal, Magma, Ruins, Core Ore (`valueTopsoil` ... `valueCore`) | value of that biome's ore | 50, 600, 7K, 80K, 900K, 10M, 120M | - | first sale, then the biome's depth | 25: **Rich Veins** (`richVeins`): veins grow larger in untouched ground of that biome |
+| Geology | Topsoil, Stone, Fossil, Crystal, Magma, Ruins, Core Ore (`valueTopsoil` ... `valueCore`) | value of that biome's ore | 50, 600, 7.2K, 86K, 1.0M, 12M, 150M | 60 | first sale, then the biome's depth | 25: **Rich Veins** (`richVeins`): veins grow larger in untouched ground of that biome |
 | Biome kit | Lantern Oil (`lanternOil`) | lantern radius | 2000 | 30 | 200 m | 25: **Bright Lantern** (`brightLantern`): a second, wide light |
 | | Geode Cracker (`geodeCracker`) | gems per geode | 1500 | - | 100 m | 25: **Lucky Crack** (`luckyCrack`): a geode rolls its rarity twice and keeps the better |
 | | Fossil Brush (`fossilBrush`) | collectible find chance | 9000 | 30 | 200 m | 25: **Clean Cut** (`cleanCut`): fossils come out whole by fall, blast and machine as often as by pick |
-| | Heat Shield (`heatShield`) | heat per hit | 1M | 30 | waits for heat | |
+| | Heat Shield (`heatShield`) | heat per swing x0.95 | 1.0M | 30 | 400 m | 25: **Cool Head** (`coolHead`): an overheated pick cools twice as fast |
 | Ledger | Field Notes (`fieldNotes`) | XP gained | 500 | - | waits for levels | |
 | | Night Shift (`nightShift`) | offline efficiency | 2000 | 25 | waits for offline | |
 | | Contract Board (`contractBoard`) | contract rewards | 1000 | - | waits for contracts | |
@@ -88,38 +88,38 @@ soil and a rock variety, each with or without the ore of its biome.
 
 ## 2. Workshop (Plate Cores, one-time blueprints)
 
+All built (milestones 5 and 6). Shown in four groups, like the shop.
+
 | Group | Blueprint | Effect |
 | --- | --- | --- |
-| Picks (built) | Copper (`copperPick`, 2 cores) | x3 pick power; ore takes double damage |
-| | Iron (`ironPick`, 2) | x3; half of every hit carries into the tile behind |
-| | Bone (`bonePick`, 3) | x3; double damage to slabs |
-| | Crystal (`crystalPick`, 3) | x3; a crit flashes and lights the rock for 3 s (it counts for the Mirror Plate) |
-| | Obsidian (`obsidianPick`, 4) | x3; crits x1.5 |
-| | Rune (`runePick`, 4) | x3; every 20th hit is a small blast |
-| | Core (`corePick`, 5) | x3; Collapse Power x2 |
+| Picks | Copper (`copperPick`, 3 cores) | x3 pick power; ore takes double damage |
+| | Iron (`ironPick`, 3) | x3; half of every hit carries into the tile behind |
+| | Bone (`bonePick`, 5) | x3; double damage to slabs |
+| | Crystal (`crystalPick`, 6) | x3; a crit flashes and lights the rock for 3 s (it counts for the Mirror Plate) |
+| | Obsidian (`obsidianPick`, 7) | x3; crits x1.5 |
+| | Rune (`runePick`, 8) | x3; every 20th hit is a small blast |
+| | Core (`corePick`, 9) | x3; Collapse Power x2 |
 | | | Each tier needs the one before, has its own cursor and spark colors, and keeps the passives of the tiers below |
-| Machines | ~~Drill Rig~~ | Replaced: the first level of Drill Power installs the rig (milestone 4) |
-| | ~~Mole Burrow~~ | Replaced: the first level of Headcount (milestone 4) |
-| | ~~Powder Shed~~ | Replaced: the first level of Powder (milestone 4) |
-| | Second Cage | Two lift cages alternate |
-| | Conveyor | Loose gems and rubble creep toward the lift |
-| | Ore Scanner | Ore is visible through rock and darkness |
-| | Lantern Rig | The lift carries a strong lamp |
-| | Coolant Pump | Heat drains twice as fast |
-| Abilities | ~~Overdrive~~ | Replaced: comes with the rig (milestone 4) |
-| | Pillar Charges | Blows the lowest support of the mass under the pointer |
-| | Seismic Hammer | A shockwave that damages everything on screen and drops all unstable rock |
-| | Auto-Mortar | Dynamite fires by itself at keystones |
-| Comfort | ~~Bulk Buy~~ | Replaced: part of the shop (milestone 4) |
-| Proposed (milestone 6) | Seam Finder | Soft seams show faintly through unexplored rock |
-| | Flare | An ability: a flare that burns where it lands for 20 s (it lights the Mirror Plate) |
-| | Auto-Overdrive | Overdrive starts by itself whenever it is ready |
-| | Slab Bit | The drill rig hits slabs three times as hard |
-| | Rubble Chute | Rubble in the lift columns pours its ore into the cage |
-| | Auto-Buyer | Buys the cheapest affordable shop level (toggle per category) |
-| | Sweeper Moles | Moles clear rubble first |
-| | Fourth Contract | One more contract slot |
-| | Stress Lens | Stress view shows exact fall sizes and predicted magnitude |
+| Machines | Coolant Pump (`coolantPump`, 2) | Heat drains twice as fast |
+| | Lantern Rig (`lanternRig`, 2) | The cage carries a big lamp (168 px; the Mirror Plate counts it) |
+| | Ore Scanner (`oreScanner`, 2) | Ore shows through rock not yet reached, in its color |
+| | Conveyor (`conveyor`, 2) | Gems on floors roll toward the shaft; now and then a rubble tile near the dig front moves a cell toward it |
+| | Rubble Chute (`rubbleChute`, 2) | Rubble under and beside the parked cage crumbles straight into it |
+| | Slab Bit (`slabBit`, 2) | The drill rig hits slabs three times as hard |
+| | Second Cage (`secondCage`, 3) | A twin on the same rope: while the full cage rides up, the empty one comes down |
+| | ~~Drill Rig, Mole Burrow, Powder Shed~~ | Replaced: the first level of Drill Power, Headcount, Powder (milestone 4) |
+| Abilities | Flare (`flare`, 2) | Key 3: a flare that drops and burns for 20 s, a light the Mirror Plate counts |
+| | Pillar Charges (`pillarCharges`, 3) | Key 4: blows the tile near the pointer that holds up the most rock |
+| | Auto-Overdrive (`autoOverdrive`, 2) | Overdrive starts by itself whenever it is ready |
+| | Auto-Mortar (`autoMortar`, 3) | While the dynamite store is full, a stick at the keystone near the dig front that holds the most |
+| | Seismic Hammer (`seismicHammer`, 4) | Key 5: every exposed tile near the pointer takes four pick hits, then every keystone there breaks |
+| | ~~Overdrive~~ | Replaced: comes with the rig (milestone 4) |
+| Comfort | Seam Finder (`seamFinder`, 1) | Soft seams show as a faint line through rock not yet reached |
+| | Stress Lens (`stressLens`, 1) | The stress view numbers every keystone; the pointer tells the magnitude of what would fall |
+| | Sweeper Moles (`sweeperMoles`, 2) | Each mole pulls a rubble tile near it apart every few seconds |
+| | Auto-Buyer (`autoBuyer`, 3) | Buys the cheapest level it can in the shop groups switched on (AUTO beside a group's name) |
+| | ~~Bulk Buy~~ | Replaced: part of the shop (milestone 4) |
+| Later | Fourth Contract | One more contract slot (with contracts, milestone 7) |
 
 ## 3. Perks (level-up: choose 1 of 3, last for the run)
 
@@ -176,6 +176,14 @@ Each piece has a sprite, a name and one line of flavor text. Duplicates sell.
 | Lost Tablets | Ruins rune rooms | 5 | +25 % Collapse Power |
 | Heart of the World | Core | 4 | +10 % Core Shards |
 
+As built (milestone 6): four sets can be collected so far, without bonuses
+or a museum (milestone 7). **Sea Floor** and **Thunder Lizard** come from
+fossils; **Lost Tablets** (`lostTablets`: Sun Tablet, Moon Tablet, Star
+Tablet, River Tablet, King's Tablet) from rune stones, and **Royal
+Regalia** (`royalRegalia`: Crown, Jade Scepter, Signet Ring, Chalice, Gold
+Mask) from relic chests, each the first missing piece first. Fire Glass and
+Heart of the World wait for the museum.
+
 ## 6. Bosses (slabs)
 
 | Biome | Slab | Its rule |
@@ -184,15 +192,13 @@ Each piece has a sprite, a name and one line of flavor text. Duplicates sell.
 | Stone | Granite Shelf (`granite`, built) | Regains a little HP unless hit every few seconds |
 | Fossil Beds | Bone Plate (`bone`, built) | Armored: half damage from everything except impact |
 | Crystal Caves | Mirror Plate (`mirror`, built) | Only takes damage where it is lit; the lantern at the pointer does not count |
-| Magma | Basalt Cap | Vents heat when hit; lava seeps up through cracks |
-| Ruins | Sealed Floor | Four rune locks must break before it takes damage |
-| Core | The Bedrock | All of the above in phases; under it, the Heart |
+| Magma | Basalt Cap (`basalt`, built) | Vents heat into the pick that strikes it (x2); every tenth of its pool lost, lava seeps up next to the hit |
+| Ruins | Sealed Floor (`sealed`, built) | Four rune locks in its top row must break before it takes damage |
+| Core | The Bedrock (`bedrock`, built) | The rule of each slab above in turn, one per fifth of its pool: grows back, armored, only where lit, venting, and at the last sealed with four new rune locks; under it, the Heart (milestone 8) |
 
-As built (milestone 5): every slab is three rows of plate with one pool, a
-boss bar and the break described in RENDERING.md; Basalt Cap (`basalt`),
-Sealed Floor (`sealed`) and The Bedrock (`bedrock`) are plain basalt plates
-until their biomes come in milestone 6. Each drops Plate Cores (3, 3, 4, 4,
-5, 5, 6) and a chest.
+Every slab is three rows of plate with one pool, a boss bar and the break
+described in RENDERING.md, and drops Plate Cores (3, 3, 4, 4, 5, 5, 6) and
+a chest.
 
 ## 7. Finds and events
 
@@ -208,6 +214,15 @@ until their biomes come in milestone 6. Each drops Plate Cores (3, 3, 4, 4,
   Claw, Vertebra, Rib, Thigh Bone, Stone Egg). The Journal's Collection
   page shows them; the museum and set bonuses come in milestone 7.
   Rarities: common, rare, epic, legendary, in white, blue, violet and gold.
+- As built (milestone 6): **lava pockets** (Magma) pour lava when broken;
+  **rune stones** (Ruins, in room walls and scattered) give a Lost Tablets
+  piece; **relic chests** (on the floors of ruin rooms) give a Royal Regalia
+  piece, cash and a Plate Core; **keystones** at the top of arches bring
+  the whole arch down; **rune locks** seal the Sealed Floor (and The
+  Bedrock at its last phase). New ores: obsidian and ruby (Magma), jade and
+  sun gold (Ruins), core ore and star diamond (Core).
+- **Plate Cores from cave-ins** (milestone 6): the first cave-in of 30, 60
+  and 120 tiles in each biome from the Fossil Beds down drops one.
 - **Depth flags** every 25 m with a small reward and a checkpoint sound.
 - Random events, announced by a banner:
   - **Golden Vein:** a glowing vein appears; mined within 20 s it pays x10.

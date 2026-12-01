@@ -31,10 +31,10 @@ environment checks outside the repository are fine; changes to `src/`,
 ## State of the code
 
 Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
-machines) and 5 (biomes I and slabs) are built. Milestone 5 is waiting for
-the owner's play-test; the twist gate after milestone 3 was treated as
-passed (see DECISIONS.md). Nothing of milestone 6 may be built before the
-owner says so.
+machines), 5 (biomes I and slabs) and 6 (biomes II) are built. Milestone 6
+is waiting for the owner's play-test; the twist gate after milestone 3 was
+treated as passed (see DECISIONS.md). Nothing of milestone 7 may be built
+before the owner says so.
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -53,7 +53,15 @@ owner says so.
   (`game/slabs.ts`), Plate Cores and seven pick tiers (`game/workshop.ts`),
   finds in four rarities (`game/finds.ts`, art in `art/finds.ts`): caches,
   geodes, fossils, crystal clusters; the Fossil Beds and the Crystal Caves
-  with their own rock, ores and light; biome banners and ambience.
+  with their own rock, ores and light; biome banners and ambience. From
+  milestone 6: the Magma (the pick's heat in `game/heat.ts`, molten lava
+  in `game/lava.ts`, lava pockets, the venting Basalt Cap), the Ruins
+  (rooms and arches from `worldgen.ruinAt`, keystones, rune stones, relic
+  chests, the Sealed Floor's rune locks), the Core (regrowing rock, The
+  Bedrock's five phases); four collection sets; Plate Cores from deep
+  cave-ins and relics; 23 Workshop blueprints in four groups, abilities on
+  keys 3-5; `view/deep.ts` draws lava, flares, torches, rune light, the
+  heartbeat and the Ore Scanner / Seam Finder overlays.
 - Cave-ins in one paragraph: rock is held up only by rock that connects it
   to the ground below the deepest dug row, or by rubble directly under it.
   Unsupported rock trembles 0.5 s, then leaves the grid and falls as bodies
@@ -76,10 +84,20 @@ owner says so.
   under the shaft, turns the rest to rubble, pays and drops a chest. The
   Mirror Plate asks `Sim.litAt`, which knows the game's own lights (radii
   in `balance.ts`); the view draws the same lights.
-- Not yet: Magma, Ruins and Core (their slabs are plain plates), the other
-  Workshop blueprints, levels, the museum, prestige.
-- Developer keys exist only with `?debug`. `?seed=N` and `?fresh` runs are
-  not saved; the smoke test relies on that.
+- Deep biomes in one paragraph: lava is a layer over open cells
+  (`lava.cells`), never a tile, so support and light ignore it; it sets
+  into slag, except in the lift's columns. Heat is the pick's only and
+  blocks swings in `Sim.dig` while overheated. Breaking a keystone queues
+  the arch stones joined to it (`Sim.archFall`); a broken rune lock is
+  replaced by plate (`Sim.lockBroken`), and `Slabs.locksLeft` keeps a
+  sealed plate at zero damage. `Slabs.rule(b)` is the rule in force (The
+  Bedrock's changes with its phase); ask it, not `SLAB_DEFS[b].rule`.
+  Core regrowth runs once a second (`Sim.regrow`) and never touches the
+  lift's columns, the drill or anything standing in a cell.
+- Not yet: levels, the museum and set bonuses, contracts, prestige, the
+  Heart (under The Bedrock there is only a banner).
+- Developer keys exist only with `?debug` (`J` digs down to the next slab).
+  `?seed=N` and `?fresh` runs are not saved; the smoke test relies on that.
 - Open boxes are listed in `ROADMAP.md`.
 
 ## Non-negotiable rules (v2)
@@ -316,3 +334,17 @@ for performance numbers.
   room (the Workshop's intro ran into its header).
 - A rule tied to light must not count the lantern at the pointer: the pick
   always strikes where it shines, so the rule would never bite.
+- The lift caches its rest row on the assumption that its two columns only
+  ever open. Anything that could fill them (slag, regrowing rock, the
+  conveyor, the chute) has to skip the lift's columns.
+- The Ruins' rooms are generated full of rubble. A count of rubble over
+  the whole world (the smoke test had one) picks them up: count the rows
+  you mean (`world.countLoose(r0, r1)`).
+- Opening the whole row above a slab drops the mine onto it: every wall
+  rests on that row. Open single cells to expose a plate in a test.
+- A bot or test that keeps its target while the tile changes underneath
+  it (a rune lock turning back into plate) hits the plate forever.
+- Every new Plate Core source buys picks first and moves the whole pacing.
+  Re-measure with the bots after touching cores or blueprint prices.
+- Heat haze and shock rings are invisible in a still frame: check them in
+  the render-target view (F4, "distortion").

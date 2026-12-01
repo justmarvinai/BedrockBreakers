@@ -16,7 +16,105 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 5 - Biomes I and slabs (built, waiting for your play-test)
+## Milestone 6 - Biomes II (built, waiting for your play-test)
+
+Judge two things above all: *do the Magma, the Ruins and the Core each ask
+for something new (rest the pick, pull a keystone, outrun the rock growing
+back),* and *do The Bedrock's phases feel like the last boss?*
+
+### Getting there
+
+A first run takes a while to reach 400 m. To look at the deep biomes now,
+open `/?debug&fresh`, then:
+
+- `J` digs the lift's shaft down to the next slab; standing on one, `J`
+  breaks it and digs on to the next (nothing is paid for that rock). Five
+  presses run the shaft through the Magma onto the Basalt Cap; dig sideways
+  from it to see the biome.
+- `]` doubles the pick's damage (press it a few times down there), `=`
+  doubles your cash, `C` gives a Plate Core (for the Workshop).
+
+### Try this first (about fifteen minutes)
+
+1. **Magma (400 m).** Hold the pick on basalt: a gauge beside the pointer
+   fills. Full, the pick stops ("Too hot!", steam) until it has cooled.
+   Next to lava it heats twice as fast. Rock you drop never overheats: a
+   cave-in is the way through.
+2. **Lava pockets** are the orange cracked blobs in the rock. Break one:
+   lava pours out, runs down and along the floor, glows, makes the air
+   above it waver, and after a few seconds sets into slag (heavy rubble).
+   In the lift's own shaft it steams away instead.
+3. **497 m: the Basalt Cap** vents heat into your pick, and every tenth of
+   its HP lava seeps up through a crack. Drop rock on it, use dynamite.
+4. **Ancient Ruins (500 m).** Beside the shaft are buried rooms (cut
+   stone, torches once you open them, a relic chest, glowing rune stones)
+   and arches. Open a room: the chest gives a piece of the Royal Regalia, a
+   Plate Core and cash; rune stones give tablets of the Lost Tablets. Cut
+   around an arch, then break its **keystone** (the gold wedge at the top):
+   the whole arch comes down, and what it held.
+5. **597 m: the Sealed Floor** takes nothing until its four green rune
+   locks are broken: dig along the top of the plate to each one.
+6. **Core (600 m).** Glowing veins, a heartbeat in the light. Holes you
+   leave open grow shut again after a while (pink motes); rock that grows
+   back over nothing falls.
+7. **697 m: The Bedrock** takes the rule of each slab above in turn: it
+   grows back, then is armored, then only cracks where lit, then vents
+   heat, then seals itself with rune locks. The bar shows where each rule
+   starts.
+8. **The Workshop** now has four groups. Try the **Flare** (key 3: a light
+   that burns 20 s, which counts for the Mirror Plate), **Pillar Charges**
+   (key 4: blow the prop that holds the most rock near the pointer), the
+   **Seismic Hammer** (key 5: shake everything near the pointer, drop all
+   that hangs on one tile), the **Second Cage** and the **Auto-Buyer** (an
+   AUTO switch beside each shop group's name).
+
+### Things to try
+
+| Try | What should happen |
+| --- | --- |
+| Hold the pick on basalt with Heat Shield 0, then 20 | It overheats in about 4 s, then only after a long while |
+| Break a lava pocket over a pit | The lava runs down, pools, glows, sets into slag |
+| Bring a big cave-in down in the Fossil Beds or deeper | "+1 Plate Core: first 30-tile cave-in in ..." (also at 60 and 120) |
+| Open a ruin room | Torches light, the relic glints, rune stones pulse one after another |
+| Aim a pillar charge (key 4 away from the shaft, or its button) | The tile it would blow is marked, with how much it holds up |
+| Ore Scanner, Seam Finder | Ore and seams show through rock you have not reached |
+| Stress Lens, then hold Shift | Every keystone is numbered; the pointer says the magnitude of what would fall |
+| Journal, then Collection | Four sets now, with tablets and regalia |
+| `/fx` | A section with every effect and sound of this milestone |
+
+### What to judge
+
+- **Heat:** a fair push toward cave-ins, or just annoying? (USER_QUESTIONS R3)
+- **Lava:** does it read as dangerous, and is it fun to set loose?
+- **Ruins:** do rooms and arches feel built, and is pulling a keystone
+  satisfying? (R4)
+- **Core:** does the rock growing back make you hurry, or only annoy?
+- **The Bedrock:** does it feel like a final exam of the slabs before it?
+- **The Workshop:** which blueprints did you want first? Are the prices
+  right? (R2)
+- **Looks:** the Magma's light and haze, the Ruins' torches, the Core's
+  veins and heartbeat; too dark anywhere?
+
+### Known gaps (not bugs)
+
+- Bots still finish faster than the 2-hour target (R1); final tuning is
+  milestone 11.
+- Under The Bedrock there is only a banner: the Heart, credits and the
+  Abyss come with milestone 8. No museum or set bonuses yet (milestone 7).
+- Fire Glass and Heart of the World (museum sets) and Fourth Contract wait
+  for milestone 7.
+- I could not hear any of the new sounds.
+
+### Feedback that helps most
+
+- How long the Magma took you, and how often you overheated.
+- Which blueprints you built, and in what order.
+- F3: frame time with several lava pools in view, in a lit ruin room, and
+  during a Seismic Hammer.
+
+---
+
+## Milestone 5 - Biomes I and slabs (built; you moved on to milestone 6)
 
 Judge two things above all: *does a slab feel like a boss worth planning
 for (above all, worth dropping a roof on),* and *do the Fossil Beds and the
@@ -274,7 +372,7 @@ describe the loop and can be judged at any time.
 | `/` | The game. It saves by itself and continues where you left off. |
 | `/?fresh` | A new game for this visit; your save is left alone. |
 | `/?seed=7` | A fixed world. Seeded runs are never saved. |
-| `/?debug` | Developer keys: `]` `[` double / halve pick damage, `=` doubles your cash. |
+| `/?debug` | Developer keys: `]` `[` double / halve pick damage, `=` doubles your cash (later also `C` a Plate Core, `J` down to the next slab). |
 | `/fx` | Effects lab, now with ore bursts, gem pickup, coin fountain, flag banner, pick swing |
 | `/art` | Art gallery, now with ore, gems, the cage and the ten pick frames |
 

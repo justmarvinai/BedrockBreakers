@@ -109,9 +109,27 @@ shatters far, magma rock is heavy, ruins have arches that are natural pillars.
 
 As built (milestone 5): Topsoil, Stone, the Fossil Beds (layered sandstone
 that shatters twice as often when it lands) and the Crystal Caves (faceted
-indigo rock) have their own rock, back wall, ores, finds and slab. Magma,
-Ruins and Core still use Stone's rock and ores until milestone 6. Entering
+indigo rock) have their own rock, back wall, ores, finds and slab. Entering
 a biome shows its banner with a line about it and plays its sting.
+
+As built (milestone 6):
+
+- **Magma:** charcoal basalt that lands 1.5x as hard. Every swing heats the
+  pick (a gauge at the pointer); at full heat it stops until it has cooled
+  to about a third. Heat comes at the same rate per second of swinging,
+  twice as fast next to lava; machines and falling rock never heat, so the
+  Magma pushes toward cave-ins. Lava pockets pour lava that runs down,
+  spreads a few cells along a floor and sets into slag after 5 s; in the
+  lift's shaft it steams away.
+- **Ancient Ruins:** beside the shaft, buried rooms of cut stone (a floor of
+  rubble, a relic chest, rune stones in the walls, torches once opened)
+  and arches (arch stones around a keystone). Arch stones are hard and
+  hold up what stands on them; breaking the keystone brings the whole arch
+  down. Rune stones and relics fill two collection sets.
+- **Core:** cells left open grow shut after a while (never the lift's
+  shaft); regrown rock that hangs falls. The light beats like a heart.
+- From the Fossil Beds down, the first cave-in of 30, 60 and 120 tiles in
+  each biome drops a Plate Core.
 
 ### Materials
 
@@ -213,6 +231,12 @@ epic and legendary caches. The Workshop tab appears with the first one and
 builds pick tiers so far; each is x3 pick power, a new cursor and spark
 colors, and a passive that stays with the tiers above it.
 
+As built (milestone 6): Plate Cores also come from relic chests and from
+the first big cave-ins of each deep biome. The Workshop has 23 blueprints
+in four groups (picks, machines, abilities, comfort); a run earns enough
+for the picks and a handful of the rest. Abilities: the Flare (key 3),
+Pillar Charges (key 4) and the Seismic Hammer (key 5).
+
 ### Machines and helpers
 
 - **Lift:** cage in the center shaft, headframe on the surface. Speed,
@@ -263,8 +287,10 @@ colors, and a passive that stays with the tiers above it.
   number, a flash and a short freeze); a splinter hits the four neighbors of
   a broken tile for 40 % of the damage; a lucky ore tile drops double (or
   triple) ore.
-- **Workshop machines:** ore scanner, auto-mortar, pillar charges, seismic
-  hammer, conveyor, coolant pump, lantern rig.
+- **Workshop machines** (milestone 6): ore scanner, auto-mortar, pillar
+  charges, seismic hammer, conveyor, coolant pump, lantern rig, a second
+  cage, the rubble chute, the slab bit, flares, auto-overdrive, sweeper
+  moles, the seam finder, the stress lens and the auto-buyer (CONTENT.md).
 - **Finds** (milestone 5): caches in Topsoil, geodes in Stone, fossils in
   the Fossil Beds and crystal clusters in the Crystal Caves are tiles in the
   rock with their own look. Breaking one opens it with a show in its
@@ -293,8 +319,16 @@ game knows falls on it, which the lantern is not). Nothing below a whole
 slab can be dug, and it never falls; rock above it rests on it. Its cracks
 spread across the whole plate in five steps. At 0 HP it breaks: open under
 the shaft, rubble elsewhere (which still carries what stands on it), a
-payout of 0.4 of its pool, Plate Cores and a chest of at least rare
-rarity. The three deep slabs have no rule yet.
+payout, Plate Cores and a chest of at least rare rarity.
+
+As built (milestone 6): the **Basalt Cap** vents heat into the pick (x2)
+and lets lava seep up every tenth of its pool; the **Sealed Floor** takes
+nothing until its four rune locks are broken (a broken lock is plate
+again); **The Bedrock** takes the rules of the five slabs above, one per
+fifth of its pool, and at four fifths seals itself with four rune locks.
+Under it, for now, only a banner: the Heart comes with milestone 8. The
+payout is 400 tiles' worth of the biome's common ore at the market's price
+(see BALANCE.md).
 
 ### Tectonic Shift (prestige)
 

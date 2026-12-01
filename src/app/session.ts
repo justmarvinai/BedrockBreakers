@@ -539,6 +539,28 @@ export class Session {
       sim.cores++;
       sim.stats.cores++;
     }
+    if (input.keyPressed('KeyJ')) this.jumpDown();
+  }
+
+  /**
+   * Debug (J): digs the lift's columns down to the next slab, so the deep
+   * biomes can be tried without a long run; standing on a slab, breaks it
+   * first. Nothing is paid for what this digs.
+   */
+  private jumpDown(): void {
+    const sim = this.sim;
+    const w = this.world;
+    let b = sim.slabs.current;
+    if (b < 0) return;
+    if (w.deepestDug >= slabTopRow(b) - 1) {
+      sim.slabs.breakSlab(b);
+      b = sim.slabs.current;
+    }
+    const to = b < 0 ? w.rows - 1 : slabTopRow(b) - 1;
+    const c0 = sim.lift.col0;
+    for (let r = 0; r <= to; r++) for (let c = c0 - 1; c <= c0 + 2; c++) if (w.isSolid(c, r) && r <= w.lockedBelow) w.damage(c, r, Infinity);
+    sim.nextFlag = Math.max(sim.nextFlag, (Math.floor(sim.depth / FLAG_EVERY_M) + 1) * FLAG_EVERY_M);
+    this.refresh();
   }
 
   /** Is world y within the view, give or take a margin? Sounds far off screen are not played. */

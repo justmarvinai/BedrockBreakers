@@ -448,7 +448,10 @@ const EN = {
   'journal.fossils': 'Fossils found',
   'journal.crystals': 'Crystal clusters broken',
   'journal.cores': 'Plate Cores earned',
-  'journal.collection': 'Fossil collection',
+  'journal.collection': 'Collection',
+  'journal.runes': 'Rune stones read',
+  'journal.relics': 'Relic chests opened',
+  'journal.arches': 'Arches brought down',
   'journal.set': '{0}: {1} of {2}',
 
   // ---- Workshop

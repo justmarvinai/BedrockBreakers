@@ -3,6 +3,75 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 6 built: decisions made along the way
+
+The owner said "Start with Milestone 6". These choices were not in the
+plan, or changed it, and should not be undone by accident.
+
+- **Lava is a layer over open cells, not a tile.** A cell holds lava or
+  not; the tile under it stays air, so support, digging and light treat it
+  as open space. Lava runs down, then at most three cells along a floor,
+  and after 5 s at rest it sets into slag, a heavy rubble tile. In the
+  lift's two columns it cools to steam instead: the cage's shaft only ever
+  opens (the lift relies on that).
+- **Heat belongs to the pick alone.** Every swing in the Magma adds heat at
+  the same rate per second whatever the swing speed (twice as much next to
+  lava or on a venting slab); full heat stops the pick until it is down to
+  35 %. Machines and falling rock never overheat: in the Magma, rock you
+  drop beats rock you hit. Heat Shield takes a share off, Cool Head and the
+  Coolant Pump drain it faster.
+- **Lava pockets are tiles** that pour three cells of lava when broken (by
+  pick, a gush of heat as well). **Magma rock is heavy:** it lands 1.5x as
+  hard (it does not shatter more for it).
+- **The Basalt Cap vents:** picks heat twice as fast on it, and every tenth
+  of its pool lost, lava seeps up next to the hit.
+- **The Ruins are built beside the shaft:** rooms (masonry walls, a floor
+  of rubble, a relic chest, rune stones in the walls) and arches (arch
+  stones round a keystone, rubble under the span). Breaking a keystone
+  breaks every arch stone joined to it, ring by ring, and what only the
+  arch held caves in. The stones break apart; they do not fall as pieces.
+- **Rune stones and relic chests fill two new collection sets** (Lost
+  Tablets, Royal Regalia), the first missing piece first; a piece already
+  owned sells. Relics also pay cash and a Plate Core. Set bonuses wait for
+  the museum (milestone 7), and so do Fire Glass and Heart of the World.
+- **The Sealed Floor:** four rune locks in its top row, tough tiles; while
+  one is left the plate takes nothing. A broken lock becomes plate again.
+- **Core rock grows back** into cells that have been open 8 s with two or
+  more core neighbors (8 % a second), never in the lift's columns, under
+  the drill or where something stands. Regrown rock that hangs caves in.
+- **The Bedrock takes the rules of the five slabs above, one per fifth of
+  its pool:** grows back, armored, only where lit, venting, sealed. At four
+  fifths it seals itself (the blow that gets there stops there) and four
+  rune locks appear. Breaking it shows a banner about what beats below; the
+  Heart and the credits are milestone 8.
+- **More Plate Core sources, pricier late picks.** The first cave-in of
+  30, 60 and 120 tiles in each biome from the Fossil Beds down drops a
+  Plate Core (the GDD's "deep cave-ins"), and so does every relic. Picks
+  now cost 3, 3, 5, 6, 7, 8, 9 (were 3, 3, 4, 4, 5, 5, 6): measured, the
+  new cores otherwise bought the picks a tier early and the deep biomes
+  went faster than the shallow ones. The sixteen other blueprints cost 1
+  to 4. A run earns about 45-50 cores: the picks, and a handful of the
+  rest; the rest is a choice.
+- **Sixteen Workshop blueprints in three groups:** machines (Coolant Pump,
+  Lantern Rig, Ore Scanner, Conveyor, Rubble Chute, Slab Bit, Second Cage),
+  abilities (Flare, Pillar Charges, Auto-Overdrive, Auto-Mortar, Seismic
+  Hammer) and comfort (Seam Finder, Stress Lens, Sweeper Moles,
+  Auto-Buyer). Fourth Contract waits for contracts (milestone 7). The
+  Workshop shows them in four groups, like the shop.
+- **Ability keys 3, 4 and 5** are the Flare, Pillar Charges and the Seismic
+  Hammer; the first two aim like dynamite. Pillar Charges and the hammer
+  never pick the ground under the dig front as a "support".
+- **The Second Cage is a counterweighted twin:** when the full cage leaves,
+  the empty one comes down on the same rope, drawn in the back of the shaft;
+  the bottom one fills while the top one unloads.
+- **The Rubble Chute takes rubble under and beside the parked cage;** the
+  Conveyor moves gems on floors and now and then a rubble tile toward the
+  shaft, but never into the lift's columns and never out from under rock.
+- **The deep biomes get some work light back** (0.46 from 415 m; the
+  Crystal Caves keep 0.3), brighter back walls, and lights of their own:
+  lava, wall torches in the ruin rooms, pulsing rune stones, the Core's
+  heartbeat. They were near-black at first.
+
 ## 2026-11-30 - Milestone 5's open questions keep their defaults
 
 The owner said "Start with Milestone 6" without answering P1-P5. So:

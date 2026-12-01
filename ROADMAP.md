@@ -5,8 +5,8 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 5 (biomes I and slabs) is built and waiting for
-the owner's play-test. The owner moved on from milestone 4 without comments;
+**Current state: milestone 6 (biomes II) is built and waiting for the
+owner's play-test. The owner moved on from milestone 5 without comments;
 its open questions kept their defaults. The twist gate after milestone 3 was
 treated as passed when the owner started milestone 4 without redirecting
 cave-ins.**
@@ -18,8 +18,8 @@ cave-ins.**
 | 2 | Core loop | Ore, gems, lift, selling, first upgrades, saving | built |
 | 3 | **Cave-ins** | Is the twist fun? | built; gate treated as passed |
 | 4 | Shop and machines | Drills, moles, dynamite, abilities, 45 shop lines | built |
-| 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | **built, awaiting your play-test** |
-| 6 | Biomes II | Magma, Ancient Ruins, Core | |
+| 5 | Biomes I + slabs | Fossil Beds, Crystal Caves, slab bosses, Workshop | built |
+| 6 | Biomes II | Magma, Ancient Ruins, Core | **built, awaiting your play-test** |
 | 7 | Meta | Levels and perks, museum, contracts, achievements, events | |
 | 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | |
 | 9 | Juice and audio | Final effects pass, sound, ambience | |
@@ -343,11 +343,52 @@ stings, the ambience) and motion in real time.
 
 ## Milestone 6 - Biomes II
 
-- [ ] Magma: art, animated lava, heat haze, embers, heat meter, lava pockets,
-      Basalt Cap, coolant
-- [ ] Ancient Ruins: art, built structures and arches, rune stones, relics
-- [ ] Core: art, regrowing rock, The Bedrock in phases
-- [ ] Remaining Workshop blueprints (scanner, mortar, pillar charges, hammer...)
+Started with a first pass on the growth curves (USER_QUESTIONS P1): ore
+value, slab payouts, cave-in bounties and flags now follow the ore's value
+instead of tile HP, the open-ended lines have caps, Double Crit doubles
+instead of squaring, and each biome has its own hardness step.
+
+- [x] Magma: charcoal basalt with obsidian and ruby; animated lava that runs
+      down, spreads along floors and sets into slag (steam in the lift's
+      shaft), its light, heat haze over it and embers; the pick's heat with
+      a gauge at the pointer (overheated, it stops until cooled); lava
+      pockets; heavy rock that lands harder; the Basalt Cap, which vents heat
+      into the pick and lets lava seep up as it cracks; Heat Shield (and
+      Cool Head at 25) is offered, the Coolant Pump is a blueprint
+- [x] Ancient Ruins: moss-teal stone with jade and sun gold; rooms of cut
+      masonry with relic chests and rune stones, and arches whose keystone
+      brings the whole arch down; wall torches and pulsing runes; two new
+      collection sets (Lost Tablets, Royal Regalia); the Sealed Floor and
+      its four rune locks
+- [x] Core: plum rock with glowing veins, core ore and star diamond; rock
+      that grows back into open cells; The Bedrock, which takes the rules
+      of the five slabs above in turn and seals itself with rune locks at
+      four fifths; the heartbeat; a banner about what lies under it
+- [x] Sixteen Workshop blueprints in three groups (machines, abilities,
+      comfort): Coolant Pump, Lantern Rig, Ore Scanner, Conveyor, Rubble
+      Chute, Slab Bit, Second Cage; Flare, Pillar Charges, Auto-Overdrive,
+      Auto-Mortar, Seismic Hammer; Seam Finder, Stress Lens, Sweeper Moles,
+      Auto-Buyer. The Workshop is grouped like the shop; abilities on keys
+      3, 4 and 5; the shop gets the Auto-Buyer's AUTO switch per group
+- [x] More Plate Cores: the first cave-in of 30, 60 and 120 tiles in each
+      biome from the Fossil Beds down, and relics; later picks cost more
+- [x] Saves keep the deep cave-in records and the Auto-Buyer's groups
+- [x] Smoke test: a lava pocket broken by a click, the pick held on basalt
+      until it overheats, the Flare built in the Workshop's Abilities group
+      and thrown with key 3; effects lab buttons for the new effects
+
+Changed from the plan: arch stones break apart rather than falling as
+pieces; the deep biomes get some work light back (they were near-black);
+Fire Glass and Heart of the World wait for the museum; Fourth Contract waits
+for contracts. See DECISIONS.md.
+
+Measured (bots with machines, two seeds): 600 m in 29-62 minutes, 700 m in
+39-71; slab fights 9-256 s, the Sealed Floor 2.5-3 minutes, The Bedrock
+about 4. The deep biomes now take longer than the shallow ones. Still
+faster than the 2-hour target for a human; final tuning in milestone 11.
+
+Not judged here: every new sound and motion in real time (lava flow, the
+haze, the heartbeat).
 
 ## Milestone 7 - Meta
 

@@ -508,12 +508,14 @@ export class Frame {
         return this.light.tex;
       case 5:
         return this.bloom[0].tex;
+      case 6:
+        return this.distort.tex;
       default:
         return null;
     }
   }
 
-  static readonly DEBUG_VIEWS = ['final', 'albedo', 'normal', 'emissive + occluder', 'light', 'bloom'];
+  static readonly DEBUG_VIEWS = ['final', 'albedo', 'normal', 'emissive + occluder', 'light', 'bloom', 'distortion'];
 
   // ------------------------------------------------------------ UI
 

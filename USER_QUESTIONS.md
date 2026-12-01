@@ -1,7 +1,7 @@
-# Questions for you (v7)
+# Questions for you (v8)
 
-**Status: milestone 5 (biomes I and slabs) is built and waiting for your
-play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 6
+**Status: milestone 6 (biomes II) is built and waiting for your
+play-test.** What to try is in `docs/PLAYTEST.md`. Nothing of milestone 7
 is started.
 
 Working agreement:
@@ -61,9 +61,74 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 5)
+## Waiting for you now (after milestone 6)
 
 Nothing here blocks. Unanswered questions keep their defaults.
+
+### R1. Pacing: faster than the 2-hour target, but the right shape
+
+After the first balance pass, bots that play without pause and buy the best
+pick at once reach the Core (600 m) in 29-62 minutes and the bottom in
+39-71, depending on the world. Every biome now takes them a little longer
+than the one above (it used to be the other way round). A human plays
+slower; how much slower, only your play-test tells.
+
+- **Default:** leave the final tuning for milestone 11, with your numbers.
+- Alternative: slow the deep biomes now (harder rock from the Magma down).
+
+### R2. Plate Cores buy the picks first, then a few of sixteen machines
+
+Plate Cores now also come from the first big cave-ins of each deep biome
+(30, 60 and 120 tiles) and from relics; picks cost 3, 3, 5, 6, 7, 8, 9 so
+they stay on schedule, and the sixteen other blueprints cost 1 to 4. A run
+earns about 45-50 cores: every pick and a handful of the rest. Which ones
+is your choice.
+
+- **Default (built):** as described.
+- Alternatives: cheaper blueprints (all of them in one run), or blueprints
+  that survive a Tectonic Shift (a milestone 8 decision).
+
+### R3. Heat stops the pick
+
+At the top of the Magma about four seconds of swinging overheat the pick,
+which then rests about two seconds. Heat Shield, its Cool Head and the
+Coolant Pump shorten that a lot; rock you drop never overheats.
+
+- **Default (built):** a full stop.
+- Alternative: a softer rule (the pick only slows down while hot).
+
+### R4. Arches break apart
+
+Breaking a keystone breaks every arch stone joined to it, ring by ring, in
+dust and chips, and whatever only the arch held caves in. The stones
+themselves do not fall as pieces.
+
+- **Default (built):** as described.
+- Alternative: the stones turn into falling rubble (more work, more mess).
+
+### R5. Still open from earlier milestones
+
+- **Sound:** I cannot hear anything here. New in milestone 6: lava, steam,
+  overheating, arches, rune stones, relics, rune locks, regrowing rock, The
+  Bedrock's phases, the heartbeat, flares, pillar charges, the hammer, the
+  mortar, the chute, and the ambience of the Magma and the Ruins.
+- **Performance:** F3, your graphics card, frame time in the Magma with
+  several lava pools in view (each is a light, with haze over it), in a
+  ruin room with torches, and during a Seismic Hammer.
+
+### Settled by your go-ahead for milestone 6
+
+| Was | Outcome |
+| --- | --- |
+| P1. Runaway economy | Default kept: a first pass on the growth curves at the start of milestone 6 (see BALANCE.md). |
+| P2. Pick tiers x3 | Default kept. Their prices rose with the new Plate Core sources (R2). |
+| P3. Mirror Plate and the lantern | Default kept: the lantern does not count. |
+| P4. Five new blueprints | Default kept: built, with the other eleven. |
+| P5. Sound and performance | Still open (R5). |
+
+---
+
+## Questions after milestone 5, kept for reference
 
 ### P1. Slabs do not stop the runaway economy
 
@@ -125,7 +190,7 @@ pours its ore into the cage).
 - **Performance:** F3, your graphics card, frame time in the Crystal Caves
   with many crystals in view (each is a light) and during a slab break.
 
-### Settled by your go-ahead for milestone 5
+#### Settled by your go-ahead for milestone 5
 
 | Was | Outcome |
 | --- | --- |

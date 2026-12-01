@@ -149,6 +149,13 @@ Building blocks:
   flows around rock and is lit by the light buffer. Cave-ins and blasts
   inject into it. (High and Ultra quality; a particle fallback below that.)
 - **Distortion sources:** expanding shock rings, heat haze, the Core's ripple.
+  As built (milestone 6): heat haze is a rectangle over each lava pool (and
+  along a venting slab) written into the distortion buffer by its own small
+  shader: a sideways sine that rolls with time, strongest at the bottom
+  over the heat, fading to the top and the sides. The post pass rounds the
+  displacement to whole art pixels, so the haze is a one-pixel shimmer.
+  The Core's ripple is a weak shock ring from the bottom of the view on
+  each heartbeat. The render-target view (F4) can show the buffer.
 - **Lines:** crack lightning racing through rock, beams, ropes and cables.
 - **Decals:** scorch marks and chipped edges. As built (milestone 4), scorch
   is a sprite drawn over the lit scene with alpha and fades in 30 s;
@@ -201,7 +208,14 @@ Catalog by event (each is built together with its feature, not later):
 | Plate Cores (built) | Pink sparks spiralling up, a deep shimmer, "+3 Plate Cores" |
 | Workshop (built) | Hammer on anvil and a banner with the pick's passive; the cursor changes to the new pick; hits throw sparks in its colors |
 | Biome change (built) | Banner with the biome's name in its color, its depth and one line about it; a short sting in its own key; the ambience changes (birds near the surface, drips in Stone, a gust of dry wind in the Fossil Beds, crystal chimes in the Caves) |
-| Biome signatures | Topsoil: sun shafts and pollen. Stone: cold light, water glints. Fossil Beds: dust motes, amber glow. Crystal Caves: colored crystal lights with shadows, shimmer. Magma: heat haze, flickering lava light, rising embers. Ruins: torch flicker, runes pulsing in sequence, spores. Core: light pulsing like a heartbeat, ripple distortion. Built in milestone 5: pollen, cold motes and drips from ceilings in Stone, dust motes in the Fossil Beds, crystal lights with shadows and sparkling motes in the Caves |
+| Biome signatures | Topsoil: sun shafts and pollen. Stone: cold light, water glints. Fossil Beds: dust motes, amber glow. Crystal Caves: colored crystal lights with shadows, shimmer. Magma: heat haze, flickering lava light, rising embers. Ruins: torch flicker, runes pulsing in sequence, spores. Core: light pulsing like a heartbeat, ripple distortion. Built in milestone 5: pollen, cold motes and drips from ceilings in Stone, dust motes in the Fossil Beds, crystal lights with shadows and sparkling motes in the Caves. Built in milestone 6: all of the Magma's, Ruins' and Core's (below) |
+| Lava (built) | Self-lit sprites over open cells, four frames of wavy melt rolling sideways with drifting crust, a white-hot rim where it meets the air; a flickering light per pool (the two nearest the middle cast shadows), a glow, heat haze over it, embers; steam when it sets or something lands in it. A pocket bursts with molten drops, steam, a hot flash, a gush |
+| Heat (built) | A thermometer beside the pointer, orange to red; overheating: red sparks and steam at the pick, "Too hot!", a sizzle and a falling whistle, a blinking "!"; a click while too hot hisses; cooled: a bright ping |
+| Basalt Cap (built) | Steam and embers from the plate where it is open, haze along it; a seep throws molten drops |
+| Ruins (built) | Wall torches (three flame frames, a warm flickering light) on opened masonry; exposed rune stones pulse green one after another; relic chests glint gold. A keystone breaks: dust along the arch, its stones break ring by ring, a crack and a cascade of stone, "The arch gives way". A rune stone: a green ring of sparks, a light, a ripple, an old chime, a banner with the tablet. A relic: a legendary beam, coins, cores, a royal fanfare. A rune lock: green ring and chips, "Rune lock broken: 3 left"; the last: a flash, a big ring, "THE SEAL IS BROKEN" |
+| Core (built) | Glowing veins (baked emissive); a heartbeat: two low thumps, a slight warming of the grade and a soft ripple from the bottom of the view; rock growing back: pink motes drawn into the cell, a glow, a soft crunch. The Bedrock's phase change: a ring through the plate, a flash in its color, a horn, a banner with its new rule; segments on its boss bar |
+| Workshop abilities (built) | Flare: sparks as it is struck, a red-pink light with shadows while it burns, sparks off its head. Pillar charge: a small blast on the prop. Seismic Hammer: a full shake, a flash, chromatic split, two wide shock rings, dust across the view, a deep boom and 100 ms hit-stop. Auto-Mortar: a hollow thunk and the dynamite's usual. Rubble Chute: grit at the bottom of the shaft, a rattle. Aiming a flare: the ring of its counted light where it will land; a pillar charge: the tile it will blow, outlined, with what it holds |
+| Sight aids (built) | Ore Scanner: a small diamond in the ore's color on every unreached ore tile in view; Seam Finder: a faint amber line through unreached seams; Stress Lens: numbers on every keystone in the stress view and the magnitude at the pointer |
 | UI | Shine sweep on affordable buttons, glow on rare frames, sliding panels, dissolving transitions |
 
 ### Falling rock without re-baking (milestone 3)

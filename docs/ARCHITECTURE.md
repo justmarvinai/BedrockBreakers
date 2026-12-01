@@ -50,7 +50,10 @@ src/
     sprites.ts            sky, hills, clouds, headframe, cages, pick frames, cracks,
                           drill rig and bits, mole frames, dynamite, scorch
     ore.ts                how each ore looks: clusters in rock, loose gems
-    finds.ts              caches, geodes, fossils and crystal clusters in the rock
+    finds.ts              caches, geodes, fossils, crystal clusters, rune stones,
+                          relics, keystones and rune locks in the rock
+    deep.ts               lava frames, the flare, wall torches; icons of the
+                          new blueprints and collection pieces
     font.ts               the hand-drawn face and its derived faces
     uikit.ts              frames and icons
   game/                   rules and state (no DOM, no GPU, no audio)
@@ -63,11 +66,16 @@ src/
     drill.ts              the drill rig: follows the shaft bottom, grinds the row below, Overdrive
     moles.ts              the crew: pathing, galleries, keystone charges, carrying, sniffing ore
     dynamite.ts           charges, sticks (falling, planted, fuse), blasts, burning ground
-    slabs.ts              the boss plates: pools, rules, regrowth, the break, the lock below
-    finds.ts              rarities, cache and geode contents, fossil sets and pieces
-    workshop.ts           blueprints paid in Plate Cores: the seven pick tiers
+    slabs.ts              the boss plates: pools, rules (and The Bedrock's phases),
+                          regrowth, rune locks, the break, the lock below
+    finds.ts              rarities, cache and geode contents, collection sets and pieces
+    workshop.ts           blueprints paid in Plate Cores: picks, machines,
+                          abilities, comfort
+    heat.ts               the pick's heat in the Magma: build-up, overheat, drain
+    lava.ts               molten lava over open cells: pour, run, rest, set into slag
     gems.ts               loose ore: a pool of bouncing, settling, flying bodies
-    lift.ts               the cage: docked, rising, unloading, descending
+    lift.ts               the cage (and the Second Cage's twin): docked, rising,
+                          unloading, descending
     shop.ts               45 upgrade lines in 9 groups: ids, costs, unlocks, stats,
                           milestone extras, bulk prices
     format.ts             1.2K, 3.4M, $ amounts
@@ -80,6 +88,8 @@ src/
     entities.ts           headframe, rope, cage, cargo, loose ore, their lights
     machines.ts           rig, cables, bits, moles, charges, sticks, burning glow, scorch
     debris.ts             rock on the move, drawn from the pixels the terrain already has
+    deep.ts               lava (sprites, light, haze), embers, flares, ruin torches,
+                          rune light, the Core's heartbeat, Ore Scanner / Seam Finder
     terrain.ts            chunk textures, background baking, partial re-bakes
     backdrop.ts           sky and parallax
     camera.ts             follow + free look, interpolated
@@ -253,6 +263,36 @@ never touch the world's tiles directly.
   the three rows stale when the level changes, so they re-bake two per
   frame like rows after a cave-in. A Granite Shelf that grows back heals
   the same way.
+
+## The deep biomes and the rest of the Workshop (milestone 6)
+
+- **Lava is not a tile.** `Lava.cells` marks open cells that hold lava;
+  the tile there stays air, so support, digging, the light grid and the
+  lift see open space. `Sim.step` updates it after the cave-ins: it runs
+  down, spreads along floors and sets into slag after resting, except in
+  the lift's columns (the lift caches its rest row on the assumption that
+  its columns only open). Something landing in it quenches it.
+- **Heat is the pick's:** `Sim.heatSwing` adds heat per swing (per second
+  of swinging), `Sim.dig` refuses to swing while `heat.overheated`, and
+  `Heat.update` drains it. Machines and falling rock never touch it.
+- **Rules as a function of time:** `Slabs.rule(b)` is the rule in force;
+  The Bedrock's depends on how much of its pool is gone (`Slabs.phase`).
+  A hit that crosses into its last phase stops there and asks the
+  simulation to set rune locks (`slabHitResult.locks`); the Basalt Cap asks
+  for a seep every tenth of its pool (`slabHitResult.seep`).
+- **Structures:** `worldgen.ruinAt` builds rooms and arches beside the
+  shaft from the seed. Breaking a keystone queues every arch stone joined
+  to it with a delay by ring (`Sim.archFall`, `archFalls`); they break as
+  `'arch'`, re-baked with the cave-ins. A rune lock that breaks is put back
+  as plate (`Sim.lockBroken`).
+- **Regrowth** runs once a second over the Core's open cells
+  (`Sim.regrow`) with an age per cell; new rock goes through `setTile`, so
+  the collapse code sees it and drops it if it hangs.
+- **Workshop machines** are small steps of `Sim.workshopMachines`; the
+  abilities are `SimInput` fields (`flareAt`, `pillarAt`, `hammer`) with
+  cooldowns in `sim.cooldowns`; the Auto-Buyer's groups are a set toggled
+  by `SimInput.autoBuy`. The sight aids (Ore Scanner, Seam Finder, Stress
+  Lens) are view-only and ask `sim.blueprints`.
 
 ## Display and resolution
 

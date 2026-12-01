@@ -36,14 +36,20 @@ About 22 rows are visible, so a biome is about 4.5 screens deep.
 
 ## Growth curves (draft)
 
-- **Tile HP:** `3 x material x 10^(row / 100)`: x10 per biome.
-  Materials: soil 1, rock 2.5, ore host x1.5, slab pooled (below).
-- **Ore value:** common `1 x 12^biome`, rare x5. Value outgrows HP slightly so
+- **Tile HP:** `3 x material x 10^(row / 100) x hardness`: x10 per biome,
+  and each biome starts harder than the floor of the one above by its
+  hardness step: 1, 2, 6, 18, 8, 3, 1.5 (Topsoil to Core; together x1, x2,
+  x12, x216, x1728, x5184, x7776). The steps pay for the pick tier the slab
+  in between gives, and in the middle biomes for the wide, fast, critical
+  swings the shop sells there. Materials: soil 1, rock 2.5, ore host x1.5,
+  masonry and arch stones 8, rune locks 12, slab pooled (below).
+- **Ore value:** common `3 x 12^biome`, rare x5. Value outgrows HP slightly so
   each biome feels richer.
 - **Shop cost:** `base x 1.15^level` for every line, as specified. Lines with
   few meaningful steps (Reach, Bit Width) use many small steps or a cap
   rather than a different curve.
-- **Blueprints:** fixed Plate Core prices; a slab drops about enough for two.
+- **Blueprints:** fixed Plate Core prices; picks 3, 3, 5, 6, 7, 8, 9, the
+  other sixteen 1-4. A run earns about 45-50 cores.
 - **XP:** level N needs `20 x 1.35^N` XP; a tile gives XP equal to its
   material multiplier x biome index + 1. Target: a level every 2-4 minutes.
 
@@ -61,7 +67,7 @@ The system must be worth learning without making plain clicking pointless.
 | Impact damage | `energy` to the tile landed on | Halved for every rubble tile it passes through; Aftershock gives it a radius |
 | Rubble that falls again | half the energy; shatters only from 2 rows up | |
 | Rubble slides | 2 per fresh tile | Then it only drops straight |
-| Bounty | `0.035 x HP that fell` | Paid at once; x Dividend x chain x quake |
+| Bounty | `0.05 x` a tile of the biome's common ore (with its value line) per tile that fell | Paid at once; x Dividend x chain x quake. Was `0.035 x HP`: it grew with damage and fed itself |
 | Gravity Dividend | +25 %, +5 % per level | On the bounty and on ore the cave-in frees |
 | Chain window | 2 s, +0.25 s per level, cap 10 s | Each link: x1.2 |
 | Smallest cave-in | 6 tiles | Fewer is a "crumble": no bounty, magnitude, chain or charge |
@@ -111,12 +117,12 @@ power below means `pickPower(level)` of the same table.
 | Number | Value | Meaning |
 | --- | --- | --- |
 | Crit chance | 5 % at level 1, +1.5 % a level, cap 50 % | Critical Eye, 31 levels |
-| Crit damage | `x(3 + 0.25 L)` | Heavy Head; Double Crit rolls a crit once more |
+| Crit damage | `x(3 + 0.25 L)`, 60 levels | Heavy Head; Double Crit rolls a crit once more, and a second crit doubles the hit (it used to square the multiplier) |
 | Splinter | 6 % at level 1, +1.25 % a level, cap 55 % | A broken tile hits its four neighbors for 40 % of the damage; 3 generations with Chain Splinter |
 | Luck | 4 % at level 1, +1 % a level, cap 60 % | Double ore; a fifth of them triple with Triple Find |
 | Spark Strike, Crackle | 25 % of a hit | To one exposed tile within 2.5 tiles / to the four tiles around a crit |
 | Momentum | up to +50 % swings over 3 s of holding | |
-| Market Contact | `x(1 + 0.1 L)` sale price | Bonus Trip: every 10th trip x2 |
+| Market Contact | `x(1 + 0.1 L)` sale price, 50 levels | Bonus Trip: every 10th trip x2 |
 | Quick Hands | waiting and unloading `x0.92^L`, 26 levels | Instant Unload at 25 |
 | Express Sale | sells 50 m below the surface | When the shaft is deeper than that |
 | Deep Magnet | every 1.5 s | Pulls the nearest ore-bearing rubble apart within the magnet's range |
@@ -193,16 +199,16 @@ about a third of that with a well-prepared roof drop.
 
 | Thing | Value |
 | --- | --- |
-| Pool | 150 x a rock tile's HP at the slab's top row: 10.5K at 97 m, 105K at 197 m, 1.05M at 297 m, 10.4M at 397 m (x10 per biome, like the rock) |
+| Pool | 150 x a rock tile's HP at the slab's top row: 10.5K at 97 m, 210K, 12.6M, 2.27G, 181G, 5.44T and 81.6T at 697 m (x10 per biome times the hardness step, like the rock) |
 | Damage | falling rock x3, dynamite x2, anything else x1; then the slab's rule |
 | Granite Shelf | after 3 s without a hit it regrows 1.5 % of its pool per second |
 | Bone Plate | everything but falling rock does half |
 | Mirror Plate | a hit counts only within 0.55 of the radius of a light the game knows: lift lamp 96 px, rig lamp 54 (80 in Overdrive), mole lamps 30, crystal clusters 84, a blast 2.5x its radius for 1 s, a Crystal Pick crit flash 72 px for 3 s. The lantern does not count |
-| Payout | 0.4 of the pool in cash (about ten minutes of income at the first slab); Plate Cores 3, 3, 4, 4, 5, 5, 6; a chest of at least rare rarity |
+| Payout | 400 tiles' worth of the biome's common ore, with its value line, at the market's price (about four to ten minutes of income); Plate Cores 3, 3, 4, 4, 5, 5, 6; a chest of at least rare rarity |
 | Cracks | one level per fifth of the pool lost |
 
-**Pick tiers** (Workshop): x3 pick power each; 2, 2, 3, 3, 4, 4 and 5 Plate
-Cores; each needs the one before. Passives, which stay: Copper, ore takes
+**Pick tiers** (Workshop): x3 pick power each; 3, 3, 5, 6, 7, 8 and 9 Plate
+Cores (2, 2, 3, 3, 4, 4, 5 in milestone 5); each needs the one before. Passives, which stay: Copper, ore takes
 double damage; Iron, half the damage carries into the tile behind; Bone,
 double damage to slabs; Crystal, a crit lights 72 px for 3 s; Obsidian,
 crits x1.5; Rune, every 20th hit is a blast (radius 1.6 tiles, 3x pick
@@ -249,6 +255,88 @@ P1). Not measured: a human hand.
 | Slab chest | at least rare |
 | Falling | a find that falls always cracks open; Fossil Beds rock shatters on landing twice as often |
 
+## First balance pass (milestone 6)
+
+Asked as P1 after milestone 5 and taken as the default: bots broke every
+slab after the first in seconds and reached 400 m in 6-8.5 minutes. The
+causes, found by splitting income by source and following it level by
+level:
+
+- the cave-in bounty, slab payouts and flags were shares of tile HP, which
+  grew with the damage the player bought, so damage paid for itself;
+- Double Crit squared the crit multiplier, so crit damage grew with the
+  square of Heavy Head;
+- several open-ended lines (Heavy Head, Market Contact, Dividend, the value
+  lines) fed each other with a loop gain above one;
+- pick tiers came faster than the slabs grew harder;
+- cheap breadth (Reach, Swing Speed, crits) left a surplus from 100 to
+  400 m.
+
+So: bounty, payouts and flags follow the ore's value; those lines have
+caps; Double Crit doubles; each biome has its own hardness step; Pick Power
+grows `1.06^L` instead of `1.09^L`; picks cost more. Measured afterwards
+(milestone 6 not yet built, deep biomes still plain): 600 m in 40-56
+minutes, 700 m in 58-76, slab fights 9-252 s.
+
+## Magma, Ruins, Core (built in milestone 6)
+
+| Thing | Value |
+| --- | --- |
+| Heat | 0.26 per second of swinging in the Magma (the gauge runs 0..1, the same at any swing speed); x2 next to lava; x2 on a venting slab; drains 0.32 per second after 0.4 s at rest |
+| Overheat | at full heat the pick stops until heat is back to 0.35 (about 4 s of swinging, then 2 s of rest, with no upgrades) |
+| Heat Shield | heat x0.95 per level, 30 levels, base cost that of the Magma's value line; Cool Head (25): an overheated pick cools twice as fast |
+| Coolant Pump | heat drains twice as fast |
+| Lava pockets | one chance in 7 x 7 cells, 30 %; a pocket pours 3 cells of lava; by pick +0.3 heat |
+| Lava | moves a cell every 5 ticks: down, or along a floor at most 3 cells; sets into slag (heavy rubble) after 5 s at rest; steam in the lift's columns |
+| Heavy rock | Magma rock lands 1.5x as hard (its shatter chance is unchanged) |
+| Basalt Cap | picks heat x2 on it; every 10 % of its pool, 3 cells of lava seep up next to the hit |
+| Ruins | each 10 x 10 block beside the shaft: a room (38 %) or an arch (30 %); a room holds a relic chest 60 % of the time and two rune stones in its walls; one rune stone in 300 ruin cells besides |
+| Arches | arch stones 8x rock; the keystone 2x; breaking it breaks every arch stone joined to it, one ring every 4 ticks |
+| Rune stones | a Lost Tablets piece (the first missing); owned already: 15 tiles' worth |
+| Relic chests | a Royal Regalia piece (the first missing), 40 tiles' worth of cash (+30 if the piece is owned), 1 Plate Core |
+| Sealed Floor | four rune locks (12x rock) at columns 3, 9, 14, 20 of its top row; no damage while one is left |
+| Core regrowth | a cell open 8 s with 2+ core-rock neighbors grows shut at 8 % a second (about 12 s more), never in the lift's columns, under the drill or where something stands |
+| The Bedrock | one rule per fifth of its pool: regrows, armored, only where lit, venting, sealed (four rune locks appear at 80 %, and the blow that gets there stops there) |
+| Deep cave-ins | from the Fossil Beds down, the first cave-in of 30, 60 and 120 tiles in each biome drops a Plate Core (up to 15 a run) |
+| Work light | 0.3 in the Crystal Caves, back up to 0.46 from 415 m |
+
+## Workshop (built in milestone 6)
+
+| Blueprint | Cores | Numbers |
+| --- | --- | --- |
+| Coolant Pump | 2 | heat drains x2 |
+| Lantern Rig | 2 | the cage's lamp reaches 168 px (96 without) |
+| Ore Scanner, Seam Finder, Stress Lens | 2, 1, 1 | view only |
+| Conveyor | 2 | gems on a floor roll 28 px/s toward the shaft; a rubble tile near the dig front moves a cell every 1.5 s |
+| Rubble Chute | 2 | a rubble tile under or beside the parked cage crumbles into it every 0.5 s |
+| Slab Bit | 2 | the drill hits slabs x3 |
+| Second Cage | 3 | a counterweighted twin: no trip down, only the way up |
+| Flare | 2 | burns 20 s, a light of 84 px; ready again after 25 s |
+| Pillar Charges | 3 | breaks the tile within 6 tiles of the pointer that holds the most rock; every 20 s |
+| Auto-Overdrive | 2 | Overdrive whenever it is ready |
+| Auto-Mortar | 3 | while the store is full, every 4 s a stick at the exposed keystone near the dig front that holds the most |
+| Seismic Hammer | 4 | every exposed tile within 11 rows of the pointer takes 4 pick hits, then every keystone there breaks; every 120 s |
+| Sweeper Moles | 2 | each mole pulls a rubble tile within 3 tiles apart every 3 s |
+| Auto-Buyer | 3 | the cheapest level of a switched-on group, twice a second |
+
+### Measured (milestone 6)
+
+The bots of milestone 5, now digging to each rune lock of a sealed plate,
+building only picks in the Workshop. With machines, two seeds; minutes per
+100 m:
+
+| Seed | Topsoil | Stone | Fossil | Crystal | Magma | Ruins | Core | 600 m | 700 m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 | 7.4 | 10.5 | 7.9 | 6.8 | 21.1 | 8.3 | 8.9 | 62 min | 71 min |
+| 99 | 5.8 | 3.8 | 2.9 | 2.0 | 6.5 | 8.0 | 9.7 | 29 min | 39 min |
+
+Slab fights: 158, 120, 83, 82, 256, 155, 243 s (seed 7) and 127, 46, 13,
+9, 55, 173, 237 s (seed 99). Payouts 3.4-10.6 minutes of income. With the
+old pick prices the new Plate Cores bought every pick a tier early: 700 m
+in 29-47 minutes, and the deep biomes went faster than the shallow ones.
+The Magma is where the pick-heavy bot (seed 7) slows down most: heat.
+Bots never rest; a human is slower. Final tuning: milestone 11 (R1).
+
 ## Prestige (draft)
 
 - Shards per Shift: `10 + 4 x slabs broken + floor(sqrt(lifetime cash / 1e12))`.
@@ -282,9 +370,9 @@ balance milestone.
 | --- | --- |
 | Tile HP | 3 at the surface, x10 per 100 m; rock x2.5; ore tiles x1.5 of their host |
 | Ore density | about 6 % of host tiles common, 1.5 % rare; up to 2.5 points richer at the bottom of a biome; coal guaranteed in rows 1-4 |
-| Ore value per tile | coal 3, copper 15, iron 36, silver 180; x12 per biome below its own (while deep biomes borrow Stone's ore) |
+| Ore value per tile | `3 x 12^biome`, rare x5: coal 3, copper 15, iron 36, silver 180, amber 432, gold 2160 ...; x12 per biome below its own |
 | Gems per tile | 3 common, 4 rare; the tile's value is split between them |
-| Pick Power | `1.09^L x (1 + 0.1 L)` damage |
+| Pick Power | `1.06^L x (1 + 0.1 L)` damage (was 1.09) |
 | Reach | level 1 = plus shape (1.0 tiles), +0.1 per level, cap 5.0 at level 41; rim damage 50 % |
 | Swing Speed | `6 x 1.04^L` hits/s while holding, cap 20; click cap 14/s |
 | Winch | `6 x 1.06^L` m/s |
@@ -294,7 +382,8 @@ balance milestone.
 | Lift | leaves when full or 4 s after the last gem; 0.6 s to unload |
 | Pointer sweep | 15 px; stray gems tag themselves after 60 s; at most 400 loose gems |
 | Shop base costs | Pick Power 10, Winch 25, Reach 40, Cage Size 40, Swing Speed 50, Topsoil Ore 50, Magnet Coil 60, Stone Ore 600; x1.15 per level |
-| Depth flags | every 25 m, `15 x 10^(depth / 100)` cash |
+| Depth flags | every 25 m, `6 x 3 x 12^(depth / 100)` cash: six tiles of the ore at that depth |
+| Value lines | Ore value `1 + 0.25 L`, 60 levels; each biome's line costs `50 x 12^biome` (two significant digits) |
 
 ### Measured (milestone 2)
 

@@ -5,8 +5,65 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 6 (biomes II), after the owner's play-test of
-milestone 5.
+Nothing yet. Next: milestone 7 (meta), after the owner's play-test of
+milestone 6.
+
+## [0.7.0] - 2026-12-01 - Milestone 6: Biomes II
+
+The last three biomes, their bosses, and the rest of the Workshop.
+
+### Added
+
+- **Magma (400-500 m):** charcoal basalt, obsidian and ruby. Every swing
+  heats the pick; a gauge beside the pointer fills, and at full heat the
+  pick stops until it has cooled (falling rock and machines never
+  overheat). **Lava pockets** pour molten lava that runs down, spreads a
+  few cells along the floor and sets into slag; it glows, lights the cave,
+  makes the air above it waver and sheds embers. Magma rock is heavy: it
+  lands harder. **The Basalt Cap** vents heat into the pick that strikes it
+  and lets lava seep up as it cracks.
+- **Ancient Ruins (500-600 m):** moss-teal stone, jade and sun gold. Rooms
+  of cut masonry beside the shaft hold **relic chests** (a piece of the
+  Royal Regalia, cash and a Plate Core) and **rune stones** (a tablet of
+  the Lost Tablets); torches burn on their walls once they are opened.
+  **Arches** hold up the rock: break the keystone and the whole arch comes
+  down, and with it whatever it held. **The Sealed Floor** takes nothing
+  until its four rune locks are broken.
+- **Core (600-700 m):** plum rock with glowing veins, core ore and star
+  diamond; open cells **grow shut again** after a while (rock that grows
+  back over nothing caves in); a heartbeat you feel in the light. **The
+  Bedrock** takes the rule of each slab above in turn, one per fifth of its
+  HP, and at the last one seals itself with rune locks. What lies under it
+  comes with milestone 8.
+- **Sixteen Workshop blueprints:** Coolant Pump, Lantern Rig, Ore Scanner,
+  Conveyor, Rubble Chute, Slab Bit and Second Cage (a twin cage on the same
+  rope); Flare (key 3), Pillar Charges (key 4), Auto-Overdrive, Auto-Mortar
+  and the Seismic Hammer (key 5); Seam Finder, Stress Lens, Sweeper Moles
+  and the Auto-Buyer (an AUTO switch per shop group). The Workshop shows
+  four groups like the shop.
+- **More Plate Cores:** the first cave-in of 30, 60 and 120 tiles in each
+  biome from the Fossil Beds down drops one, and every relic does.
+- **Heat Shield** (and Cool Head at 25) is offered: 42 of 45 shop lines.
+- Sounds: lava, steam, overheating, arches, runes, relics, rune locks,
+  regrowth, The Bedrock's phases, the heartbeat, flares, pillar charges,
+  the hammer, the mortar, the chute; ambience for the Magma and the Ruins.
+  The effects lab has a section for all of it. Developer key `J` (with
+  `?debug`): dig down to the next slab, or break the one below.
+
+### Changed
+
+- **A first balance pass** on the growth curves: cave-in bounties, slab
+  payouts and depth flags follow ore value rather than tile HP; the lines
+  that fed themselves have caps; Double Crit doubles instead of squaring;
+  each biome has its own hardness step. Bots now take about an hour to
+  reach the Core instead of eight minutes to 400 m.
+- Pick tiers cost 3, 3, 5, 6, 7, 8 and 9 Plate Cores (the deep biomes pay
+  more cores).
+- The deep biomes keep some work light, and the Crystal Caves stay the
+  darkest place in the mine.
+- The Journal's collection shows four sets, and counts runes, relics and
+  arches. Saves also keep the deep cave-in records and the Auto-Buyer's
+  groups. Saves of 0.3 to 0.6 still load.
 
 ## [0.6.0] - 2026-11-30 - Milestone 5: Biomes I and slabs
 
