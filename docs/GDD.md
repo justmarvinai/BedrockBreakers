@@ -254,8 +254,9 @@ Full lists are in CONTENT.md.
 
 As built (milestone 5): Plate Cores come from slabs (3 to 6 each) and from
 epic and legendary caches. The Workshop tab appears with the first one and
-builds pick tiers so far; each is x3 pick power, a new cursor and spark
-colors, and a passive that stays with the tiers above it.
+builds pick tiers so far; each is x2 pick power (x3 until milestone 11), a
+new cursor and spark colors, and a passive that stays with the tiers above
+it.
 
 As built (milestone 6): Plate Cores also come from relic chests and from
 the first big cave-ins of each deep biome. The Workshop has 23 blueprints
@@ -271,7 +272,8 @@ lava pockets, star diamond, fossils, rune stones, relics); a whole set
 turns its bonus on, and the museum on the surface lights a niche for it.
 Contracts (three slots from 25 m) pay a share of recent income, sometimes
 a Plate Core or a minute's buff. Sixty achievements each add a trophy of
-+1 % to a stat. Random events come every few minutes: Golden Vein, Gem
++3 % to a stat (+1 % until milestone 11). Master of Collapse counts the
+cave-ins of every run. Random events come every few minutes: Golden Vein, Gem
 Rain, Lost Cart, Tremor. Levels, perks and contracts belong to the run;
 the museum and the trophies will outlast a Tectonic Shift (milestone 8).
 
@@ -297,6 +299,11 @@ the museum and the trophies will outlast a Tectonic Shift (milestone 8).
   lowers itself when the row is open; a player who digs deeper by hand just
   moves it down. Overdrive (key 2 or its button) runs it five times as fast
   for 3 s and more with the Overdrive line, then waits 45 s.
+  Changed in milestone 11: the machines work with the pick's technology.
+  The rig, the moles, a stick of dynamite and falling rock do a share of
+  the pick's damage a second (its power, tier, swing speed and crits);
+  their own lines set the share. Before, each had a curve of its own, and
+  from 200 m on the machines alone dug almost nothing.
   Changed in milestone 9: the rig bores a lane of its own, the two columns
   right of the lift shaft, so the cage no longer rides through it. A
   reamer on its side cuts the lift's two columns down to the rig's row as
@@ -439,8 +446,8 @@ Shifts) rolls the credits and opens the Abyss: endless depth with rising
 difficulty, for players who want to keep going.
 
 As built (milestone 8): the Heart is 22 tiles of glowing rock in the
-shape of a heart, in the middle of its chamber, with one pool two hundred
-times The Bedrock's. Like a slab it takes falling rock x3 and dynamite x2,
+shape of a heart, in the middle of its chamber, with one pool twelve
+times The Bedrock's (two hundred until milestone 11). Like a slab it takes falling rock x3 and dynamite x2,
 and it takes no damage of its own tiles. It **beats** every 1.6 s, and
 every beat heals 0.4 % of its pool, 3 % once nothing has hit it for 5 s:
 a miner who cannot outpace the beat cannot break it, whatever the time.

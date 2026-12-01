@@ -3,6 +3,60 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-01 - Milestone 11 built: the balance pass
+
+The numbers were set with `npm run sim` (scripted players on eight seeds;
+docs/BALANCE.md, "Tuning method" and "Measured (milestone 11)"). What was
+decided on the way, and why:
+
+- **The machines work with the pick's technology.** The rig, the moles, a
+  stick of dynamite and falling rock now do a share of the pick's damage a
+  second (`pickDps`: power, tier, swing speed, the crits' average); their
+  own lines set the share (rig 30 % + 1.2 points a level, moles 15 % + 0.8,
+  dynamite 1.5 s + 0.1 s, falls 12 % + 0.4 a row). Each had a curve of its
+  own before, tied to Pick Power levels; pick tiers, crits and swing speed
+  never reached them, and from 200 m on the machines alone dug almost
+  nothing and cave-ins left only rubble. Now the idle share is 40-60 % by
+  depth and falls and machines break two thirds of the ore's worth.
+- **Pick tiers are x2, not x3.** Seven tiers of x3 are x2187; with the shop
+  on top, the middle biomes went by in minutes.
+- **Harder ground, stepped in.** Tile HP starts at 6 (was 3) and the
+  hardness steps are 1, 3.5, 41.7, 50.6, 12.45, 1.46, 1.34 (were 1, 2, 6,
+  18, 8, 3, 1.5): the first run lasts about as long as the plan says, biome
+  by biome. A step now comes in over the first 20 rows of its biome
+  (`HARDNESS_RAMP_ROWS`): all at once, the rock right behind a slab was a
+  wall of several minutes without anything to buy.
+- **Slab pools are 100 rock tiles, not 150**, and rune locks have the HP of
+  5 soil tiles, not 12: the person of the simulator spent three to six
+  minutes on a slab, the target is one to two.
+- **Levels come at an even pace:** XP for level N is `600 x 1.1^N` (was
+  `400 x 1.135^N`, which made late levels ten minutes apart).
+- **The runs after a Shift.** With milestone 8's numbers every Shift made
+  the next run about twice as fast as the one before, and the Heart (200 x
+  The Bedrock's pool) fell only after about twenty Shifts once the
+  machines followed the pick. Now: Core Shards are `8 + 2 a slab` (were
+  `10 + 4`), the tree's plain nodes give half (+10 % to +25 %) and its x2
+  nodes x1.4, trophies give +3 % each (were +1 %: most are won on the
+  first run, so they make the second run quicker without speeding up every
+  later one), and the Heart's pool is 12 x The Bedrock's.
+- **Master of Collapse counts every run.** A run brings down about a
+  hundred cave-ins; a thousand in one run never happened. The legacy keeps
+  the count of the runs before (saved; old saves start at zero).
+- **The simulator's person** (`player`) is the yardstick for the targets,
+  not the bot: it pauses, aims, shops in looks, and does not pause in a
+  boss fight. Its first run is a person who already knows the game: a real
+  first run will be slower, which is why its Core comes at 1.5-1.8 hours
+  and not exactly 2.
+
+## 2026-12-01 - Milestone 10's open questions keep their defaults
+
+The owner said "Start with Milestone 11" (changes, reworks and fixes to
+come after it) without comments on milestone 10, so U1-U6 keep their
+defaults: the interface size is the pixel size (U1), the title stands over
+the player's own mine (U2), the new rarity colors stay (U3), the dock stays
+mouse-only until the controller work (U4), a rebound action has one key
+(U5). Sound and real-hardware performance stay open (U6).
+
 ## 2026-12-01 - Milestone 10 built: decisions made along the way
 
 Choices made while building the shell that the design above did not fix.

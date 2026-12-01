@@ -5,9 +5,9 @@ release-quality desktop game for Steam with a unique mechanic, a modern look
 and many hours of content. That is a larger project, so it is now eleven
 milestones. **Work still stops after each one for a play-test.**
 
-**Current state: milestone 9 (juice and audio, with the factory and a
-guided start the owner asked for) is built and waiting for the owner's
-play-test. Milestones 6-8 were played and moved on from; their open
+**Current state: milestone 11 (balance and content tuning) is built and
+waiting for the owner's play-test; with it, every milestone of this plan
+is built. Milestones 6-10 were played or moved on from; their open
 questions kept their defaults. The twist gate after milestone 3 was treated
 as passed when the owner started milestone 4 without redirecting
 cave-ins.**
@@ -23,9 +23,9 @@ cave-ins.**
 | 6 | Biomes II | Magma, Ancient Ruins, Core | built |
 | 7 | Meta | Levels and perks, museum, contracts, achievements, events | built |
 | 8 | Tectonic Shift | Prestige, tree, Shift cards, offline, the Heart, Abyss | built |
-| 9 | Juice and audio | Final effects pass, sound, music, ambience; the factory, the guided start | **built, awaiting your play-test** |
-| 10 | Game shell | Title, save slots, settings, tutorial, accessibility | |
-| 11 | Balance and content tuning | The 2-hour first run, the 45-minute rerun | |
+| 9 | Juice and audio | Final effects pass, sound, music, ambience; the factory, the guided start | built |
+| 10 | Game shell | Title, save slots, settings, tutorial, accessibility | built |
+| 11 | Balance and content tuning | The 2-hour first run, the 45-minute rerun | **built, awaiting your play-test** |
 
 Two gates decide whether the plan holds:
 
@@ -485,7 +485,7 @@ Added at the owner's request (built):
 
 ## Milestone 10 - Game shell
 
-Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
+Built 2026-12-01; the owner moved on to milestone 11.
 
 - [x] Title screen, three save slots, export / import, pause menu
 - [x] Settings: graphics quality, pixel scale, UI scale, soft glow, volumes,
@@ -500,10 +500,17 @@ Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
 
 ## Milestone 11 - Balance and content tuning
 
-- [ ] `npm run sim` with a scripted player; reports per run type
-- [ ] Hit the targets in `docs/BALANCE.md`
-- [ ] No dead minutes; no dominant strategy; cave-in guard rails hold
-- [ ] Final numbers written back to the docs
+Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
+
+- [x] `npm run sim` with a scripted player; reports per run type
+      (first run, runs after a Shift, idle share, strategies; players
+      `player`, `bot`, `idle`, `digger`, `hands`)
+- [x] Hit the targets in `docs/BALANCE.md` (measured in "Measured
+      (milestone 11)"; the first run sits at the quick end of its range,
+      as a person still learning will be slower than the model)
+- [x] No dead minutes; no dominant strategy; cave-in guard rails hold
+      (waits of 1-3 minutes remain, about 2 % of a first run)
+- [x] Final numbers written back to the docs
 
 ## After that (not planned in detail)
 

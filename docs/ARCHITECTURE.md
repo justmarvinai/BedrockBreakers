@@ -147,7 +147,12 @@ src/
     gallery.ts            the /art page
     fxlab.ts              the /fx page
     bench.ts              `?bench`: the stress scene and its report
-scripts/                  shot.cjs, smoke.cjs, audiocheck.cjs
+scripts/                  shot.cjs, smoke.cjs, audiocheck.cjs, sim.cjs (the balance simulator)
+  sim/
+    player.ts             scripted players: bot, player, idle, digger, hands (only `SimInput`)
+    record.ts             reads `sim.events`: depths, firsts, fights, cash by source, rhythm
+    runs.ts               a campaign: the first run, Shifts, the Heart, the idle share
+    report.ts             the Markdown report with the targets of docs/BALANCE.md
 tests/                    world, art, sim (rules, shop, save), cavein (support, collapse, seams),
                           machines (shop, crits, drill, moles, dynamite, extras, save),
                           slabs (pools, rules, the break, finds, workshop, save), deep, meta,
@@ -156,7 +161,8 @@ tests/                    world, art, sim (rules, shop, save), cavein (support, 
                           save), onboarding (the guided start), camera (and frame
                           statistics), strings, shell (settings, keys, slots, export
                           and import, notation, the whole string table, the version),
-                          savefuzz (random play round-trips; damaged files refused)
+                          savefuzz (random play round-trips; damaged files refused),
+                          simulator (the scripted players, determinism, the report)
 ```
 
 Planned additions, by milestone (create them when the milestone starts):
@@ -167,7 +173,7 @@ Planned additions, by milestone (create them when the milestone starts):
 | 8 | `game/prestige.ts`, `game/tree.ts`, `game/offline.ts` (built, with `game/heart.ts` and `game/shift.ts`) |
 | 9 | built: `game/factory.ts`, `game/drones.ts`, `art/factory.ts`, `view/factory.ts`, `engine/music.ts`, `engine/perf.ts`, `engine/gl/timer.ts`, `debug/bench.ts` |
 | 10 | built: `ui/menus.ts`, `platform/host.ts`, `app/settings.ts`, `art/logo.ts` |
-| 11 | `scripts/sim.ts` |
+| 11 | built: `scripts/sim.cjs`, `scripts/sim/*` |
 
 ## Rules of the codebase
 
@@ -463,6 +469,35 @@ never touch the world's tiles directly.
   `pressedKey` / `heldKey`, and every tip that names a key asks `keyName`.
   Escape, F3 and F4 are fixed.
 
+## The simulator (milestone 11)
+
+- **`npm run sim`** (`scripts/sim.cjs`) plays the real game logic
+  headless. Worker processes (one per CPU, at most eight) load
+  `scripts/sim/runs.ts` through Vite's SSR loader, so the TypeScript in
+  `src/game` runs as it is, without a build; the launcher hands out one
+  job per seed and profile and writes `report.md` and `report.json`
+  (default `artifacts/sim/`). Workers load the code once: what is edited
+  during a run is not in it.
+- **Players** (`scripts/sim/player.ts`) act only through `SimInput`, like
+  the interface. `bot` is the upper bound (never rests, buys a level a
+  tick, abilities on cooldown); `player` models a person (stretches of
+  digging and pauses, time to aim, a look at the shop now and then that
+  spends everything cheapest first, random cards and tree nodes, no pause
+  in a boss fight); `idle` never swings; `digger` (no cuts for cave-ins)
+  and `hands` (no machines) look for a dominant strategy.
+- **The recorder** (`scripts/sim/record.ts`) reads `sim.events` after every
+  step: the minute of each depth, the firsts, slab fights, the Heart, cash
+  by source, ore by what broke it, the rhythm of purchases (a boss fight
+  is not a wait) and a line a minute.
+- **A campaign** (`scripts/sim/runs.ts`) is one player's game on one seed:
+  the first run, then Shift after Shift (a run past the Core ends after 5
+  minutes without progress; after the credits, after an hour at most)
+  until the Heart breaks, or with `--beyond` until the hours run out, with
+  the hours at which the tree, the trophies and the museum were complete.
+  The idle share forks the first run through its save at given depths and
+  plays the same minutes with the hands and with the machines alone.
+- Everything is seeded: the same code and options give the same report.
+
 ## Display and resolution
 
 ```
@@ -608,6 +643,6 @@ correctness and screenshots.
 | `npm run shot -- ...` | Screenshot of any game state at any resolution |
 | `npm run audio:check` | Renders the music and a pile-up of effects offline through the game's mix; fails at full scale |
 | `?bench` | A 30-second stress scene with frame-time (and GPU) percentiles: for real hardware |
-| `npm run sim` | Headless balance run with a scripted player (arrives with the balance milestone) |
+| `npm run sim` | Headless balance runs with scripted players on several seeds; a Markdown report against the targets (milestone 11) |
 
 The page exposes `window.__bb` for these scripts and the console.

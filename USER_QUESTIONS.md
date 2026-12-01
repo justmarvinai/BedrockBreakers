@@ -1,8 +1,8 @@
-# Questions for you (v12)
+# Questions for you (v13)
 
-**Status: milestone 10 (the game shell: title, save slots, pause menu,
-settings) is built and waiting for your play-test.** What to try is in
-`docs/PLAYTEST.md`. Nothing of milestone 11 is started.
+**Status: milestone 11 (balance and content tuning) is built and waiting
+for your play-test.** What to try is in `docs/PLAYTEST.md`. All eleven
+milestones of the roadmap are built; what comes next is yours to say.
 
 Working agreement:
 
@@ -61,9 +61,83 @@ Full spec: `docs/RENDERING.md`.
 
 ---
 
-## Waiting for you now (after milestone 10)
+## Waiting for you now (after milestone 11)
 
-Nothing here blocks. Unanswered questions keep their defaults.
+Nothing here blocks. Unanswered questions keep their defaults. The
+numbers are the scripted person's of `npm run sim` (eight seeds); a person
+still learning the game will be slower on a first run.
+
+### V1. The machines work with the pick's technology
+
+The rig, the moles, dynamite and falling rock now do a share of your
+pick's damage a second (their lines set the share: "43 % of your pick").
+Before, each had its own curve, and from 200 m on the machines alone dug
+almost nothing. Now they keep up: left alone, they get about half as far
+as you would, and they break about half the ore's worth.
+
+- **Default (built):** as described.
+- Alternative: machines with curves of their own again (stronger idle
+  play early, useless later unless every line is kept up).
+
+### V2. Harder ground that comes in after a slab, not at once
+
+The first run is about 100 minutes to the Core for the scripted person
+(the plan: about two hours for you, 1.5-2.5 h acceptable); its biomes
+take 10 / 14 / 14 / 14 / 19 / 26 minutes against the plan's 11 / 14 / 17
+/ 20 / 24 / 28. Each biome's step in hardness comes in over its first
+20 m, so there is no wall right behind a slab. Slab fights take one to
+three minutes, except the Sealed Floor (about six: its rune locks first),
+which closes the first run.
+
+- **Default (built):** as described.
+- Alternative: the step at once under the slab (a wall to grind through,
+  as before).
+
+### V3. The runs after a Shift, and the Heart
+
+Every Shift used to make the next run about twice as fast, and the Heart
+needed about twenty Shifts. Now the second run takes about 50 minutes to
+the Core, later ones less, and the Heart breaks after four to eight
+Shifts (about six), the credits after about seven and a half hours. Trophies are
+worth +3 % each (most come on the first run, so they make the second run
+quicker), the tree's gains are halved (x2 nodes are x1.4), Core Shards
+are 8 + 2 a slab, and the Heart's pool is 12 x The Bedrock's.
+
+- **Default (built):** as described.
+- Alternative: every Shift also cracks the Heart (its pool smaller after
+  each Shift), so the number of Shifts decides more and the luck of the
+  run less.
+
+### V4. Master of Collapse counts every run
+
+A run brings down about a hundred cave-ins; "1000 cave-ins" never
+happened inside one. The trophy now counts all your runs.
+
+- **Default (built):** as described.
+- Alternative: keep it per run and make it 250.
+
+### V5. Still open from earlier milestones
+
+- **Sound and music:** I can measure the levels but not hear them.
+- **Performance:** `/?bench&q=medium` and `/?bench&q=high` on your
+  machines.
+- **Your own times:** how long your first slab, your Core and your second
+  run take is the measurement the simulator cannot make.
+
+### Settled by your go-ahead for milestone 11
+
+| Was | Outcome |
+| --- | --- |
+| U1. The interface size is the pixel size | Default kept. |
+| U2. The title stands over your own mine | Default kept. |
+| U3. Rarity colors changed | Default kept. |
+| U4. No keys for the dock | Default kept (until the controller work). |
+| U5. One key per action | Default kept. |
+| U6. Still open | Sound and performance still open (V5); the pacing is milestone 11 (V2, V3). |
+
+---
+
+## Questions after milestone 10, kept for reference
 
 ### U1. The interface size is the pixel size
 

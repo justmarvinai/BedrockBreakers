@@ -16,7 +16,43 @@ Open the address it prints (usually http://localhost:5173).
 
 ---
 
-## Milestone 10 - The game shell (built, waiting for your play-test)
+## Milestone 11 - Balance and content tuning (built, waiting for your play-test)
+
+Judge three things: *does a first run take about two hours and feel like
+a climb, not a wall*, *is the second run (after a Shift) quicker but
+still a run*, and *do the machines and the cave-ins matter as much as the
+pick*. The numbers changed under everything, so an old save plays
+oddly: start a **New Game in an empty slot** (your slot 1 stays as it was).
+
+### A first run (as long as you like, an hour is plenty)
+
+1. Time the first slab (100 m): the plan says 10-12 minutes.
+2. The slab fights should take one to two minutes with the pick alone,
+   less with a roof dropped on them.
+3. After each slab the rock gets harder over the next 20 m, not at once.
+   Tell me where you wait longest with nothing to buy.
+4. Buy Drill Power and watch the rig: it now keeps up with your pick (its
+   line says what share of your pick it is). Headcount, Claws and Powder
+   work the same way, and so does falling rock (Collapse Power).
+5. Leave the game alone for a few minutes in the middle of a biome: the
+   machines alone should get about half as far as you would.
+
+### After the Core (optional, with `?debug`)
+
+`J` digs down to the next slab, so the Core is quick to reach. Shift,
+take a card, spend the shards: the second run should take about 45-55
+minutes to the Core. The Heart should hold out for four to six Shifts.
+
+### The numbers behind it
+
+`npm run sim` plays the game headless and writes
+`artifacts/sim/report.md` (about half an hour for the full report;
+`npm run sim -- --first --seeds 1-4` takes a few minutes). The report
+shows each target beside what the scripted players reached.
+
+---
+
+## Milestone 10 - The game shell (built; you moved on to milestone 11)
 
 Judge three things: *does the game now start and stop like a finished
 game (title, slots, pause, settings)*, *is everything you want to change

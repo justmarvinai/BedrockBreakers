@@ -33,10 +33,11 @@ environment checks outside the repository are fine; changes to `src/`,
 Milestones 1 (the look), 2 (the core loop), 3 (cave-ins), 4 (shop and
 machines), 5 (biomes I and slabs), 6 (biomes II), 7 (meta), 8 (the
 Tectonic Shift), 9 (juice and audio, with the factory and the guided start
-the owner asked for) and 10 (the game shell) are built. Milestone 10 is
-waiting for the owner's play-test; the twist gate after milestone 3 was
-treated as passed (see DECISIONS.md). Nothing of milestone 11 may be built
-before the owner says so.
+the owner asked for), 10 (the game shell) and 11 (balance and content
+tuning) are built: every milestone of the roadmap. Milestone 11 is waiting
+for the owner's play-test; the twist gate after milestone 3 was treated as
+passed (see DECISIONS.md). Nothing more may be built before the owner says
+so (the owner announced changes, reworks and fixes to come).
 
 - The rules live in `game/sim.ts`: `sim.step(input)` advances one tick and
   leaves a list of events in `sim.events`. `app/session.ts` turns the mouse
@@ -155,8 +156,19 @@ before the owner says so.
   `pressedKey` / `heldKey`, and name keys in text with `keyName`.
   `platform/host.ts` is the only thing that touches fullscreen, files,
   quitting, achievements and presence.
+- Balance in one paragraph (milestone 11): every number is in
+  `game/balance.ts`, and `npm run sim` (`scripts/sim.cjs`,
+  `scripts/sim/*`) plays the game headless with scripted players and
+  writes `artifacts/sim/report.md` against the targets of BALANCE.md. The
+  machines and falling rock hit with shares of the pick's damage a second
+  (`pickDps`, computed at the end of `Sim.recompute`); pick tiers are x2;
+  a biome's hardness step comes in over its first rows (`hardnessAt`).
+  The runs after a Shift are shaped by Core Shards, the tree's values and
+  trophies (+3 % each); the Heart is 12 x The Bedrock's pool. Change a
+  number, then run the simulator on eight seeds before believing it.
 - Not yet: measured performance on real hardware (the owner's, with
-  `?bench`); keys for the dock (U4); the balance pass (milestone 11).
+  `?bench`); keys for the dock (U4); a person's own times for the first
+  run and the second (the simulator's person is a model).
 - Developer keys exist only with `?debug` (`J` digs down to the next slab,
   stops at the Heart's chamber, then goes 100 m at a time). `?seed=N` and
   `?fresh` runs are not saved and skip the title; the smoke test relies on
@@ -244,6 +256,8 @@ npm run smoke          # real-input end-to-end test (headless Chromium)
 npm run verify         # tests + build + smoke test on the production bundle
 npm run art:png        # render the /art gallery to artifacts/art.png
 npm run audio:check    # render the music and an effects pile-up offline; fails at full scale
+npm run sim            # headless balance runs (8 seeds, player and bot); report in artifacts/sim/
+npm run sim -- --first --seeds 1-4 --profiles player   # a quick look at the first run
 npm run shot -- --out artifacts/x.png --w 1920 --h 1080 --route "/?q=high&seed=7" --dig 30 --tile 12,28
 ```
 
@@ -499,3 +513,29 @@ for performance numbers.
 - Under any menu the interface gets `MUTED` input, also for the panels that
   normally take input when the play area is covered (the tree, the Shift's
   confirm, the cards, the welcome, the credits).
+- The machines and falling rock hit with shares of the pick's damage a
+  second (`pickDps`). A test that wants a strong rig, a blast that breaks
+  rock or a fall that smashes the floor needs a pick with a few levels.
+- A permanent multiplier is worth far more than it reads: power per shop
+  level grows about 1.065x while prices grow 1.15x, so x2 pick power is
+  about eleven levels of Pick Power, cash worth x4-5. Tree nodes, cards and
+  trophies compound through that. Judge them on whole campaigns
+  (`npm run sim`), never on one run.
+- A biome's time grows almost in step with the product of the hardness
+  steps above it (about H^0.9): raising one step slows every biome below
+  it. Raise a step and lower the next one to keep the floors below.
+- A slab fight earns nothing: no purchases for its length. The simulator
+  does not count a boss fight as a wait, and its person does not pause in
+  one (the Granite Shelf regrows and the Heart heals in a pause).
+- The rock under a slab is no harder than above it: a biome's step comes
+  in over its first 20 rows (`hardnessAt`). Ask `tileHp`, never the step
+  table, for what a row holds.
+- One seed is noise and so is one config: biome times on eight seeds move
+  by a minute between runs of nearly the same numbers. Read means and
+  ranges, and change one lever at a time when it matters.
+- Scripts and tests must read balance numbers from the game (a tile's HP,
+  the shards of a Shift), not write them in: the smoke test counted three
+  clicks for a 3 HP tile and broke when the balance pass made it 6.
+- A new dock tab slides the others along. A script that reads a control's
+  rect and clicks at once can hit its neighbor; the smoke test's `press`
+  waits until the rect stands still.

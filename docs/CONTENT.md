@@ -41,20 +41,20 @@ its lines opens.
 | | Magnet Coil (`magnet`) | magnet range | 60 | 27 | first sale | 25: **Deep Magnet** (`deepMagnet`): pulls ore-bearing rubble apart near the cage |
 | | Market Contact (`market`) | sale price | 250 | 50 | 40 m | 50: **Bonus Trip** (`bonusTrip`): every 10th trip sells at double |
 | | Quick Hands (`quickHands`) | waiting and unloading time | 90 | 26 | 15 m | 25: **Instant Unload** (`instantUnload`) |
-| Drills | Drill Power (`drillPower`) | rig damage per second; level 1 installs the rig | 100 | - | 25 m | 25: **Spark Bit** (`sparkBit`): the bit cracks the row below the next; 50: **Second Bit** (`secondBit`): twice the damage |
+| Drills | Drill Power (`drillPower`) | the rig's damage a second on each tile under its bit, as a share of the pick's (milestone 11); level 1 installs the rig | 100 | - | 25 m | 25: **Spark Bit** (`sparkBit`): the bit cracks the row below the next; 50: **Second Bit** (`secondBit`): twice the damage |
 | | Bit Width (`bitWidth`) | 3, then 4 columns | 2500 | 2 | Drill Power 10 | |
 | | Overdrive (`overdrive`) | length of the Overdrive ability | 200 | 30 | Drill Power 1 | 25: **Hot Cables** (`overdriveLift`): Overdrive also doubles the lift's speed |
 | Crew | Headcount (`headcount`) | one more mole | 400 | 8 | 50 m | |
-| | Claws (`claws`) | mole damage | 150 | - | Headcount 1 | 25: **Sharp Claws** (`moleCrit`): moles land critical hits |
+| | Claws (`claws`) | a mole's damage a second, as a share of the pick's | 150 | - | Headcount 1 | 25: **Sharp Claws** (`moleCrit`): moles land critical hits |
 | | Legs (`legs`) | mole speed | 120 | 40 | Headcount 1 | 25: **Leap** (`leap`): moles jump gaps and drop faster |
 | | Sacks (`sacks`) | gems a mole carries to the cage | 200 | 20 | Headcount 2 | 10: **Collector** (`collector`): moles pick up every gem they pass |
 | | Nose (`nose`) | chance a mole goes after ore it smells | 300 | 30 | Headcount 3 | 25: **Vein Follow** (`veinFollow`): a mole that finds ore digs out the vein |
-| Explosives | Powder (`powder`) | blast damage; level 1 brings dynamite with a full store | 500 | - | 75 m | 25: **Burning Ground** (`burningGround`): blasted rock keeps burning for 4 s |
+| Explosives | Powder (`powder`) | blast damage, in seconds of the pick's damage; level 1 brings dynamite with a full store | 500 | - | 75 m | 25: **Burning Ground** (`burningGround`): blasted rock keeps burning for 4 s |
 | | Blast Radius (`blastRadius`) | blast size | 400 | 30 | Powder 1 | 20: **Aftermath** (`aftermath`): a second blast at 60 % follows |
 | | Fuse Factory (`fuseFactory`) | time to make a charge | 350 | 30 | Powder 1 | 25: **Free Throw** (`freeThrow`): after a cave-in the next throw is free |
 | | Stockpile (`stockpile`) | one more stored charge (up to 5) | 800 | 4 | Powder 1 | |
 | | Shaped Charge (`shapedCharge`) | blast damage to keystones | 600 | - | Powder 3 | 25: **Pillar Breaker** (`pillarBreaker`): blasts always break keystones |
-| Gravity | Collapse Power (`collapsePower`) | impact energy of falling rock | 30 | - | first cave-in | 25: **Splash** (`splash`): impacts also hit the tiles beside |
+| Gravity | Collapse Power (`collapsePower`) | impact energy of falling rock per row fallen, as a share of the pick's damage a second | 30 | - | first cave-in | 25: **Splash** (`splash`): impacts also hit the tiles beside |
 | | Loose Ground (`looseGround`) | rubble HP down | 45 | 30 | first cave-in | 25: **Self-Sweep** (`selfSweep`): rubble near the dig front falls apart |
 | | Dividend (`dividend`) | cave-in payout and loot | 60 | 50 | first cave-in | 25: **Jackpot** (`jackpot`): a cave-in has a 10 % chance to pay x5 |
 | | Aftershock (`aftershock`) | radius of impact damage | 80 | 31 | first cave-in | 25: **Crack Supports** (`crackSupports`): impacts crack keystones nearby |
@@ -93,13 +93,13 @@ All built (milestones 5 and 6). Shown in four groups, like the shop.
 
 | Group | Blueprint | Effect |
 | --- | --- | --- |
-| Picks | Copper (`copperPick`, 3 cores) | x3 pick power; ore takes double damage |
-| | Iron (`ironPick`, 3) | x3; half of every hit carries into the tile behind |
-| | Bone (`bonePick`, 5) | x3; double damage to slabs |
-| | Crystal (`crystalPick`, 6) | x3; a crit flashes and lights the rock for 3 s (it counts for the Mirror Plate) |
-| | Obsidian (`obsidianPick`, 7) | x3; crits x1.5 |
-| | Rune (`runePick`, 8) | x3; every 20th hit is a small blast |
-| | Core (`corePick`, 9) | x3; Collapse Power x2 |
+| Picks | Copper (`copperPick`, 3 cores) | x2 pick power (x3 before milestone 11); ore takes double damage |
+| | Iron (`ironPick`, 3) | x2; half of every hit carries into the tile behind |
+| | Bone (`bonePick`, 5) | x2; double damage to slabs |
+| | Crystal (`crystalPick`, 6) | x2; a crit flashes and lights the rock for 3 s (it counts for the Mirror Plate) |
+| | Obsidian (`obsidianPick`, 7) | x2; crits x1.5 |
+| | Rune (`runePick`, 8) | x2; every 20th hit is a small blast |
+| | Core (`corePick`, 9) | x2; Collapse Power x2 |
 | | | Each tier needs the one before, has its own cursor and spark colors, and keeps the passives of the tiers below |
 | Machines | Coolant Pump (`coolantPump`, 2) | Heat drains twice as fast |
 | | Lantern Rig (`lanternRig`, 2) | The cage carries a big lamp (168 px; the Mirror Plate counts it) |
@@ -171,7 +171,9 @@ branch ends in a keystone that changes a rule.
 
 As built (milestone 8): 45 nodes, 346 shards in all (ids in
 `game/tree.ts`, words under `tree.<id>`). Costs in brackets; a node grows
-from the one before it in its line unless a parent is named.
+from the one before it in its line unless a parent is named. Milestone 11
+halved the plain gains and turned the x2 nodes into x1.4: every Shift
+compounds through them (docs/BALANCE.md, "Measured (milestone 11)").
 
 - **Gravity (spine):** Fault Line +20 % Collapse Power (1), Long Memory
   chains stay open 1 s longer (2), Aftershocks cave-ins pay +25 % (3),
@@ -180,28 +182,28 @@ from the one before it in its line unless a parent is named.
   the seismograph fills 30 % faster (8), Brittle Bones +10 % chance that
   falling rock shatters (10), **Plate Tectonics** a cave-in of 40 tiles or
   more has a 25 % chance to bring up a Plate Core (30).
-- **Force** (from Long Memory): Heavier Head +25 % pick power (2), Keen
-  Edge +5 % crit chance (3), Sharp Eye +50 % crit damage (4, from Keen
-  Edge), Copper Start (6), Powder Monkey +50 % dynamite damage (5), Powder
-  Start (5, from Powder Monkey), Iron Grip +50 % pick power (6), Quick
-  Wrists +15 % swing speed (8, from Iron Grip), Wide Swing +0.3 tiles of
-  reach (6), Iron Start (14), Titan's Grip x2 pick power (12),
+- **Force** (from Long Memory): Heavier Head +15 % pick power (2), Keen
+  Edge +5 % crit chance (3), Sharp Eye +25 % crit damage (4, from Keen
+  Edge), Copper Start (6), Powder Monkey +25 % dynamite damage (5), Powder
+  Start (5, from Powder Monkey), Iron Grip +25 % pick power (6), Quick
+  Wrists +10 % swing speed (8, from Iron Grip), Wide Swing +0.3 tiles of
+  reach (6), Iron Start (14), Titan's Grip x1.4 pick power (12),
   **Breaker** every 100th pick hit is a free Seismic Hammer (30).
-- **Fortune** (from Second Sight): Prospector +25 % ore value (2), Quick
+- **Fortune** (from Second Sight): Prospector +15 % ore value (2), Quick
   Study +25 % XP (2), Lucky Strike +5 % Prospector's Luck (3, from Quick
   Study), Core Sense every slab drops one more Plate Core (4), Seed Money
   every run starts with $500 (3), Night Owl +25 % of the income while
-  away (4, from Seed Money), Golden Touch +50 % ore value (6), Collector's
+  away (4, from Seed Money), Golden Touch +25 % ore value (6), Collector's
   Eye museum pieces turn up 50 % more often (6, from Golden Touch), Rare
   Finds perk cards roll their rarity twice (5), Shard Seeker +10 % Core
-  Shards (8), Midas x2 ore value (12), **Mother Lode** every biome hides
+  Shards (8), Midas x1.4 ore value (12), **Mother Lode** every biome hides
   one giant vein of its rare ore, from the next world on (30).
-- **Machines** (from Deep Fault): Oiled Gears +50 % drill damage (2),
+- **Machines** (from Deep Fault): Oiled Gears +25 % drill damage (2),
   Strong Cables +25 % lift speed (3, from Oiled Gears), Rig Start (3),
   Burrow Start (4), Big Cage +50 % cage capacity (5, from Burrow Start),
-  Sharp Claws +50 % mole damage (4), Overdrive Tuning Overdrive lasts 50 %
+  Sharp Claws +25 % mole damage (4), Overdrive Tuning Overdrive lasts 50 %
   longer (5), Fast Fuses dynamite charges come 50 % faster (6, from
-  Overdrive Tuning), Extra Hands +1 mole (8), Twin Bits x2 drill damage
+  Overdrive Tuning), Extra Hands +1 mole (8), Twin Bits x1.4 drill damage
   (10), Express Winch x1.5 lift speed (12), **Clockwork** machines
   (drills, crew, explosives) keep 25 % of their levels through a Shift
   (30).

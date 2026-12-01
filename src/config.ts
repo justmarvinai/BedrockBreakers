@@ -3,7 +3,7 @@
  */
 
 /** The game's version, shown on the title screen (a test keeps it equal to package.json's). */
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 
 /** Tile edge length in art pixels. */
 export const TILE = 16;

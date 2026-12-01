@@ -41,15 +41,19 @@ the usual x10 (`ABYSS_HP_STEP`) and ore value by x12 per 100 m
 (`ABYSS_VALUE_STEP`, `depthValue`): every 100 m is about 25 % harder to pay
 for than the last. No finds, seams or slabs down there.
 
-## Growth curves (draft)
+## Growth curves (final numbers of milestone 11)
 
-- **Tile HP:** `3 x material x 10^(row / 100) x hardness`: x10 per biome,
-  and each biome starts harder than the floor of the one above by its
-  hardness step: 1, 2, 6, 18, 8, 3, 1.5 (Topsoil to Core; together x1, x2,
-  x12, x216, x1728, x5184, x7776). The steps pay for the pick tier the slab
-  in between gives, and in the middle biomes for the wide, fast, critical
-  swings the shop sells there. Materials: soil 1, rock 2.5, ore host x1.5,
-  masonry and arch stones 8, rune locks 12, slab pooled (below).
+- **Tile HP:** `6 x material x 10^(row / 100) x hardness`: x10 per biome,
+  and each biome ends up harder than the floor of the one above by its
+  hardness step: 1, 3.5, 41.7, 50.6, 12.45, 1.46, 1.34 (Topsoil to Core;
+  together x1, x3.5, x146, x7385, x91.9K, x134K, x180K). A step comes in
+  over the first 20 rows of its biome (`HARDNESS_RAMP_ROWS`), so the rock
+  under a slab is no harder than above it and the new biome's richer ore
+  pays for the climb. The steps pay for the pick tier the slab in between
+  gives, and in the middle biomes for the wide, fast, critical swings the
+  shop sells there. Materials: soil 1, rock 2.5, ore host x1.5, masonry and
+  arch stones 8, rune locks 5, slab pooled (below). Before milestone 11:
+  3 at the surface, steps 1, 2, 6, 18, 8, 3, 1.5 at once, rune locks 12.
 - **Ore value:** common `3 x 12^biome`, rare x5. Value outgrows HP slightly so
   each biome feels richer.
 - **Shop cost:** `base x 1.15^level` for every line, as specified. Lines with
@@ -57,7 +61,8 @@ for than the last. No finds, seams or slabs down there.
   rather than a different curve.
 - **Blueprints:** fixed Plate Core prices; picks 3, 3, 5, 6, 7, 8, 9, the
   other sixteen 1-4. A run earns about 45-50 cores.
-- **XP:** level N needs `400 x 1.135^N` XP; a tile gives XP equal to its
+- **XP:** level N needs `600 x 1.1^N` XP (milestone 11; it was `400 x
+  1.135^N`, and later levels came every ten minutes); a tile gives XP equal to its
   material multiplier x (biome index + 1), whatever broke it. At most one
   level-up a minute. Target: a level every 1-4 minutes (see milestone 7).
 
@@ -69,7 +74,7 @@ The system must be worth learning without making plain clicking pointless.
 | --- | --- | --- |
 | Trembling time | 0.5 s | Warning before an unsupported mass falls |
 | Impact energy | `CollapsePower x rows` | Rows = height of the gap under the column |
-| Collapse Power | `0.8 x` Pick Power of the same level | Has to be kept up with depth, like the pick |
+| Collapse Power | `(0.12 + 0.004 L) x pickDps` (milestone 11; was `0.8 x` Pick Power of the same level) | A share of the pick's damage a second: it keeps up with depth by itself |
 | Shatter chance | `clamp(energy / tileHp, 0.1, 1)` | Else the tile becomes rubble |
 | Rubble HP | 30 % of the source tile | Loose Ground: x0.95 per level, 30 levels |
 | Impact damage | `energy` to the tile landed on | Halved for every rubble tile it passes through; Aftershock gives it a radius |
@@ -134,15 +139,15 @@ power below means `pickPower(level)` of the same table.
 | Quick Hands | waiting and unloading `x0.92^L`, 26 levels | Instant Unload at 25 |
 | Express Sale | sells 50 m below the surface | When the shaft is deeper than that |
 | Deep Magnet | every 1.5 s | Pulls the nearest ore-bearing rubble apart within the magnet's range |
-| Drill | `4 x pickPower(L - 1)` damage per second per tile | Level 1 installs the rig; Second Bit x2; Spark Bit adds 25 % to the row below |
+| Drill | `(0.3 + 0.012 (L - 1)) x pickDps` per tile under the bit (milestone 11; was `4 x pickPower(L - 1)`) | Level 1 installs the rig; Second Bit x2; Spark Bit adds 25 % to the row below |
 | Bit Width | 2, 3, 4 columns | |
 | Overdrive | x5 for `3 + 0.5 L` s, 45 s cooldown | 30 levels; Hot Cables doubles the lift's speed meanwhile |
-| Moles | `2.5 x pickPower(L)` damage per second | Claws; Sharp Claws: crits at the pick's chance, at least 10 % |
+| Moles | `(0.15 + 0.008 L) x pickDps` (was `2.5 x pickPower(L)`) | Claws; Sharp Claws: crits at the pick's chance, at least 10 % |
 | Mole speed | `2.5 + 0.15 L` tiles per second | Legs, 40 levels |
 | Sacks | L gems per mole | 20 levels; Collector picks up whatever they pass |
 | Nose | 12 % + 2.7 % a level, cap 90 % | Chance a mole goes after ore it smells |
 | Galleries | the next seam 5-18 rows below the last, else a plain row 12 below | One mole per side; the charge pops 0.8 s after the mole is clear |
-| Blast damage | `12 x pickPower(L - 1)` | Powder; level 1 brings a full store |
+| Blast damage | `(1.5 + 0.1 (L - 1)) s x pickDps` (was `12 x pickPower(L - 1)`) | Powder; level 1 brings a full store |
 | Blast radius | `1.6 + 0.1 L` tiles, cap 4.6 | The rim takes 50 % |
 | Charges | one per `40 x 0.94^L` s; store 1 + Stockpile (up to 5) | Fuse Factory, 30 levels |
 | Shaped Charge | keystones take `x(1 + 0.5 L)` | Pillar Breaker: keystones always break |
@@ -207,7 +212,7 @@ about a third of that with a well-prepared roof drop.
 
 | Thing | Value |
 | --- | --- |
-| Pool | 150 x a rock tile's HP at the slab's top row: 10.5K at 97 m, 210K, 12.6M, 2.27G, 181G, 5.44T and 81.6T at 697 m (x10 per biome times the hardness step, like the rock) |
+| Pool | 100 x a rock tile's HP at the slab's top row (150 before milestone 11): 14K at 97 m, 490K, 204M, 103G, 12.9T, 188T and 2.5e15 at 697 m (x10 per biome times the hardness step, like the rock) |
 | Damage | falling rock x3, dynamite x2, anything else x1; then the slab's rule |
 | Granite Shelf | after 3 s without a hit it regrows 1.5 % of its pool per second |
 | Bone Plate | everything but falling rock does half |
@@ -215,7 +220,7 @@ about a third of that with a well-prepared roof drop.
 | Payout | 400 tiles' worth of the biome's common ore, with its value line, at the market's price (about four to ten minutes of income); Plate Cores 3, 3, 4, 4, 5, 5, 6; a chest of at least rare rarity |
 | Cracks | one level per fifth of the pool lost |
 
-**Pick tiers** (Workshop): x3 pick power each; 3, 3, 5, 6, 7, 8 and 9 Plate
+**Pick tiers** (Workshop): x2 pick power each (x3 until milestone 11: seven tiers of x3 are x2187, and with the shop on top the middle biomes went by in minutes); 3, 3, 5, 6, 7, 8 and 9 Plate
 Cores (2, 2, 3, 3, 4, 4, 5 in milestone 5); each needs the one before. Passives, which stay: Copper, ore takes
 double damage; Iron, half the damage carries into the tile behind; Bone,
 double damage to slabs; Crystal, a crit lights 72 px for 3 s; Obsidian,
@@ -375,7 +380,7 @@ Bots never rest; a human is slower. Final tuning: milestone 11 (R1).
 | Reward | 8 s of recent income (x1-1.5 by kind), at least 10 tiles' worth | recent income: an average over about 3 minutes, contract pay left out. A fixed 50 tiles was 70 % of all income in the first minutes |
 | Contract Board | +5 % a level, 20 levels | uncapped, a bot had it (and Field Notes) at x8 |
 | Extras | a Plate Core 5 %, a buff 15 % | buffs: x2 pick damage, ore value, lift speed or Collapse Power for 60 s |
-| Trophies | +1 % a trophy to the stat of its group | depth: pick; wealth: sale; cave-ins: Collapse Power; bosses: slab damage; machines: machine damage; museum: ore; secrets: luck |
+| Trophies | +3 % a trophy to the stat of its group (+1 % before milestone 11; most are won on the first run, so they are what makes the second run quicker) | depth: pick; wealth: sale; cave-ins: Collapse Power; bosses: slab damage; machines: machine damage; museum: ore; secrets: luck |
 | Events | from 10 m; the first after 4 min, then every 3-5.5 min | Golden Vein 35, Gem Rain 30, Lost Cart 20, Tremor 15 (weights) |
 | Golden Vein | 8 tiles for 20 s, 10 tiles' worth each | Gem Rain: 10 s, a gem every 5 ticks worth half a tile (rare x3); Lost Cart: 34 px/s over 5+ open cells, a rare chest; Tremor: every damaged tile within 14 rows |
 
@@ -403,24 +408,28 @@ Final pacing stays with milestone 11 (R1).
 ## Prestige (built in milestone 8)
 
 - The Shift opens at 600 m (`SHIFT_FROM_M`).
-- Shards per Shift: `floor((10 + 4 x slabs broken this run +
+- Shards per Shift: `floor((8 + 2 x slabs broken this run +
   floor(sqrt(cash earned this run / 1e12)) + 25 if the Heart broke this
   run) x Heart of the World (1.1) x Shard Seeker (1.1))` (`shardsFor`).
   The draft said lifetime cash; it is the run's, so a long stay in one run
-  pays in the square root only. At 600 m: 34; past The Bedrock: 38-41.
+  pays in the square root only. About 22 at the first Shifts (milestone 8:
+  10 + 4 a slab, 34-41), more once the cash of a run reaches the trillions.
 - Tree node costs (`game/tree.ts`): 1-6 near the root, 5-14 along the
-  branches, 30 for each keystone; 346 in all. Values are the nodes' own
-  (+20 % to +50 % for the plain ones, x2 for the big ones near the end of
-  a line).
+  branches, 30 for each keystone; 346 in all. Values are the nodes' own:
+  +10 % to +25 % for the plain ones, x1.4 for the big ones near the end of
+  a line (milestone 11 halved them: +20 % to +50 % and x2 made every Shift
+  about twice as fast as the one before).
 - Shift cards (`SHIFT_CARDS`): gains of +25 % to +50 % against costs of
   +10 % to +50 % HP, -20 % lift, -40 % light and the like; they stack.
 - A first Shift (about 30 shards) should make the next run about 3x faster.
+  Measured in milestone 11: about 22 shards and the first run's trophies
+  make the second run about twice as fast (98 to 52 minutes to the Core).
 
 ### The Heart (built in milestone 8)
 
 | Number | Value |
 | --- | --- |
-| Pool | 200 x The Bedrock's (`HEART_POOL_MULT`) |
+| Pool | 12 x The Bedrock's (`HEART_POOL_MULT`; 200 in milestone 8, which no one broke before the twentieth Shift once the machines worked with the pick) |
 | Beat | every 1.6 s (`HEART_BEAT_SECONDS`) |
 | Heal per beat | 0.4 % of the pool (15 % a minute); 3 % (about 110 % a minute) once nothing has hit it for 5 s |
 | Falling rock, dynamite | x3, x2, like a slab |
@@ -504,26 +513,91 @@ idle digging they add and the cave-ins they start, not depth. The factory
 makes the first run about 5 % faster by 300 m and 13 % by the Core;
 milestone 11 tunes it with the rest.
 
-## Tuning method (balance milestone)
+## Tuning method (built in milestone 11)
 
-1. `npm run sim`: the pure game logic with a scripted player (digs the best
-   exposed tile, robs a pillar when the preview shows a fall above a size
-   threshold, buys by payback time, uses abilities on cooldown).
-2. Output: time to each slab, cash and levels at each slab, cave-ins per
-   minute, share of loot from cave-ins vs. direct hits, for a first run, a
-   post-Shift run and an idle-only run.
-3. Tune in order: ore value (biome time), shop base costs (purchase rhythm),
-   collapse numbers (the guard rails above), slab HP, prestige multipliers.
-4. Confirm with real play sessions; the simulator only finds the neighborhood.
+1. `npm run sim` plays the pure game logic with scripted players on eight
+   seeds (ARCHITECTURE.md, "The simulator"). The targets are checked
+   against `player`, a model of an attentive person: it digs in stretches
+   of 25-75 s with pauses of 6-20 s (none in a boss fight), needs up to
+   0.35 s to aim at a tile four or more away, looks at the shop every
+   20-45 s and at every pause and then spends everything, cheapest first
+   (a new machine first), cuts along the soft seams, throws dynamite and
+   starts Overdrive every 8 s when it can, and takes cards and tree nodes
+   at random. `bot` never rests, buys a level a tick and takes the first
+   card and the cheapest node: an upper bound for the first run. `idle`
+   never swings and shops every one or two minutes; `digger` and `hands`
+   look for a dominant strategy.
+2. Output (`artifacts/sim/report.md`): minutes to each depth, the firsts,
+   minutes in each biome, cave-ins a minute, cash by source, ore by what
+   broke it, the rhythm of purchases (slab fights are something to do, not
+   a wait), cash, power and levels at each slab, slab fights; every run of
+   a campaign with Shifts until the Heart and the credits; the idle share
+   (forks of the first run at 200, 300 and 400 m, eight minutes with the
+   hands and with the machines alone); with `--beyond`, the hours until
+   the tree, the trophies and the museum are whole.
+3. Tune in order: the first run (hardness steps, tile HP, slab pools), the
+   purchase rhythm, the machines and the guard rails, then the runs after
+   a Shift (shards, tree, trophies) and the Heart last.
+4. Confirm with real play sessions: the simulator only finds the
+   neighborhood, and a first run by a person who is still learning will
+   be slower than its model.
+
+## Measured (milestone 11)
+
+`npm run sim -- --beyond --hours 14` (eight seeds, `player` and `bot`,
+224 hours of play in 25 minutes) and `npm run sim -- --first --profiles
+player,digger,hands` for the strategies. The full report lands in
+`artifacts/sim/report.md`; these are its means.
+
+**The first run** (`player`; the bot in brackets):
+
+| Target | Plan | Measured |
+| --- | --- | --- |
+| First sale, purchase, cave-in, level | < 1, < 2, < 3, ~4 min | 0.2, 0.6, 1.3, 4.5 min |
+| First slab (100 m) | 10-12 min | 10.4 min (8.5-12.1) |
+| Minutes in each biome | 11 / 14 / 17 / 20 / 24 / 28 | 10.4 / 14.2 / 13.8 / 14.3 / 18.7 / 26.4 |
+| The Core (600 m) | about 2 h (1.5-2.5 h) | 98 min (89-106; the bot 85) |
+| Slab fights | 60-120 s | 160, 83, 24, 56, 142 and 368 s (the Sealed Floor, rune locks first) |
+| Something to buy or choose | every 30-60 s | 20 purchases a minute; the longest wait 101 s on average (at most 155 s), 2 % of the run in waits over a minute; slab fights not counted |
+| Cave-ins | | 0.8 a minute of 6 tiles or more; about 100 in a run |
+| Ore by what broke it | | pick 30 %, falls 18 %, machines 52 % |
+
+The scripted person knows the game; a first run by someone still learning
+it will be slower, which is why its Core comes before the two hours. The
+middle biomes run a little short of their share and the last two make it
+up; a biome's time moves by a minute or two between runs of nearly the
+same numbers, so finer tuning waits for real play.
+
+**After the first Shift:**
+
+| Target | Plan | Measured |
+| --- | --- | --- |
+| The second run (to the Core) | about 45 min | 52 min (39-85; the bot 42) |
+| Later runs | | 36, 27, 20, 15, 12 min to the Core; 79, 59, 51, 44, 40 min from Shift to Shift |
+| The Heart | after 4-6 Shifts | after 4-8, 5.9 on average (the bot 5.5) |
+| Credits | 6-8 h | 7.4 h (5.5-9.8; the bot 6.4) |
+| Everything | 10-14 h | the whole tree at 11.6 h on every seed; the museum full at 11.6 h on half of them (the model does not hunt finds); every trophy but the two that need a hand the model lacks (Signal Fire, Stop That Cart) |
+
+Core Shards: about 22-26 a Shift before the Heart, 40-65 after it (the
+Heart's 25 and the square root of a richer run).
+
+**The machines and the guard rails:**
+
+| Target | Plan | Measured |
+| --- | --- | --- |
+| Idle share (depth, eight minutes, machines alone against hands) | about 40 % by mid-game | 54 % at 200 m, 55 % at 300 m, 50 % at 400 m (cash 70 %, 51 %, 44 %) |
+| Machines alone cause a cave-in | every 1-2 minutes by mid-game | 0.5-0.6 a minute |
+| Cave-ins are better than digging, but do not run away | | without the seam cuts (`digger`) the Core takes 120 min instead of 98 |
+| No dominant strategy | | without machines (`hands`) the Core takes 229 min; machines alone get half as far as hands with machines; the whole game (`player`) is the fastest |
 
 ## In the code today
 
-All of it is in `game/balance.ts`. First guesses, to be tuned in the
-balance milestone.
+All of it is in `game/balance.ts`. The table is milestone 2's; what
+milestone 11 changed is noted (the rest of this file has the details).
 
 | Thing | Value |
 | --- | --- |
-| Tile HP | 3 at the surface, x10 per 100 m; rock x2.5; ore tiles x1.5 of their host |
+| Tile HP | 6 at the surface (3 until milestone 11), x10 per 100 m and the hardness steps; rock x2.5; ore tiles x1.5 of their host |
 | Ore density | about 6 % of host tiles common, 1.5 % rare; up to 2.5 points richer at the bottom of a biome; coal guaranteed in rows 1-4 |
 | Ore value per tile | `3 x 12^biome`, rare x5: coal 3, copper 15, iron 36, silver 180, amber 432, gold 2160 ...; x12 per biome below its own |
 | Gems per tile | 3 common, 4 rare; the tile's value is split between them |

@@ -5,8 +5,54 @@ One entry per milestone; work in progress goes under "Unreleased".
 
 ## [Unreleased]
 
-Nothing yet. Next: milestone 11 (balance and content tuning), after the
-owner's play-test of milestone 10.
+Nothing yet: the owner's play-test of milestone 11 comes first.
+
+## [0.12.0] - 2026-12-01 - Milestone 11: Balance and content tuning
+
+A headless simulator plays the game with scripted players, and the
+numbers were set with it: a first run of 1.5-2 hours, a second run of
+about 50 minutes, the Heart after four to eight Shifts (about six) and
+the credits after about seven and a half hours.
+
+### Added
+
+- **`npm run sim`**: the game logic, headless, on eight seeds at once, with
+  scripted players: `player` (a model of an attentive person: stretches of
+  digging and pauses, time to aim, a look at the shop now and then), `bot`
+  (the upper bound), `idle` (machines only), and `digger` and `hands`,
+  which look for a dominant strategy. It writes `artifacts/sim/report.md`:
+  minutes to each depth and in each biome beside the targets, slab fights,
+  cash by source, ore by what broke it, the rhythm of purchases, every run
+  of a campaign with the Shifts until the Heart and the hours to the
+  credits, the idle share, and with `--beyond` the hours until the tree,
+  the trophies and the museum are whole.
+
+### Changed
+
+- **The machines work with the pick's technology.** The rig, the moles,
+  dynamite and falling rock do a share of the pick's damage a second (its
+  power, tier, swing speed and crits): the rig 30 % at its first level,
+  moles 15 %, a stick of dynamite 1.5 seconds of it, falling rock 12 % a
+  row; their lines raise the share. The shop says so ("43 % of your
+  pick"). The machines alone now get about half as far as your hands, and
+  falls and machines break two thirds of the ore.
+- **The first run is longer and steadier:** tile HP starts at 6 (was 3);
+  the biomes' hardness steps are 1, 3.5, 41.7, 50.6, 12.45, 1.46, 1.34,
+  and each comes in over the first 20 m of its biome instead of right
+  under the slab; pick tiers are x2 each (were x3); slab pools are 100
+  rock tiles (were 150) and rune locks 5 soil tiles (were 12); levels need
+  `600 x 1.1^N` XP (were `400 x 1.135^N`).
+- **The runs after a Shift:** Core Shards are 8 + 2 a slab (were 10 + 4);
+  the Tectonic Tree's plain gains are halved and its x2 nodes are x1.4;
+  trophies give +3 % each (were +1 %); the Heart's pool is 12 x The
+  Bedrock's (was 200, which held out for about twenty Shifts).
+- **Master of Collapse** counts the cave-ins of every run (a run brings
+  down about a hundred); the legacy keeps the count.
+- Version 0.12.0.
+
+### Measured
+
+See docs/BALANCE.md, "Measured (milestone 11)".
 
 ## [0.11.0] - 2026-12-01 - Milestone 10: The game shell
 
