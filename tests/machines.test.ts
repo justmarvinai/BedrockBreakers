@@ -236,7 +236,7 @@ describe('lift extras', () => {
 });
 
 describe('drill rig', () => {
-  it('bores a lane of its own beside the lift shaft; the cage keeps its own way down', () => {
+  it('bores a lane of its own beside the lift shaft, and reams the way down for the cage beside it', () => {
     const sim = new Sim(1, mine(5));
     const rest = sim.lift.restY(sim.world);
     grant(sim, { drillPower: 20 });
@@ -246,13 +246,15 @@ describe('drill rig', () => {
     const ev = run(sim, 10 * TICK_HZ);
     expect(sim.depth).toBeGreaterThan(depth + 5);
     expect(sim.world.isOpen(13, 10) && sim.world.isOpen(14, 10)).toBe(true);
-    expect(sim.world.isOpen(12, 10)).toBe(false);
     expect(sim.world.isOpen(15, 10)).toBe(false);
+    expect(sim.world.isOpen(10, 10)).toBe(false);
     expect(ev.some((e) => e.type === 'drillDown')).toBe(true);
     expect(ev.filter((e) => e.type === 'break' && e.by === 'drill').length).toBeGreaterThan(10);
-    // the cage still parks at the bottom of its own shaft, not on the rig
-    expect(sim.lift.restRow(sim.world)).toBe(5);
+    // the cage's own columns are cut down to the rig's row, and it parks there: beside the rig, never in it
     expect(sim.drill.row).toBeGreaterThan(10);
+    const cage = sim.lift.restRow(sim.world);
+    expect(cage).toBeGreaterThanOrEqual(sim.drill.row - 1);
+    expect(cage).toBeLessThanOrEqual(sim.drill.row);
   });
 
   it('digs at its damage per second', () => {
@@ -268,12 +270,13 @@ describe('drill rig', () => {
     expect(rows).toBeLessThanOrEqual(20);
   });
 
-  it('reaches over the lift shaft with the widest bit, so the cage follows it down', () => {
+  it('widens its lane away from the lift with a wider bit', () => {
     const sim = new Sim(1, mine(5));
     grant(sim, { drillPower: 30, bitWidth: 2 });
     run(sim, 6 * TICK_HZ);
-    for (const c of [11, 12, 13, 14]) expect(sim.world.isOpen(c, 9), `column ${c}`).toBe(true);
-    expect(sim.world.isOpen(10, 9) || sim.world.isOpen(15, 9)).toBe(false);
+    for (const c of [13, 14, 15, 16]) expect(sim.world.isOpen(c, 9), `column ${c}`).toBe(true);
+    expect(sim.world.isOpen(17, 9)).toBe(false);
+    expect(sim.world.isOpen(10, 9)).toBe(false);
     expect(sim.lift.restRow(sim.world)).toBeGreaterThan(8);
   });
 
