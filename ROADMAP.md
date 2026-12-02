@@ -517,6 +517,7 @@ Built 2026-12-01; the owner answered its questions (as recommended) and asked fo
 ## Update 1 - The hidden dock and the swarm (owner's requests after milestone 11)
 
 Built 2026-12-01, waiting for the owner's play-test (`docs/PLAYTEST.md`).
+Its questions (W1-W5) keep their defaults (the owner's answer, 2026-12-02).
 
 - [x] Hide the dock (Tab or the drawer handle); the mine fills the screen
 - [x] The swarm: up to 13 drones from the Drone Bay, each with a job

@@ -3,6 +3,17 @@
 Why the project is the way it is. Newest first. Read this before "fixing"
 something that looks like it contradicts an older rule.
 
+## 2026-12-02 - Update 1's questions keep their defaults
+
+The owner answered "for all questions: as you recommend", so W1-W5 keep
+the defaults update 1 already built: a new drone starts as a Miner and
+the player hands out the jobs (W1); Breakers fight slabs, never the Heart
+(W2); the Automation blueprints cost Plate Cores every run, a choice
+against the next pick (W3); Tab and the handle hide the dock (W4). Sound,
+real-hardware performance and a person's own run times stay open (W5):
+they need the owner's machine and play. Nothing new is built until the
+owner asks.
+
 ## 2026-12-01 - Update 1 built: decisions made along the way
 
 - **A drone with nothing of its job to do digs.** Sappers without a
